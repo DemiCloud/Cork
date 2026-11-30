@@ -1,0 +1,49 @@
+# dospe
+
+Working name. A minimal, free Win32 runtime hosted on DOS, so Windows 9x
+games can run in DOSBox Pure's built-in DOS: no Windows licence, no OS image,
+and the stock libretro core (RetroArch, RetroDECK).
+
+Status: planning. No code yet. This repository holds the goals, the
+constraints and the plan, so work can start from here later.
+
+## Goal
+
+A loader (`LOADER.EXE` or similar) that runs on a DPMI host under DOSBox
+Pure's DOS. It loads a game's PE executable and provides the Win32 API
+subset that game imports: KERNEL32, USER32, GDI32, WINMM, DDRAW and DSOUND
+first. It draws to one fullscreen VESA surface and plays sound through the
+SB16.
+
+It ships as a doszer runtime: a parent `.dosz` holding the loader and its
+DLLs. A game's archive is a child of it (a parent marker), and its
+`AUTOBOOT.DBP` runs `LOADER.EXE GAME.EXE`. See `docs/doszer.md`.
+
+## Why
+
+- DOSBox Pure is the only libretro core that makes "one file, runs in
+  RetroArch" work.
+- It exposes hard disks only through BIOS INT 13h, with no ATA emulation, so
+  ReactOS and Linux runtimes can't use its disks. See `docs/constraints.md`.
+- Windows 98 works, but every user needs their own CD and licence, and an
+  install or image recipe.
+- Games don't need the 9x kernel. They need the API surface they import, and
+  that can be measured. See `docs/plan.md`, phase 0.
+
+## Non-goals
+
+- A Windows 9x clone: no VxDs, no 16-bit Windows, no shell, no Plug and Play.
+- Running anything. The scope is what measured games import, grown one game
+  at a time.
+- Direct3D or Glide, at least at first.
+- Any code derived from Microsoft binaries. See `docs/legal.md`.
+
+## Documents
+
+- `docs/plan.md`: phases, first steps, open questions
+- `docs/constraints.md`: what DOSBox Pure provides, with source citations
+- `docs/legal.md`: clean-implementation rules
+- `docs/doszer.md`: how this fits doszer's runtimes
+- `docs/prior-art.md`: HX, Wine, DOS extenders, specs
+- `docs/decisions.md`: what was decided and why
+- `data/`: measurements (the import census), once collected
