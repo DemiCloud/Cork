@@ -69,5 +69,13 @@ through `../local-agent` (see its README).
 
 ## Status
 
-Planning, phase 0. Census tool drafted in `tools/census`; waiting on
-game measurements. See `.scratch/STATUS.md` for open decisions.
+Phase 2. Boot chain works in DOSBox Pure: `src/stub` (DPMI.COM, 16-bit
+asm) enters 32-bit mode through HDPMI32 and loads `src/loader` (C, flat
+model) at 0x60000000, which loads a PE (`src/tests/hello`), binds its
+KERNEL32 imports to built-in functions and runs it. `make test` in
+`src/loader` runs the chain headless (`EXPECT=` string). Census tool:
+`tools/census`; one game measured (`data/census`). See `.scratch/STATUS.md`.
+
+Low-level asm (descriptors, mode switches) is written by Claude; C with a
+`make test` check delegates well. Review inline asm in delegated code:
+registers changed by INT 21h/31h must be outputs or clobbers.

@@ -30,6 +30,9 @@ Measure what games actually need before writing a loader.
 
 ## Phase 2: loader prototype
 
+- Done 2026-12-02: DPMI stub (HDPMI32), C loader, PE loading at the
+  preferred base or relocated, imports bound to built-in KERNEL32
+  functions; HELLO.EXE runs in DOSBox Pure.
 - A PE loader on a DPMI host: relocations, imports, TLS, the
   `kernel32` basics (memory, files over INT 21h, time).
 - Target: Win32 console test programs give the same output as on real
