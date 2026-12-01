@@ -38,11 +38,16 @@ Measure what games actually need before writing a loader.
 
 ## Phase 3: first game
 
-- Pick the census game with the smallest import set that uses DirectDraw and
-  DirectSound.
-- Window and message loop on one fullscreen surface, DirectDraw (surfaces,
-  palettes, blits, flips) over VESA, DirectSound over the SB16, a scheduler
-  for its threads, input from the keyboard and mouse.
+- First game: Betrayal in Antara (census 2026-12-01: 207 functions from
+  KERNEL32 97, USER32 58, WINMM 29, GDI32 18, VERSION 3, SHELL32 1,
+  ADVAPI32 1; no DirectX; all files 8.3). It draws with GDI into one window
+  with a 256-colour palette (`SetDIBitsToDevice`, `BitBlt`,
+  `AnimatePalette`), plays MIDI streams and waveOut, and uses threads,
+  critical sections and `timeSetEvent`. DirectDraw/DirectSound come with a
+  later game.
+- Window and message loop on one fullscreen 640x480x8 VESA surface, GDI
+  palette drawing, WINMM MIDI and waveOut over the SB16 (and OPL), a
+  scheduler for its threads and multimedia timers, keyboard and mouse.
 - Target: playable start to finish in DOSBox Pure, built with doszer as a
   child of the runtime archive.
 

@@ -11,6 +11,14 @@ results). Game executables and archives stay outside the repository.
 - `census/<game>.toml`: one game's measurements: title, executables, each
   executable's imports (`dll`, function name or ordinal), DirectX version,
   threads used.
-- `census/summary.csv`: function, DLL, number of games importing it.
+  Keys: `files`, `long_names`, `long_name_examples` (from `-tree`), then one
+  `[[exe]]` per file with `path` (relative to the game folder), `format`
+  (`pe` or `ne`), machine, subsystem, `threads`/`ddraw`/`dsound`, and
+  `imports` (`dll` with `name` or `ordinal`, `delay`).
+- `census/summary.csv`: DLL, function, number of games importing it. Only
+  what the runtime must provide: imports from DLLs a game ships are left out.
+- `census/summary-dlls.csv`: per system DLL, distinct functions and games.
+- Made with `.scratch/tools/T8` (to move into doszer); run on a game's own
+  files only, never on bundled Microsoft DLLs.
 - `hx/<game>.toml`: phase 1 results under HX (starts, video, sound, input,
   failure and where).
