@@ -6,6 +6,7 @@
 
 .globl _start
 _start:
+	mov %cs, rm_seg            /* .COM: DS = CS; linear address of label L = rm_seg*16 + L */
 	/* 1. Shrink the program block to 64 KB so the host can allocate. */
 	mov %cs, %ax
 	mov %ax, %es
@@ -76,9 +77,79 @@ alloc_ok:
 	mov $msg_pmok, %dx
 	movb $9, %ah
 	int $0x21
-	/* 6. Exit. */
-	mov $0x4c00, %ax
+	/* Stage 2: flat 32-bit code and data descriptors (base 0, limit 4 GB). */
+	xor %ax, %ax               /* INT 31h 0000h: allocate CX descriptors */
+	mov $2, %cx
+	int $0x31
+	jc err_desc
+	mov %ax, sel_code
+	mov $0x0003, %ax           /* selector increment */
+	int $0x31
+	add sel_code, %ax
+	mov %ax, sel_data
+	mov %cs, %ax               /* DPL must equal the client's CPL */
+	and $3, %ax
+	shl $5, %ax
+	mov %al, dpl_bits
+	mov sel_code, %bx
+	movb $0x9a, %cl            /* present, code, readable */
+	call set_desc
+	mov sel_data, %bx
+	movb $0x92, %cl            /* present, data, writable */
+	call set_desc
+
+	/* Far jump to pm32 through a 6-byte pointer: offset32, selector. */
+	movzwl rm_seg, %esi
+	shl $4, %esi               /* ESI = linear base of this program */
+	mov %esi, %eax
+	add $pm32, %eax
+	mov %eax, fptr
+	mov sel_code, %ax
+	mov %ax, fptr + 4
+	mov sel_data, %bx
+	ljmpl *fptr
+
+/* BX = selector, CL = access byte without DPL. */
+set_desc:
+	push %cx
+	mov $0x0007, %ax           /* base = 0 */
+	xor %cx, %cx
+	xor %dx, %dx
+	int $0x31
+	jc err_desc_pop
+	mov $0x0008, %ax           /* limit = 4 GB */
+	mov $0xffff, %cx
+	mov $0xffff, %dx
+	int $0x31
+	jc err_desc_pop
+	pop %cx
+	orb dpl_bits, %cl
+	movb $0xc0, %ch            /* 4 KB granularity, 32-bit */
+	mov $0x0009, %ax
+	int $0x31
+	jc err_desc
+	ret
+err_desc_pop:
+	pop %cx
+err_desc:
+	mov $msg_errdesc, %dx
+	movb $9, %ah
 	int $0x21
+	mov $0x4c01, %ax
+	int $0x21
+
+	.code32
+pm32:
+	mov %bx, %ds
+	mov %bx, %es
+	mov %bx, %ss
+	lea 0xfff0(%esi), %esp
+	lea msg_32ok(%esi), %edx
+	mov $0x0900, %eax
+	int $0x21
+	mov $0x4c00, %eax
+	int $0x21
+	.code16
 
 	/* Messages and scratch data (kept in .text for the flat .COM image). */
 msg_err4a:	.ascii "ERR 4A\r\n$"
@@ -90,3 +161,12 @@ msg_pmok:	.ascii "PM OK\r\n$"
 es_entry:	.space 2
 di_entry:	.space 2
 entry_ptr:	.space 4
+
+rm_seg:      .word 0
+sel_code:    .word 0
+sel_data:    .word 0
+dpl_bits:    .byte 0
+fptr:        .long 0
+             .word 0
+msg_errdesc: .ascii "ERR DESC\r\n$"
+msg_32ok:    .ascii "32 OK\r\n$"
