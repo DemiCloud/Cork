@@ -12,6 +12,15 @@ handles long names itself, inside its file layer. Nothing outside dospe
 - A long name inside a zip drive is shown under an 8.3 name DOSBox Pure
   makes up (`src/dos/drive_zip.cpp`, `IncrementName`). The long name is not
   reachable from DOS.
+- A directory listing (INT 21h 4Eh/4Fh, i.e. `DIR`) returns only 8.3 names:
+  the DTA's name field holds 13 characters.
+- DOSBox Pure keeps long names internally (`DOS_Drive::GetLongFileName`),
+  but only its own host-side code uses them: `FindAndOpenDosFile`
+  (`src/dos/drives.cpp`, for CD images and config files) and the FAT disk
+  it synthesizes from C: with long-name entries (`src/ints/bios_disk.cpp`,
+  `fatFromDOSDrive`), which exists only when booting an OS image or boot disk
+  (`dosbox_pure_run.h`, `BootOS`), not in a plain DOS or shell session. No
+  DOS call reaches them, so the runtime can't list long names itself.
 - HX tries the long-name call, then passes the long name unchanged to the
   8.3 call (HX `SrcEmu/DKRNL32/CREFILE.ASM`). Long-named files fail.
 
