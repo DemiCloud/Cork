@@ -6,6 +6,7 @@
 #include "dos.h"
 #include "dpmi.h"
 #include "util.h"
+#include "pe.h"
 
 void __stdcall start(void)
 {
@@ -13,6 +14,7 @@ void __stdcall start(void)
 	unsigned char *p;
 	int h;
 	int n;
+	unsigned entry;
 
 	dos_puts("C OK\r\n");
 
@@ -33,5 +35,9 @@ void __stdcall start(void)
 			dos_puts("\r\n");
 		}
 	}
+
+	entry = pe_load("HELLO.EXE");
+	if (entry != 0)
+		((void (*)(void))entry)();
 	dos_exit(0);
 }
