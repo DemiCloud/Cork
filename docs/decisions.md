@@ -30,3 +30,12 @@ From a discussion while planning doszer's runtimes.
   beside the runtime as a separate binary.
 - Full text in `COPYING`. Source files carry an SPDX line:
   `SPDX-License-Identifier: LGPL-2.1-or-later`.
+
+## 2026-12-01: long file names are the runtime's job
+
+- DOSBox Pure has no long-name API, and HX doesn't map names
+  (`longnames.md`).
+- The runtime's file layer maps long names to arbitrary 8.3 names through a
+  map file on C:. Shipped long-named files are renamed by a dospe packing
+  tool. dospe does not depend on doszer for this, or for anything else at
+  run time.

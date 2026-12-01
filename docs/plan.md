@@ -54,7 +54,7 @@ Measure what games actually need before writing a loader.
 
 ## Open questions
 
-- DOSBox Pure's INT 21h long-name support, and its gaps (`constraints.md`).
+- Long names: none in DOSBox Pure; the runtime maps them (`longnames.md`).
 - DPMI host: HDPMI32 or CWSDPMI (licence, behaviour under DOSBox Pure).
 - Toolchain: a compiler that targets i586 PE or a DOS extender format
   (OpenWatcom, MinGW with `-march=i586`, zig, ...), and how the loader

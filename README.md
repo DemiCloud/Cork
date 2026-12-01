@@ -47,6 +47,7 @@ LGPL-2.1-or-later (`COPYING`), the same as Wine.
 - `docs/plan.md`: phases, first steps, open questions
 - `docs/constraints.md`: what DOSBox Pure provides, with source citations
 - `docs/legal.md`: clean-implementation rules
+- `docs/longnames.md`: how long file names work without DOS support
 - `docs/doszer.md`: how this fits doszer's runtimes
 - `docs/prior-art.md`: HX, Wine, DOS extenders, specs
 - `docs/decisions.md`: what was decided and why
