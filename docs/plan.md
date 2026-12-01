@@ -14,8 +14,8 @@ Measure what games actually need before writing a loader.
   version.
 - Output in `data/` (see `data/README.md`): one file per game, plus a
   frequency table across games.
-- Tool: an import reader, likely added to doszer's `internal/platform`,
-  which already parses PE headers, or a small separate script.
+- Tool: doszer's import census (doszer next step 11), drafted here in
+  `.scratch/tools/T8`; until it lands in doszer, the draft runs directly.
 - Decision: how many functions cover how many games. Does a shared runtime
   converge, or does each game pull in its own corner?
 

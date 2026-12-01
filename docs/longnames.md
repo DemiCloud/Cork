@@ -35,11 +35,24 @@ joins them.
 - **Files the game creates** with long names get a new short name and a new
   map line, appended to `NAMES.MAP` straight away. The map sits on C:, so it
   is saved with the game's other changes in DOSBox Pure's `.pure.zip`.
-- **Shipped files** with long names are renamed before the game is
-  archived, by a small dospe tool (`dospe-pack`, planned): it copies a game
-  directory, renames long entries to their hashed short names and writes
-  `NAMES.MAP`. The loader cannot do this itself, because DOS never shows it
-  the long names.
+- **Shipped files** with long names need the long names, and only the
+  packer has them: DOSBox Pure never shows them to DOS, so the loader can't
+  rebuild the map at run time. Whatever packs the game (doszer's build, or
+  a small dospe tool) renames long entries to their hashed short names and
+  writes `NAMES.MAP`. dospe owns the format and the hash; packers follow
+  it. The archive already names this runtime (its `shell` and
+  `WINDOWS.BAT`), so one more file adds no new coupling.
+
+So the map has two halves: lines written at pack time for shipped files,
+and lines the loader appends for files the game creates. The second half
+lands in DOSBox Pure's save (C: is a layer over the archive), so the
+archive itself never changes after packing.
+
+A fallback with no pack step was considered: given a long name the game
+asks for, compute the short name DOSBox Pure would have made
+(`IncrementName`) and probe for it. It breaks when several long names
+shorten to the same stem (which one got `~1`?) and ties the runtime to an
+emulator internal, so it is not the plan.
 
 ## Open
 

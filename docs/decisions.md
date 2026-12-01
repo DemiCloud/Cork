@@ -39,3 +39,16 @@ From a discussion while planning doszer's runtimes.
   map file on C:. Shipped long-named files are renamed by a dospe packing
   tool. dospe does not depend on doszer for this, or for anything else at
   run time.
+
+## 2026-12-01: compatibility is a list of tested games
+
+- The runtime supports what tested games use, not Windows. A game is
+  compatible when its `.dosz` has been tested on a runtime version; that
+  list is the compatibility claim. Other games use another runtime (e.g. a
+  Windows 98 image). Each added game widens the runtime.
+- Unimplemented calls fail loudly (log the DLL and function, stop), so a
+  game is either on the list or clearly not; no half-working states outside
+  testing.
+- The import census moves into doszer as a packaging feature (doszer
+  `AGENTS.md`, next step 11): per-archive dependency lists in local
+  metadata. dospe's draft (`.scratch/tools/T8`) is its starting point.
