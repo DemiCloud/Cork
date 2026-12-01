@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+/* DPMI 1.0 memory services via INT 31h. The HDPMI32 host saves all
+ * registers (pushad) and returns only the documented outputs, so the
+ * clobbers below are exactly the registers the call may change, plus
+ * "memory" and "cc". */
+#include "dpmi.h"
+
+void *dpmi_alloc(unsigned size)
+{
+	unsigned ax, bx, cx;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x31\n\t"
+		"setc %3"
+		: "=&a"(ax), "=b"(bx), "=c"(cx), "=m"(cf)
+		: "0"(0x0501), "1"(size >> 16), "2"(size)
+		: "si", "di", "memory", "cc"
+	);
+	return cf ? 0 : (void *)(((bx & 0xffffu) << 16) | (cx & 0xffffu));
+}
+
+void *dpmi_alloc_at(unsigned addr, unsigned size)
+{
+	unsigned ax, bx, cx, dx;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x31\n\t"
+		"setc %2"
+		: "=&a"(ax), "=b"(bx), "=m"(cf), "=c"(cx), "=d"(dx)
+		: "0"(0x0504), "1"(addr), "3"(size), "4"(1)
+		: "si", "di", "memory", "cc"
+	);
+	return (cf || bx != addr) ? 0 : (void *)addr;
+}
