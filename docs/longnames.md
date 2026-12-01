@@ -52,6 +52,14 @@ joins them.
   it. The archive already names this runtime (its `shell` and
   `WINDOWS.BAT`), so one more file adds no new coupling.
 
+- **No map is not an error.** An archive that was never packed (no
+  `C:\DOSPE\NAMES.MAP`) still starts. The loader logs one line saying the
+  archive has no name map, creates an empty map, and carries on: 8.3 names
+  work as usual, files the game creates are mapped as normal, and a long
+  name that matches no file gets the ordinary "file not found" a game
+  already handles. Games whose files are all 8.3 (e.g. Betrayal in Antara)
+  need no packing at all.
+
 So the map has two halves: lines written at pack time for shipped files,
 and lines the loader appends for files the game creates. The second half
 lands in DOSBox Pure's save (C: is a layer over the archive), so the

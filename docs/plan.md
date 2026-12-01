@@ -33,7 +33,8 @@ Measure what games actually need before writing a loader.
 - A PE loader on a DPMI host: relocations, imports, TLS, the
   `kernel32` basics (memory, files over INT 21h, time).
 - Target: Win32 console test programs give the same output as on real
-  Windows 98 (compared through doszer's headless probe).
+  Windows 98 (compared through doszer's headless probe). The test programs
+  are our own, with cases drawn from Wine's tests (which assume NT).
 
 ## Phase 3: first game
 
@@ -55,10 +56,10 @@ Measure what games actually need before writing a loader.
 ## Open questions
 
 - Long names: none in DOSBox Pure; the runtime maps them (`longnames.md`).
-- DPMI host: HDPMI32 or CWSDPMI (licence, behaviour under DOSBox Pure).
-- Toolchain: a compiler that targets i586 PE or a DOS extender format
-  (OpenWatcom, MinGW with `-march=i586`, zig, ...), and how the loader
-  itself is built.
+- DPMI host: HDPMI32 (freeware, any purpose; shipped as a separate binary).
+- Toolchain: zig cc (`-target x86-windows-gnu -mcpu=pentium_mmx`, `.def`
+  exports, subsystem forced to 4.0, `-nostdlib`: zig's default UCRT doesn't
+  exist on Windows 98). The loader's own entry from DOS is open.
 - Licence: decided, LGPL-2.1-or-later (`decisions.md`).
 - Performance budget: what an emulated Pentium MMX can do for a 640x480 8-bit
   game at full speed on a Steam Deck.
