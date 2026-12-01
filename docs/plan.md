@@ -59,8 +59,7 @@ Measure what games actually need before writing a loader.
 - Toolchain: a compiler that targets i586 PE or a DOS extender format
   (OpenWatcom, MinGW with `-march=i586`, zig, ...), and how the loader
   itself is built.
-- Licence: reusing Wine's code means LGPL for those parts. Decide the
-  project's licence before the first line of code.
+- Licence: decided, LGPL-2.1-or-later (`decisions.md`).
 - Performance budget: what an emulated Pentium MMX can do for a 640x480 8-bit
   game at full speed on a Steam Deck.
 - Which games are the first targets (census output plus what testers ask

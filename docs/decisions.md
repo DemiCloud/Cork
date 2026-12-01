@@ -18,3 +18,15 @@ From a discussion while planning doszer's runtimes.
 - **Clean implementation**: documentation, Wine and observed behaviour, never
   Microsoft's binaries (`legal.md`).
 - **Order:** census, then HX as the ceiling, then build.
+
+## 2026-12-01: licence LGPL-2.1-or-later
+
+- The project is free software for everyone. LGPL-2.1-or-later is Wine's
+  licence, so Wine code can be reused as is, with no licence mixing.
+- Games are separate programs that load the runtime's DLLs; the LGPL puts
+  no terms on them.
+- HX has no FOSS licence file (freeware, "may be used for any purpose" for
+  HDPMI). Its code is a reference only, never copied in. HDPMI32 can ship
+  beside the runtime as a separate binary.
+- Full text in `COPYING`. Source files carry an SPDX line:
+  `SPDX-License-Identifier: LGPL-2.1-or-later`.

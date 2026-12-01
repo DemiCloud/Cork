@@ -38,6 +38,10 @@ loader and its DLLs. A game's archive names the shell, and its
 - Direct3D or Glide, at least at first.
 - Any code derived from Microsoft binaries. See `docs/legal.md`.
 
+## Licence
+
+LGPL-2.1-or-later (`COPYING`), the same as Wine.
+
 ## Documents
 
 - `docs/plan.md`: phases, first steps, open questions
