@@ -13,6 +13,9 @@ depends on them.
 - Source: github.com/Baron-von-Riedesel/HX (active; last push 2026-11-25).
   No licence file: the docs call it freeware; HDPMI "may be used for any
   purpose" (`Src/HDPMI/HDPMI.TXT`); DOSX, EDITPE, JHDPMI are public domain.
+  The runtime package's `HXRT.TXT` (release v2.24, section 8): "freeware
+  and may be used for any purpose ... can be freely distributed with any
+  application."
   This project reads HX as a reference and copies none of it
   (`decisions.md`); HDPMI32 ships beside the runtime as a separate binary.
 - Assembly (JWasm/JWlink). Coverage (`SrcEmu/*.DEF`): KERNEL32 588 exports,

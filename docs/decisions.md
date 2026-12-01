@@ -26,8 +26,9 @@ From a discussion while planning doszer's runtimes.
 - Games are separate programs that load the runtime's DLLs; the LGPL puts
   no terms on them.
 - HX has no FOSS licence file (freeware, "may be used for any purpose" for
-  HDPMI). Its code is a reference only, never copied in. HDPMI32 can ship
-  beside the runtime as a separate binary.
+  HDPMI). Its code is a reference only, never copied in. HDPMI32 ships
+  beside the runtime as a separate binary: HX release v2.24's `HXRT.TXT`
+  says the runtime "can be freely distributed with any application".
 - Full text in `COPYING`. Source files carry an SPDX line:
   `SPDX-License-Identifier: LGPL-2.1-or-later`.
 
