@@ -63,10 +63,34 @@ asks for, compute the short name DOSBox Pure would have made
 shorten to the same stem (which one got `~1`?) and ties the runtime to an
 emulator internal, so it is not the plan.
 
+## Specification (version 1)
+
+Shared by every packer and the loader. The reference implementation is
+the Go module in `pack/` (package `namemap`, command `dospe-pack`).
+
+- **Paths** are relative to C:\, components separated by `\`, compared
+  case-insensitively (ASCII upper-casing). Names are bytes in the game's
+  ANSI code page, passed through unchanged.
+- **Valid 8.3 component**: base 1-8 characters, optional `.` and extension
+  1-3 characters, characters `A-Z 0-9 ! # $ % & ' ( ) - @ ^ _ ` { } ~` after
+  upper-casing. Valid components are kept as they are (upper-cased).
+- **Short name for any other component**: base = the first 8 characters of
+  the base-32 encoding (RFC 4648 alphabet `A-Z2-7`, no padding) of the
+  64-bit FNV-1a hash of the upper-cased long relative path of that
+  component (parent's long path + `\` + name). Extension = the long name's
+  last extension upper-cased, if it is 1-3 valid characters; otherwise
+  none. Example: `K7Q2M9XA.SAV`.
+- **Collisions** (the short name already exists in that directory, mapped
+  or not): hash the long path followed by a NUL byte and a decimal counter
+  (1, 2, ...) until the name is free.
+- **Map file** `C:\DOSPE\NAMES.MAP`: first line `DOSPE-NAMES 1`, then one
+  line per renamed component, `<short path><TAB><long path>`, lines ending
+  CR LF. Both paths are full relative paths (the short path uses short
+  names for every component). Parents come before children. Lines the
+  loader adds at run time are appended in the same form.
+
 ## Open
 
-- Hash and collision rule (e.g. base-32 of a hash of the upper-cased long
-  path, next value on collision, recorded in the map).
 - Behaviour for names that differ only by case, and for 8.3 names that a
   game asks for directly but which were renamed (a game passing `SAVEGA~1`).
 - Phase 1: HX will fail on long-named files. Test it with games whose

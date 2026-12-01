@@ -52,3 +52,10 @@ From a discussion while planning doszer's runtimes.
 - The import census moves into doszer as a packaging feature (doszer
   `AGENTS.md`, next step 11): per-archive dependency lists in local
   metadata. dospe's draft (`.scratch/tools/T8`) is its starting point.
+
+## 2026-12-01: one packer, used by dospe and doszer
+
+- Shipped long names are mapped at pack time (`longnames.md`). The format
+  and hash live in one Go module in this repo, `pack/` (package `namemap`,
+  command `dospe-pack`). doszer imports it rather than re-implementing it,
+  so the two can't drift. It can move to its own repository later.
