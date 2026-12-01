@@ -6,6 +6,7 @@ PROBE  := $(ROOT)/tests/probe/run.sh
 HDPMI  := $(ROOT)/third_party/hx/HDPMI32.EXE
 EXPECT := C OK
 LOADER := ../loader/build/LOADER.BIN
+HELLO  := ../tests/hello/build/HELLO.EXE
 
 all: $(OUT)/DPMI.COM
 
@@ -22,8 +23,9 @@ $(OUT):
 # Runs DPMI.COM in DOSBox Pure (headless) and checks its output.
 test: $(OUT)/DPMI.COM
 	$(MAKE) -C ../loader
+	$(MAKE) -C ../tests/hello
 	rm -rf $(OUT)/c $(OUT)/t && mkdir -p $(OUT)/t
-	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(OUT)/t/
+	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(HELLO) $(OUT)/t/
 	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\nDPMI.COM > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
 	$(PROBE) $(OUT)/t $(OUT)/probe 900 > /dev/null
 	@echo "--- C:\\OUT.TXT"; cat $(OUT)/probe/c/OUT.TXT 2>/dev/null || echo "(missing)"
