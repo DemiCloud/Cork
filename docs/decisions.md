@@ -13,7 +13,8 @@ From a discussion while planning doszer's runtimes.
   9x kernel. Scope it by measuring imports and grow it one game at a time.
 - **Host it on DOS.** It uses only INT 21h and INT 13h-backed drives, so it
   works on the stock core and C: changes save like any DOS game's.
-- **Ship it as a parent `.dosz`**, with games as children (`doszer.md`).
+- **Ship it as a shell** in the system directory; games name it with
+  `shell` (`doszer.md`). (Corrected 2026-11-30: earlier text said parent.)
 - **Clean implementation**: documentation, Wine and observed behaviour, never
   Microsoft's binaries (`legal.md`).
 - **Order:** census, then HX as the ceiling, then build.

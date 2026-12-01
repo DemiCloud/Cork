@@ -20,13 +20,20 @@ one of its **runtimes**.
 
 ## Where this project fits
 
-- A **parent `.dosz`** holding the loader, the DPMI host and the runtime's
-  DLLs, with a `RUNTIME.TOML` in its root. This is the shell model, not the
-  OS image model: no system-directory image, nothing to install.
-- A game is a **child archive**: its parent marker names the runtime's
-  archive, and its `AUTOBOOT.DBP` line 1 runs the loader with the game's
-  executable. DOSBox Pure layers the two (parent chain), so the game sees
-  the loader on C:.
+- A **shell**: an archive in the system directory holding the loader, the
+  DPMI host and the runtime's DLLs, with a `RUNTIME.TOML` in its root. The
+  shell model, not the OS image model: no disk image, nothing to install.
+  doszer's export puts shells in the system (bios) directory.
+- A game names it with the manifest's `shell` key (system-directory path,
+  no extension; doszer `spec/MANIFEST.md`). DOSBox Pure layers the game's
+  content over the shell and, when the shell starts, runs the first of
+  `WINDOWS.BAT`, `AUTOEXEC.BAT`, `WINDOWS\WIN.COM` it finds in the content:
+  the game's `WINDOWS.BAT` runs the loader with the game's executable.
+  The shell zip is mounted on C: beneath the content (content files win).
+  Verified: DOSBox Pure `dosbox_pure_run.h`, `RunShell` (`AddUnder`, and
+  the `C:\WINDOWS.BAT`, `C:\AUTOEXEC.BAT`, `C:\WINDOWS\WIN.COM` order).
+- The shell itself must not contain `WINDOWS.BAT`, or it would start in
+  every game without one of its own.
 - Its tag would not be `win95`: it provides only what has been implemented.
   Proposed: its own name and a tag such as `win32-min`, with the
   compatibility claim per game (the game's manifest records the runtime

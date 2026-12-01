@@ -15,9 +15,9 @@ subset that game imports: KERNEL32, USER32, GDI32, WINMM, DDRAW and DSOUND
 first. It draws to one fullscreen VESA surface and plays sound through the
 SB16.
 
-It ships as a doszer runtime: a parent `.dosz` holding the loader and its
-DLLs. A game's archive is a child of it (a parent marker), and its
-`AUTOBOOT.DBP` runs `LOADER.EXE GAME.EXE`. See `docs/doszer.md`.
+It ships as a doszer runtime: a shell in the system directory holding the
+loader and its DLLs. A game's archive names the shell, and its
+`WINDOWS.BAT` runs `LOADER.EXE GAME.EXE`. See `docs/doszer.md`.
 
 ## Why
 
