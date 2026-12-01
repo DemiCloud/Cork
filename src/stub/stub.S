@@ -147,7 +147,57 @@ pm32:
 	lea msg_32ok(%esi), %edx
 	mov $0x0900, %eax
 	int $0x21
+
+	/* Stage 3: load LOADER.BIN (16-byte header, then the image) at its fixed
+	 * address and call its entry. ESI stays the linear base of this program. */
+	lea fname(%esi), %edx
+	mov $0x3d00, %eax          /* open, read-only */
+	int $0x21
+	jc err_load
+	movzwl %ax, %eax
+	mov %eax, handle(%esi)
+	mov %eax, %ebx
+	lea hdr(%esi), %edx
+	mov $16, %ecx
+	mov $0x3f00, %eax          /* read header */
+	int $0x21
+	jc err_load
+	cmp $16, %eax
+	jne err_load
+	cmpl $0x52444c44, hdr(%esi) /* "DLDR" */
+	jne err_load
+	push %esi
+	mov hdr+4(%esi), %ebx      /* DPMI 1.0 0504h: allocate at EBX, ECX bytes, committed */
+	mov hdr+12(%esi), %ecx
+	mov $1, %edx
+	mov $0x0504, %eax
+	int $0x31
+	pop %esi
+	jc err_alloc
+	cmp hdr+4(%esi), %ebx
+	jne err_alloc
+	mov handle(%esi), %ebx
+	mov hdr+4(%esi), %edx
+	mov hdr+12(%esi), %ecx
+	mov $0x3f00, %eax          /* read the image to its address */
+	int $0x21
+	jc err_load
+	cmp hdr+12(%esi), %eax
+	jne err_load
+	mov $0x3e00, %eax          /* close */
+	int $0x21
+	mov hdr+8(%esi), %eax
+	call *%eax                 /* the loader exits through INT 21h 4Ch itself */
 	mov $0x4c00, %eax
+	int $0x21
+err_load:
+	lea msg_errload(%esi), %edx
+	jmp 1f
+err_alloc:
+	lea msg_erralloc(%esi), %edx
+1:	mov $0x0900, %eax
+	int $0x21
+	mov $0x4c02, %eax
 	int $0x21
 	.code16
 
@@ -170,3 +220,8 @@ fptr:        .long 0
              .word 0
 msg_errdesc: .ascii "ERR DESC\r\n$"
 msg_32ok:    .ascii "32 OK\r\n$"
+handle:      .long 0
+hdr:         .space 16
+fname:       .asciz "LOADER.BIN"
+msg_errload: .ascii "ERR LOAD\r\n$"
+msg_erralloc: .ascii "ERR ALLOC\r\n$"
