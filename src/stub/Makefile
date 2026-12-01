@@ -4,6 +4,7 @@ ROOT   := ../..
 OUT    := build
 PROBE  := $(ROOT)/tests/probe/run.sh
 HDPMI  := $(ROOT)/third_party/hx/HDPMI32.EXE
+EXPECT := 32 OK
 
 all: $(OUT)/DPMI.COM
 
@@ -24,7 +25,7 @@ test: $(OUT)/DPMI.COM
 	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\nDPMI.COM > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
 	$(PROBE) $(OUT)/t $(OUT)/probe 900 > /dev/null
 	@echo "--- C:\\OUT.TXT"; cat $(OUT)/probe/c/OUT.TXT 2>/dev/null || echo "(missing)"
-	@grep -q "PM OK" $(OUT)/probe/c/OUT.TXT
+	@grep -q "$(EXPECT)" $(OUT)/probe/c/OUT.TXT
 
 clean:
 	rm -rf $(OUT)
