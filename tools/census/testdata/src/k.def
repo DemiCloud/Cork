@@ -1,0 +1,4 @@
+LIBRARY K32TEST
+EXPORTS
+  GetTickCount @1
+  MaxOf @2

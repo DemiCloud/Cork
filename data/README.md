@@ -18,7 +18,7 @@ results). Game executables and archives stay outside the repository.
 - `census/summary.csv`: DLL, function, number of games importing it. Only
   what the runtime must provide: imports from DLLs a game ships are left out.
 - `census/summary-dlls.csv`: per system DLL, distinct functions and games.
-- Made with `.scratch/tools/T8` (to move into doszer); run on a game's own
+- Made with `tools/census` (to move into doszer); run on a game's own
   files only, never on bundled Microsoft DLLs.
 - `hx/<game>.toml`: phase 1 results under HX (starts, video, sound, input,
   failure and where).

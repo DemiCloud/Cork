@@ -51,7 +51,7 @@ From a discussion while planning doszer's runtimes.
   testing.
 - The import census moves into doszer as a packaging feature (doszer
   `AGENTS.md`, next step 11): per-archive dependency lists in local
-  metadata. dospe's draft (`.scratch/tools/T8`) is its starting point.
+  metadata. dospe's draft (`tools/census`) is its starting point.
 
 ## 2026-12-01: one packer, used by dospe and doszer
 

@@ -69,5 +69,5 @@ through `../local-agent` (see its README).
 
 ## Status
 
-Planning, phase 0. Census tool drafted in `.scratch/tools/T8`; waiting on
+Planning, phase 0. Census tool drafted in `tools/census`; waiting on
 game measurements. See `.scratch/MORNING.md` for open decisions.
