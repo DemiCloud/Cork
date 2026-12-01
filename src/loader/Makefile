@@ -9,14 +9,22 @@ all: $(OUT)/LOADER.BIN
 $(OUT)/LOADER.BIN: $(OUT)/LOADER.EXE mkbin.py
 	python3 -I mkbin.py $< $@
 
-$(OUT)/LOADER.EXE: loader.c Makefile | $(OUT)
-	zig cc $(CFLAGS) $(LDFLAGS) -o $@ $<
+SRCS := $(wildcard *.c)
+HDRS := $(wildcard *.h)
+
+$(OUT)/LOADER.EXE: $(SRCS) $(HDRS) Makefile | $(OUT)
+	zig cc $(CFLAGS) $(LDFLAGS) -o $@ $(SRCS)
 	@! objdump -d $@ | grep -qiE "\bcmov|xmm" || (echo "CMOV/SSE in output" && false)
 
 $(OUT):
 	mkdir -p $@
 
+# Runs the stub and this loader in DOSBox Pure; passes if the output has EXPECT.
+EXPECT ?= C OK
+test: all
+	$(MAKE) -C ../stub test EXPECT="$(EXPECT)"
+
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all clean
+.PHONY: all test clean
