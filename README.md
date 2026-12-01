@@ -1,8 +1,11 @@
 # dospe
 
-Working name. A minimal, free Win32 runtime hosted on DOS, so Windows 9x
-games can run in DOSBox Pure's built-in DOS: no Windows licence, no OS image,
-and the stock libretro core (RetroArch, RetroDECK).
+A completely open-source runtime for a subset of Win32 APIs that happens to
+be sufficient for many Windows 9x games.
+
+It runs on DOS, so those games run in DOSBox Pure's built-in DOS: no Windows
+licence, no OS image, and the stock libretro core (RetroArch, RetroDECK).
+"dospe" is a working name.
 
 Status: planning. No code yet. This repository holds the goals, the
 constraints and the plan, so work can start from here later.

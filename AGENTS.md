@@ -1,25 +1,59 @@
 # AGENTS.md
 
-Guidance for AI coding agents working in this repository. Read `README.md`
-and `docs/` first.
+dospe: a completely open-source runtime for a subset of Win32 APIs that
+happens to be sufficient for many Windows 9x games, running on DOS under
+DOSBox Pure. Read `README.md` and `docs/` first.
+
+## Collaboration philosophy
+
+Agents are expected to use independent technical judgment, not passive
+agreement. When a different approach fits the specifications (PE/COFF,
+DPMI, VBE, Win32 behaviour on Windows 98) or the project's goals better,
+say so and argue for it.
 
 ## Ground rules
 
 - **Never read, disassemble or decompile Microsoft binaries** (KERNEL32.DLL,
-  USER32.DLL, DDRAW.DLL, VMM32.VXD, ...), and never paste output derived
-  from them into this repository or a session working on it. Work from
+  USER32.DLL, DDRAW.DLL, VMM32.VXD, DirectX redistributables bundled with
+  games, ...), and never paste output derived from them here. Work from
   public documentation, Wine's source (LGPL), the API's declarations, and
   behaviour observed by running test programs. See `docs/legal.md`.
+- **HX is a reference, not a source.** Read it to learn; don't copy its code
+  (no FOSS licence). Wine code may be reused (same licence).
 - **Scope comes from data.** Implement a function because a measured game
   imports or calls it (`data/`), not because Windows has it.
 - **Check behaviour against real Windows 98**, running in DOSBox Pure through
-  doszer's headless probe (`TestProbe` in doszer's `internal/libretro`):
-  run the same test program on both and compare screenshots and logs.
+  doszer's headless probe: same test program on both, compare output.
 - **Verify DOSBox Pure behaviour against its source**, not forum posts. Cite
-  the file and function. A checkout is in doszer's `thirdparty/dosbox-pure`.
-- **Guest code runs on an emulated Pentium MMX**: no CMOV, no SSE. Set the
-  compiler's target CPU to i586 explicitly.
-- No commits or pushes to a remote: this repository has no upstream yet.
+  the file and function. A checkout is in `../doszer/thirdparty/dosbox-pure`.
+- **Guest code runs on an emulated Pentium MMX**: no CMOV, no SSE. Build with
+  `-mcpu=pentium_mmx` (zig) and check output with `objdump -d`.
+- **Independent of doszer at run time.** doszer may package the runtime as a
+  shell; nothing in the runtime may need doszer.
+
+## Git workflow
+
+- **Commit locally after every meaningful change**: docs, decisions, code,
+  tests, build changes. Run the tests first once there are any; don't commit
+  failing tests.
+- **Never push.** There is no remote.
+- Conventional commits: `feat:`, `fix:`, `refactor:`, `docs:`, `build:`,
+  `test:`, `chore:`.
+- New source files start with `SPDX-License-Identifier: LGPL-2.1-or-later`.
+
+## Local models
+
+Reading-heavy research and small code tasks go to a local Ollama model
+through `../local-agent` (see its README).
+
+- Tasks are `### <id>:` sections in `.scratch/README.md`. Keep them narrow:
+  name files, line ranges and greps. Split anything that needs more than a
+  few hundred lines of reading.
+- Queue: append `TASK [flags]` to `.scratch/queue.txt`, run
+  `../local-agent/queue.sh .scratch/agent.toml`. Results: `.scratch/notes/`,
+  status in `.scratch/done.txt`.
+- Every quoted line is checked automatically; claims are not. Spot-check the
+  claims a decision rests on before promoting anything to `docs/`.
 
 ## Privacy
 
@@ -27,6 +61,13 @@ and `docs/` first.
   anything committed. Use placeholders (`Example Game`, `example.com`,
   `/path/to/system`).
 
+## Layout
+
+- `docs/`: goals, constraints, decisions, designs (`longnames.md`).
+- `data/`: measurements (census), no game files.
+- `.scratch/`: gitignored agent work area (notes, proposals, draft tools).
+
 ## Status
 
-Planning. No code. Next step: `docs/plan.md`, phase 0.
+Planning, phase 0. Census tool drafted in `.scratch/tools/T8`; waiting on
+game measurements. See `.scratch/MORNING.md` for open decisions.
