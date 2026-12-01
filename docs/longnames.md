@@ -76,7 +76,7 @@ the Go module in `pack/` (package `namemap`, command `dospe-pack`).
   upper-casing. Valid components are kept as they are (upper-cased).
 - **Short name for any other component**: base = the first 8 characters of
   the base-32 encoding (RFC 4648 alphabet `A-Z2-7`, no padding) of the
-  64-bit FNV-1a hash of the upper-cased long relative path of that
+  8 bytes, big-endian, of the 64-bit FNV-1a hash of the upper-cased long relative path of that
   component (parent's long path + `\` + name). Extension = the long name's
   last extension upper-cased, if it is 1-3 valid characters; otherwise
   none. Example: `K7Q2M9XA.SAV`.
@@ -90,6 +90,10 @@ the Go module in `pack/` (package `namemap`, command `dospe-pack`).
   loader adds at run time are appended in the same form.
 
 ## Open
+
+- Two valid 8.3 names differing only in case (possible on a Linux source
+  tree, never on FAT) both upper-case to the same name; `dospe-pack` does
+  not detect this yet.
 
 - Behaviour for names that differ only by case, and for 8.3 names that a
   game asks for directly but which were renamed (a game passing `SAVEGA~1`).
