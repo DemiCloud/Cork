@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# DPMI stub: a 16-bit DOS .COM that enters protected mode through HDPMI32.
+ROOT   := ../..
+OUT    := build
+PROBE  := $(ROOT)/tests/probe/run.sh
+HDPMI  := $(ROOT)/third_party/hx/HDPMI32.EXE
+
+all: $(OUT)/DPMI.COM
+
+$(OUT)/stub.o: stub.S | $(OUT)
+	zig cc -target x86-freestanding-none -c $< -o $@
+
+$(OUT)/DPMI.COM: $(OUT)/stub.o com.ld
+	zig ld.lld -m elf_i386 -T com.ld -o $(OUT)/stub.elf $<
+	objcopy -O binary -j .text $(OUT)/stub.elf $@
+
+$(OUT):
+	mkdir -p $@
+
+# Runs DPMI.COM in DOSBox Pure (headless) and checks its output.
+test: $(OUT)/DPMI.COM
+	rm -rf $(OUT)/c $(OUT)/t && mkdir -p $(OUT)/t
+	cp $(OUT)/DPMI.COM $(HDPMI) $(OUT)/t/
+	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\nDPMI.COM > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
+	$(PROBE) $(OUT)/t $(OUT)/probe 900 > /dev/null
+	@echo "--- C:\\OUT.TXT"; cat $(OUT)/probe/c/OUT.TXT 2>/dev/null || echo "(missing)"
+	@grep -q "PM OK" $(OUT)/probe/c/OUT.TXT
+
+clean:
+	rm -rf $(OUT)
+
+.PHONY: all test clean
