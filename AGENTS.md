@@ -70,4 +70,4 @@ through `../local-agent` (see its README).
 ## Status
 
 Planning, phase 0. Census tool drafted in `tools/census`; waiting on
-game measurements. See `.scratch/MORNING.md` for open decisions.
+game measurements. See `.scratch/STATUS.md` for open decisions.
