@@ -24,6 +24,30 @@ STD unsigned long GetVersion(void)
 	return 0xC0000A04UL;
 }
 
+struct osvi {
+	unsigned long size, major, minor, build, platform;
+	char csd[128];
+};
+
+/* Windows 98 SE: 4.10.2222; build number carries the version in the high word. */
+STD int GetVersionExA(struct osvi *v)
+{
+	unsigned i;
+
+	if (!v || v->size < sizeof *v) {
+		SetLastError(87);
+		return 0;
+	}
+	v->major = 4;
+	v->minor = 10;
+	v->build = 0x040A08AEUL;
+	v->platform = 1;
+	for (i = 0; i < sizeof v->csd; i++)
+		v->csd[i] = 0;
+	v->csd[0] = ' ';
+	return 1;
+}
+
 STD unsigned SetErrorMode(unsigned mode)
 {
 	unsigned old = error_mode;
@@ -59,6 +83,7 @@ const struct k32_entry k32_misc_table[] = {
 	{ "GetLastError", (void *)GetLastError },
 	{ "SetLastError", (void *)SetLastError },
 	{ "GetVersion", (void *)GetVersion },
+	{ "GetVersionExA", (void *)GetVersionExA },
 	{ "SetErrorMode", (void *)SetErrorMode },
 	{ "SetHandleCount", (void *)SetHandleCount },
 	{ "OutputDebugStringA", (void *)OutputDebugStringA },

@@ -53,6 +53,34 @@ API(int) FindClose(HANDLE);
 API(int) GetDiskFreeSpaceA(const char *, unsigned long *, unsigned long *, unsigned long *, unsigned long *);
 API(unsigned) GetDriveTypeA(const char *);
 API(int) GetVolumeInformationA(const char *, char *, unsigned long, unsigned long *, unsigned long *, unsigned long *, char *, unsigned long);
+API(HANDLE) GetModuleHandleA(const char *);
+API(unsigned long) GetModuleFileNameA(HANDLE, char *, unsigned long);
+API(HANDLE) LoadLibraryA(const char *);
+API(int) FreeLibrary(HANDLE);
+API(void *) GetProcAddress(HANDLE, const char *);
+API(void *) FindResourceA(HANDLE, const char *, const char *);
+API(HANDLE) LoadResource(HANDLE, void *);
+API(void *) LockResource(HANDLE);
+API(unsigned long) SizeofResource(HANDLE, void *);
+API(char *) GetCommandLineA(void);
+API(HANDLE) GetCurrentProcess(void);
+API(void) GetStartupInfoA(unsigned long *);
+API(char *) GetEnvironmentStrings(void);
+API(unsigned short *) GetEnvironmentStringsW(void);
+API(int) FreeEnvironmentStringsA(char *);
+API(int) FreeEnvironmentStringsW(unsigned short *);
+API(int) SetEnvironmentVariableA(const char *, const char *);
+API(unsigned long) GetEnvironmentVariableA(const char *, char *, unsigned long);
+API(unsigned long) GetPrivateProfileStringA(const char *, const char *, const char *, char *, unsigned long, const char *);
+API(unsigned) GetPrivateProfileIntA(const char *, const char *, int, const char *);
+API(int) WritePrivateProfileStringA(const char *, const char *, const char *, const char *);
+API(long) UnhandledExceptionFilter(void *);
+typedef struct {
+	unsigned short year, month, dow, day, hour, minute, second, ms;
+} SYSTEMTIME;
+API(void) GetLocalTime(SYSTEMTIME *);
+API(void) GetSystemTime(SYSTEMTIME *);
+API(unsigned long) GetTimeZoneInformation(void *);
 
 #define INVALID_HANDLE_VALUE ((HANDLE)-1)
 #define GENERIC_READ 0x80000000ul
@@ -629,6 +657,302 @@ static int t_drive(void)
 	return !GetVolumeInformationA("Q:\\", 0, 0, 0, 0, 0, 0, 0) && GetLastError() == 3;
 }
 
+static int ieq(const char *a, const char *b)
+{
+	for (; *a && *b; a++, b++) {
+		char x = *a, y = *b;
+		if (x >= 'a' && x <= 'z')
+			x -= 32;
+		if (y >= 'a' && y <= 'z')
+			y -= 32;
+		if (x != y)
+			return 0;
+	}
+	return *a == *b;
+}
+
+static int ends_with(const char *s, const char *suf)
+{
+	unsigned long n = 0, m = 0;
+	while (s[n])
+		n++;
+	while (suf[m])
+		m++;
+	return n >= m && ieq(s + n - m, suf);
+}
+
+static int t_module(void)
+{
+	char b[300];
+	unsigned long n;
+	HANDLE k;
+	if (!GetModuleHandleA(0))
+		return 0;
+	k = GetModuleHandleA("kernel32");
+	if (!k || k != GetModuleHandleA("KERNEL32.DLL"))
+		return 0;
+	SetLastError(0);
+	if (GetModuleHandleA("nosuch.dll") || GetLastError() != 126)
+		return 0;
+	n = GetModuleFileNameA(0, b, sizeof b);
+	if (n < 12 || n != (unsigned long)lstrlenA(b))
+		return 0;
+	if (b[1] != ':' || b[2] != '\\' || !ends_with(b, "\\K32TEST.EXE"))
+		return 0;
+	if (GetModuleFileNameA(GetModuleHandleA(0), b, 5) != 4 || b[4])
+		return 0;
+	if (GetModuleHandleA("k32test.exe") != GetModuleHandleA(0))
+		return 0;
+	return 1;
+}
+
+typedef int (__stdcall *binop)(int, int);
+
+static int t_loadlib(void)
+{
+	HANDLE h, h2;
+	binop add;
+	void *byord;
+	h = LoadLibraryA("glib");
+	if (!h || GetModuleHandleA("GLIB.DLL") != h || GetModuleHandleA("glib") != h)
+		return 0;
+	{
+		char b[300];
+		if (!GetModuleFileNameA(h, b, sizeof b) || !ends_with(b, "\\GLIB.DLL"))
+			return 0;
+	}
+	add = (binop)GetProcAddress(h, "GlibAdd");
+	byord = GetProcAddress(h, (const char *)5);
+	if (!add || (void *)add != byord || add(40, 2) != 42)
+		return 0;
+	SetLastError(0);
+	if (GetProcAddress(h, "NoSuchFn") || GetLastError() != 127)
+		return 0;
+	SetLastError(0);
+	if (GetProcAddress(h, (const char *)77) || GetLastError() != 127)
+		return 0;
+	h2 = LoadLibraryA("GLIB.DLL");		/* refcount 2 */
+	if (h2 != h || !FreeLibrary(h) || GetModuleHandleA("GLIB.DLL") != h)
+		return 0;
+	if (!FreeLibrary(h) || GetModuleHandleA("GLIB.DLL"))	/* detached */
+		return 0;
+	h = LoadLibraryA("glib.dll");		/* attaches again */
+	if (!h || ((binop)GetProcAddress(h, "GlibAdd"))(1, 2) != 3)
+		return 0;
+	SetLastError(0);
+	if (LoadLibraryA("nosuch") || GetLastError() != 126)
+		return 0;
+	return FreeLibrary(h);
+}
+
+static int t_getproc_k32(void)
+{
+	HANDLE k = LoadLibraryA("KERNEL32.DLL");
+	unsigned long (__stdcall *gv)(void);
+	if (!k)
+		return 0;
+	gv = (unsigned long (__stdcall *)(void))GetProcAddress(k, "GetVersion");
+	if (!gv || gv() != GetVersion())
+		return 0;
+	SetLastError(0);
+	if (GetProcAddress(k, "NoSuchKernelFn") || GetLastError() != 127)
+		return 0;
+	return FreeLibrary(k);
+}
+
+static int t_resource(void)
+{
+	void *r;
+	HANDLE h;
+	const char *p;
+	SetLastError(0);
+	r = FindResourceA(0, (const char *)100, (const char *)10);	/* RT_RCDATA */
+	if (!r)
+		return 0;
+	h = LoadResource(0, r);
+	p = LockResource(h);
+	if (!p || SizeofResource(0, r) < 8 || p[0] != 'R' || p[7] != 'A')
+		return 0;
+	r = FindResourceA(GetModuleHandleA(0), "MYRES", "MYTYPE");
+	if (!r)
+		return 0;
+	p = LockResource(LoadResource(0, r));
+	if (!p || SizeofResource(0, r) != 6 || !eq(p, "NAMED"))
+		return 0;
+	r = FindResourceA(0, "myres", "mytype");	/* names compare case-insensitively */
+	if (!r)
+		return 0;
+	SetLastError(0);
+	if (FindResourceA(0, (const char *)101, (const char *)10) || !GetLastError())
+		return 0;
+	if (FindResourceA(0, (const char *)100, (const char *)99) || !GetLastError())
+		return 0;
+	return 1;
+}
+
+static int env_has(const char *want)
+{
+	char *e = GetEnvironmentStrings(), *p;
+	int found = 0;
+	if (!e)
+		return 0;
+	for (p = e; *p; p += lstrlenA(p) + 1)
+		if (eq(p, want))
+			found = 1;
+	return FreeEnvironmentStringsA(e) && found;
+}
+
+static int envw_has(const char *want)
+{
+	unsigned short *e = GetEnvironmentStringsW(), *p;
+	int found = 0;
+	if (!e)
+		return 0;
+	for (p = e; *p;) {
+		const unsigned short *q = p;
+		const char *w = want;
+		while (*q && *w && *q == (unsigned char)*w)
+			q++, w++;
+		if (!*q && !*w)
+			found = 1;
+		while (*p)
+			p++;
+		p++;
+	}
+	return FreeEnvironmentStringsW(e) && found;
+}
+
+static int t_env(void)
+{
+	char b[64];
+	if (!SetEnvironmentVariableA("DOSPE_T", "hello"))
+		return 0;
+	if (GetEnvironmentVariableA("dospe_t", b, sizeof b) != 5 || !eq(b, "hello"))
+		return 0;
+	if (GetEnvironmentVariableA("DOSPE_T", b, 3) != 6)
+		return 0;
+	if (!env_has("DOSPE_T=hello") || !envw_has("DOSPE_T=hello"))
+		return 0;
+	if (!SetEnvironmentVariableA("DOSPE_U", "two") || !SetEnvironmentVariableA("DOSPE_T", "x"))
+		return 0;
+	if (!env_has("DOSPE_T=x") || env_has("DOSPE_T=hello") || !env_has("DOSPE_U=two"))
+		return 0;
+	if (!SetEnvironmentVariableA("DOSPE_T", 0))
+		return 0;
+	SetLastError(0);
+	if (GetEnvironmentVariableA("DOSPE_T", b, sizeof b) != 0 || env_has("DOSPE_T=x"))
+		return 0;
+	if (!envw_has("DOSPE_U=two"))
+		return 0;
+	return SetEnvironmentVariableA("DOSPE_U", 0) && !env_has("DOSPE_U=two");
+}
+
+static int list_is(const char *buf, unsigned long n, const char *want, unsigned long wn)
+{
+	unsigned long i;
+	if (n != wn)
+		return 0;
+	for (i = 0; i <= wn; i++)
+		if (buf[i] != want[i])
+			return 0;
+	return 1;
+}
+
+static int t_ini(void)
+{
+	const char *f = ".\\K32INI.TMP";
+	char b[100];
+	int ok = 0;
+	DeleteFileA(f);
+	if (GetPrivateProfileIntA("Sec", "N", 9, f) != 9)
+		goto out;
+	if (GetPrivateProfileStringA("Sec", "Key", "dflt", b, sizeof b, f) != 4 || !eq(b, "dflt"))
+		goto out;
+	if (!WritePrivateProfileStringA("Sec", "Key", "Val", f) ||
+	    !WritePrivateProfileStringA("Sec", "N", "42", f) ||
+	    !WritePrivateProfileStringA("Other", "a", "b", f))
+		goto out;
+	if (GetPrivateProfileStringA("sec", "KEY", "", b, sizeof b, f) != 3 || !eq(b, "Val"))
+		goto out;
+	if (GetPrivateProfileIntA("Sec", "N", 7, f) != 42 || GetPrivateProfileIntA("Sec", "M", 7, f) != 7)
+		goto out;
+	/* new key goes into its section, not the end of the file */
+	if (!WritePrivateProfileStringA("Sec", "Third", "3", f))
+		goto out;
+	if (GetPrivateProfileStringA("Sec", 0, "", b, sizeof b, f) != 12 ||
+	    !list_is(b, 12, "Key\0N\0Third\0", 12))
+		goto out;
+	if (GetPrivateProfileStringA(0, 0, "", b, sizeof b, f) != 10 ||
+	    !list_is(b, 10, "Sec\0Other\0", 10))
+		goto out;
+	/* truncated list: size-2 characters, double NUL */
+	if (GetPrivateProfileStringA("Sec", 0, "", b, 6, f) != 4 || b[4] || b[5])
+		goto out;
+	/* truncated value */
+	if (GetPrivateProfileStringA("Sec", "Key", "", b, 3, f) != 2 || !eq(b, "Va"))
+		goto out;
+	/* replace, then delete a key */
+	if (!WritePrivateProfileStringA("Sec", "key", "New", f) ||
+	    GetPrivateProfileStringA("Sec", "Key", "", b, sizeof b, f) != 3 || !eq(b, "New"))
+		goto out;
+	if (!WritePrivateProfileStringA("Sec", "N", 0, f) ||
+	    GetPrivateProfileIntA("Sec", "N", 5, f) != 5)
+		goto out;
+	if (GetPrivateProfileStringA("Other", "a", "", b, sizeof b, f) != 1)
+		goto out;
+	/* delete a section */
+	if (!WritePrivateProfileStringA("Sec", 0, 0, f))
+		goto out;
+	if (GetPrivateProfileStringA("Sec", "Key", "gone", b, sizeof b, f) != 4)
+		goto out;
+	if (GetPrivateProfileStringA(0, 0, "", b, sizeof b, f) != 6 || !list_is(b, 6, "Other\0", 6))
+		goto out;
+	ok = 1;
+out:
+	DeleteFileA(f);
+	return ok;
+}
+
+static int t_time(void)
+{
+	SYSTEMTIME a, b;
+	unsigned char tz[172];
+	GetLocalTime(&a);
+	GetSystemTime(&b);
+	if (a.year < 1980 || a.year > 2200 || a.month < 1 || a.month > 12 || a.day < 1 || a.day > 31)
+		return 0;
+	if (a.hour > 23 || a.minute > 59 || a.second > 59 || a.ms > 999 || a.dow > 6)
+		return 0;
+	if (b.year < 1980 || b.month < 1 || b.month > 12)
+		return 0;
+	return GetTimeZoneInformation(tz) != 0xFFFFFFFFul;
+}
+
+static int t_process(void)
+{
+	unsigned long si[17];
+	const char *c = GetCommandLineA();
+	int i, j, found = 0;
+	if (!c || !*c)
+		return 0;
+	for (i = 0; c[i]; i++) {
+		for (j = 0; "K32TEST"[j] && c[i + j]; j++)
+			if ((c[i + j] & ~0x20) != "K32TEST"[j] && c[i + j] != "K32TEST"[j])
+				break;
+		if (!"K32TEST"[j])
+			found = 1;
+	}
+	if (!found || !GetCurrentProcess())
+		return 0;
+	for (i = 0; i < 17; i++)
+		si[i] = 0xAAAAAAAA;
+	si[0] = 68;
+	GetStartupInfoA(si);
+	if (si[0] != 68)
+		return 0;
+	return UnhandledExceptionFilter(0) == 1;
+}
+
 void __stdcall start(void)
 {
 	report("heap", t_heap());
@@ -651,6 +975,14 @@ void __stdcall start(void)
 	report("curdir", t_curdir());
 	report("fullpath", t_fullpath());
 	report("drive", t_drive());
+	report("module", t_module());
+	report("loadlib", t_loadlib());
+	report("getproc", t_getproc_k32());
+	report("resource", t_resource());
+	report("env", t_env());
+	report("ini", t_ini());
+	report("time", t_time());
+	report("process", t_process());
 	if (!failed)
 		out("K32 ALL OK\r\n");
 	ExitProcess(failed);

@@ -8,6 +8,8 @@
 #include "util.h"
 #include "pe.h"
 
+unsigned loader_psp;
+
 /* First blank-delimited word of the PSP command tail (PSP:80h), upper-cased
  * into buf. Returns 0 if the tail is empty. */
 static const char *exe_arg(unsigned psp, char *buf, unsigned size)
@@ -35,6 +37,7 @@ void __stdcall start(unsigned psp)
 	int n;
 	unsigned entry;
 
+	loader_psp = psp;
 	dos_puts("C OK\r\n");
 
 	h = dos_open("LOADER.BIN");

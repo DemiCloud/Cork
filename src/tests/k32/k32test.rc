@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+100 RCDATA { "RES DATA\0" }
+MYRES MYTYPE { "NAMED\0" }

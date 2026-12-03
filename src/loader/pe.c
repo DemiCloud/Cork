@@ -8,8 +8,13 @@
 #include "util.h"
 #include "k32.h"
 
+static int quiet;
+static unsigned main_base;
+
 static void pe_err(const char *reason)
 {
+	if (quiet)
+		return;
 	dos_puts("PE ERR ");
 	dos_puts(reason);
 	dos_puts("\r\n");
@@ -28,8 +33,12 @@ static unsigned u32(const unsigned char *p)
 
 struct module {
 	char name[32];
+	char path[80];
 	unsigned base;
 	unsigned exp_rva, exp_size;
+	unsigned entry;		/* RVA of the entry point */
+	unsigned refs;
+	int is_dll;
 };
 
 #define MAX_MODULES 192
@@ -115,7 +124,121 @@ static void missing(const char *dll, const char *name, unsigned ordinal)
 
 unsigned pe_load(const char *path)
 {
-	return load_module(path, 0);
+	unsigned r = load_module(path, 0);
+	if (r != 0 && nmodules > 0)
+		main_base = modules[0].base;
+	return r;
+}
+
+/* ---- module table queries (used by KERNEL32 module functions) ---- */
+
+static const char *base_name(const char *p)
+{
+	const char *b = p;
+	for (; *p; p++)
+		if (*p == '\\' || *p == '/' || *p == ':')
+			b = p + 1;
+	return b;
+}
+
+/* Copy the file part of `name` into out, adding ".DLL" if it has no
+ * extension. Returns 0 if it does not fit. */
+static int mod_name(const char *name, char *out, unsigned size)
+{
+	const char *b = base_name(name);
+	unsigned n = strlen(b), i;
+	int dot = 0;
+	for (i = 0; i < n; i++)
+		if (b[i] == '.')
+			dot = 1;
+	if (n + (dot ? 0 : 4) + 1 > size)
+		return 0;
+	memcpy(out, b, n + 1);
+	if (!dot)
+		memcpy(out + n, ".DLL", 5);
+	return 1;
+}
+
+static struct module *find_by_base(unsigned base)
+{
+	unsigned i;
+	for (i = 0; i < nmodules; i++)
+		if (modules[i].base == base)
+			return &modules[i];
+	return 0;
+}
+
+unsigned pe_main_base(void)
+{
+	return main_base;
+}
+
+unsigned pe_module_find(const char *name)
+{
+	char n[32];
+	struct module *m;
+	if (!mod_name(name, n, sizeof n))
+		return 0;
+	m = find_module(n);
+	return m && m->refs ? m->base : 0;
+}
+
+const char *pe_module_path(unsigned base)
+{
+	struct module *m = find_by_base(base);
+	return m ? m->path : 0;
+}
+
+void *pe_proc_address(unsigned base, const char *name, unsigned ordinal)
+{
+	struct module *m = find_by_base(base);
+	return m ? export_lookup(m, name, ordinal) : 0;
+}
+
+typedef int (__attribute__((stdcall)) *dllmain_t)(unsigned, unsigned, void *);
+
+unsigned pe_load_library(const char *name)
+{
+	char n[32];
+	struct module *m;
+	unsigned r;
+	if (!mod_name(name, n, sizeof n))
+		return 0;
+	m = find_module(n);
+	if (m) {
+		if (m->refs++ == 0 && m->is_dll && m->entry &&
+		    !((dllmain_t)(m->base + m->entry))(m->base, 1, 0)) {
+			m->refs = 0;
+			return 0;
+		}
+		return m->base;
+	}
+	{
+		char path[80];
+		unsigned len = strlen(name);
+		if (len + 5 > sizeof path)
+			return 0;
+		memcpy(path, name, len + 1);
+		if (strcmp(base_name(name), n) != 0)
+			memcpy(path + len, ".DLL", 5);
+		quiet = 1;
+		r = load_module(path, 1);
+		quiet = 0;
+	}
+	if (r == 0)
+		return 0;
+	m = find_module(n);
+	return m ? m->base : 0;
+}
+
+int pe_free_library(unsigned base)
+{
+	struct module *m = find_by_base(base);
+	if (!m || m->refs == 0)
+		return 0;
+	if (--m->refs == 0 && m->is_dll && m->entry)
+		((dllmain_t)(m->base + m->entry))(m->base, 0, 0);
+	return 1;
 }
 
 static unsigned load_module(const char *path, int is_dll)
@@ -211,12 +334,18 @@ static unsigned load_module(const char *path, int is_dll)
 	}
 	mod = &modules[nmodules++];
 	{
+		const char *b = base_name(path);
 		unsigned k = 0;
-		while (path[k] && k < sizeof mod->name - 1) {
-			mod->name[k] = path[k];
+		while (b[k] && k < sizeof mod->name - 1) {
+			mod->name[k] = b[k];
 			k++;
 		}
 		mod->name[k] = 0;
+		mod->path[0] = 0;
+		GetFullPathNameA(path, sizeof mod->path, mod->path, 0);
+		mod->entry = entry;
+		mod->refs = 1;
+		mod->is_dll = is_dll;
 	}
 	mod->base = base;
 	mod->exp_rva = exp_rva;
@@ -363,7 +492,6 @@ static unsigned load_module(const char *path, int is_dll)
 	}
 
 	if (is_dll && entry != 0) {
-		typedef int (__attribute__((stdcall)) *dllmain_t)(unsigned, unsigned, void *);
 		if (!((dllmain_t)(base + entry))(base, 1, 0)) {
 			pe_err("DllMain failed");
 			return 0;
