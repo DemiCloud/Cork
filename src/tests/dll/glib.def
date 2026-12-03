@@ -1,0 +1,4 @@
+LIBRARY GLIB
+EXPORTS
+	GlibSay
+	GlibAdd @5

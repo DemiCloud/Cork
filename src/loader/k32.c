@@ -73,3 +73,8 @@ void *k32_lookup(const char *dll, const char *name)
 	}
 	return 0;
 }
+
+int k32_is_builtin(const char *dll)
+{
+	return ci_eq(dll, "KERNEL32.dll");
+}

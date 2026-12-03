@@ -26,8 +26,102 @@ static unsigned u32(const unsigned char *p)
 	       ((unsigned)p[2] << 16) | ((unsigned)p[3] << 24);
 }
 
+struct module {
+	char name[32];
+	unsigned base;
+	unsigned exp_rva, exp_size;
+};
+
+#define MAX_MODULES 192
+static struct module modules[MAX_MODULES];
+static unsigned nmodules;
+
+static int ci_eq(const char *a, const char *b)
+{
+	for (; *a && *b; a++, b++) {
+		char x = *a, y = *b;
+		if (x >= 'a' && x <= 'z')
+			x -= 32;
+		if (y >= 'a' && y <= 'z')
+			y -= 32;
+		if (x != y)
+			return 0;
+	}
+	return *a == *b;
+}
+
+static struct module *find_module(const char *name)
+{
+	unsigned i;
+	for (i = 0; i < nmodules; i++)
+		if (ci_eq(modules[i].name, name))
+			return &modules[i];
+	return 0;
+}
+
+static unsigned load_module(const char *path, int is_dll);
+
+/* Resolve a name or ordinal import against the export table of `m`. */
+static void *export_lookup(const struct module *m, const char *name, unsigned ordinal)
+{
+	const unsigned char *d;
+	unsigned obase, nfuncs, nnames, i, idx, rva;
+
+	if (m->exp_rva == 0)
+		return 0;
+	d = (const unsigned char *)(m->base + m->exp_rva);
+	obase = u32(d + 16);
+	nfuncs = u32(d + 20);
+	nnames = u32(d + 24);
+	if (name) {
+		const unsigned char *names = (const unsigned char *)(m->base + u32(d + 32));
+		const unsigned char *ords = (const unsigned char *)(m->base + u32(d + 36));
+		for (i = 0; i < nnames; i++) {
+			if (strcmp((const char *)(m->base + u32(names + 4 * i)), name) == 0) {
+				idx = u16(ords + 2 * i);
+				goto found;
+			}
+		}
+		return 0;
+	}
+	if (ordinal < obase)
+		return 0;
+	idx = ordinal - obase;
+found:
+	if (idx >= nfuncs)
+		return 0;
+	rva = u32((const unsigned char *)(m->base + u32(d + 28)) + 4 * idx);
+	if (rva == 0)
+		return 0;
+	if (rva >= m->exp_rva && rva < m->exp_rva + m->exp_size)
+		return 0; /* forwarder: unsupported */
+	return (void *)(m->base + rva);
+}
+
+static void missing(const char *dll, const char *name, unsigned ordinal)
+{
+	dos_puts("MISSING ");
+	dos_puts(dll);
+	dos_puts("!");
+	if (name) {
+		dos_puts(name);
+	} else {
+		dos_puts("#");
+		put_hex(ordinal);
+	}
+	dos_puts("\r\n");
+	dos_exit(3);
+}
+
 unsigned pe_load(const char *path)
 {
+	return load_module(path, 0);
+}
+
+static unsigned load_module(const char *path, int is_dll)
+{
+	struct module *mod;
+	unsigned exp_rva, exp_size;
 	int h;
 	unsigned char dos[0x40];
 	unsigned char pe[4 + 20 + 224];
@@ -90,6 +184,8 @@ unsigned pe_load(const char *path)
 	sizeofimage = u32(pe + 24 + 56);
 	sizeofheaders = u32(pe + 24 + 60);
 	/* data directories at +24 + 96, 8 bytes each: [1] import, [5] reloc */
+	exp_rva = u32(pe + 24 + 96);
+	exp_size = u32(pe + 24 + 96 + 4);
 	imp_va = u32(pe + 24 + 96 + 8);
 	reloc_va = u32(pe + 24 + 96 + 5 * 8);
 	reloc_size = u32(pe + 24 + 96 + 5 * 8 + 4);
@@ -108,6 +204,23 @@ unsigned pe_load(const char *path)
 		delta = base - imagebase;
 	}
 	memset((void *)base, 0, sizeofimage);
+	if (nmodules >= MAX_MODULES) {
+		pe_err("too many modules");
+		dos_close(h);
+		return 0;
+	}
+	mod = &modules[nmodules++];
+	{
+		unsigned k = 0;
+		while (path[k] && k < sizeof mod->name - 1) {
+			mod->name[k] = path[k];
+			k++;
+		}
+		mod->name[k] = 0;
+	}
+	mod->base = base;
+	mod->exp_rva = exp_rva;
+	mod->exp_size = exp_size;
 
 	/* headers */
 	if (dos_seek(h, 0, 0) < 0) {
@@ -213,31 +326,34 @@ unsigned pe_load(const char *path)
 				ilt_rva = iat_rva;
 			const unsigned char *ilt = (const unsigned char *)(base + ilt_rva);
 			unsigned char *iat = (unsigned char *)(base + iat_rva);
-			for (;;) {
-				unsigned t = u32(ilt);
-				if (t == 0)
-					break;
-				void *fn;
-				if (t & 0x80000000u) {
-					/* import by ordinal: unsupported */
-					dos_puts("MISSING ");
-					dos_puts(dll);
-					dos_puts("!#");
-					put_hex(t & 0xFFFF);
-					dos_puts("\r\n");
-					dos_exit(3);
-				} else {
-					const char *name = (const char *)(base + t + 2);
-					fn = k32_lookup(dll, name);
-					if (fn == 0) {
-						dos_puts("MISSING ");
+			struct module *dm = 0;
+			int builtin = k32_is_builtin(dll);
+			if (!builtin) {
+				dm = find_module(dll);
+				if (dm == 0) {
+					if (load_module(dll, 1) == 0) {
+						dos_puts("MISSING DLL ");
 						dos_puts(dll);
-						dos_puts("!");
-						dos_puts(name);
 						dos_puts("\r\n");
 						dos_exit(3);
 					}
+					dm = find_module(dll);
 				}
+			}
+			for (;;) {
+				unsigned t = u32(ilt);
+				void *fn;
+				const char *name = 0;
+				if (t == 0)
+					break;
+				if (!(t & 0x80000000u))
+					name = (const char *)(base + t + 2);
+				if (builtin)
+					fn = name ? k32_lookup(dll, name) : 0;
+				else
+					fn = export_lookup(dm, name, t & 0xFFFF);
+				if (fn == 0)
+					missing(dll, name, t & 0xFFFF);
 				*(unsigned *)iat = (unsigned)fn;
 				ilt += 4;
 				iat += 4;
@@ -246,5 +362,12 @@ unsigned pe_load(const char *path)
 		}
 	}
 
+	if (is_dll && entry != 0) {
+		typedef int (__attribute__((stdcall)) *dllmain_t)(unsigned, unsigned, void *);
+		if (!((dllmain_t)(base + entry))(base, 1, 0)) {
+			pe_err("DllMain failed");
+			return 0;
+		}
+	}
 	return base + entry;
 }

@@ -22,7 +22,7 @@ $(OUT):
 # Runs the stub and this loader in DOSBox Pure; passes if the output has EXPECT.
 EXPECT ?= C OK
 test: all
-	$(MAKE) -C ../stub test EXPECT="$(EXPECT)"
+	$(MAKE) -C ../stub test EXPECT="$(EXPECT)" $(if $(PROG),PROG=$(PROG))
 
 clean:
 	rm -rf $(OUT)
