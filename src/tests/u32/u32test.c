@@ -50,6 +50,8 @@ API(HANDLE) LoadCursorA(HANDLE, const char *);
 API(int) GetCursorPos(POINT *);
 API(int) SetCursorPos(int, int);
 API(int) GetKeyboardState(unsigned char *);
+API(short) GetKeyState(int);
+API(void) DospeInjectScancode(unsigned);  /* dospe test hook */
 API(int) MessageBoxA(HANDLE, const char *, const char *, unsigned);
 API(long) DialogBoxParamA(HANDLE, const char *, HANDLE, void *, long);
 API(int) GetWindowPlacement(HANDLE, unsigned *);
@@ -246,7 +248,7 @@ static int t_misc(void)
 	if (!GetKeyboardState(ks))
 		return 0;
 	for (i = 0; i < 256; i++)
-		if (ks[i])
+		if (ks[i] & 0x80)
 			return 0;
 	pl[0] = 44;
 	if (!GetWindowPlacement(win, pl) || pl[2] != 1)
@@ -254,6 +256,95 @@ static int t_misc(void)
 	if (DialogBoxParamA(0, "X", 0, 0, 0) != -1 || GetLastError() != 1813)
 		return 0;
 	return MessageBoxA(0, "hello", "cap", 0) == 1;
+}
+
+static int next_msg(MSG *m)
+{
+	return PeekMessageA(m, win, 0x100, 0x109, 1);
+}
+
+static int expect(unsigned msg, unsigned wparam)
+{
+	MSG m;
+	return next_msg(&m) && m.message == msg && m.wParam == wparam;
+}
+
+static int t_keys(void)
+{
+	MSG m;
+	while (PeekMessageA(&m, 0, 0, 0, 1))
+		;
+	SetFocus(win);
+	/* a */
+	DospeInjectScancode(0x1e);
+	if (!(GetKeyState('A') & 0x8000))
+		return 0;
+	if (!next_msg(&m) || m.message != 0x100 || m.wParam != 'A' || m.hwnd != win ||
+	    m.lParam != (long)(1 | (0x1e << 16)))
+		return 0;
+	if (!expect(0x102, 'a'))
+		return 0;
+	DospeInjectScancode(0x9e);
+	if (GetKeyState('A') & 0x8000)
+		return 0;
+	if (!next_msg(&m) || m.message != 0x101 || m.wParam != 'A' || (unsigned long)m.lParam >> 30 != 3)
+		return 0;
+	/* Shift+A */
+	DospeInjectScancode(0x2a);
+	if (!(GetKeyState(0x10) & 0x8000) || !expect(0x100, 0x10))
+		return 0;
+	DospeInjectScancode(0x1e);
+	if (!expect(0x100, 'A') || !expect(0x102, 'A'))
+		return 0;
+	DospeInjectScancode(0x9e);
+	DospeInjectScancode(0xaa);
+	if (!expect(0x101, 'A') || !expect(0x101, 0x10) || (GetKeyState(0x10) & 0x8000))
+		return 0;
+	/* F1 */
+	DospeInjectScancode(0x3b);
+	DospeInjectScancode(0xbb);
+	if (!expect(0x100, 0x70) || !expect(0x101, 0x70))
+		return 0;
+	/* Left arrow: E0 4B, extended bit in lParam */
+	DospeInjectScancode(0xe0);
+	DospeInjectScancode(0x4b);
+	if (!next_msg(&m) || m.message != 0x100 || m.wParam != 0x25 || !((m.lParam >> 24) & 1))
+		return 0;
+	DospeInjectScancode(0xe0);
+	DospeInjectScancode(0xcb);
+	if (!expect(0x101, 0x25))
+		return 0;
+	/* Alt+A -> SYSKEY, no WM_CHAR */
+	DospeInjectScancode(0x38);
+	if (!expect(0x104, 0x12))
+		return 0;
+	DospeInjectScancode(0x1e);
+	if (!next_msg(&m) || m.message != 0x104 || m.wParam != 'A' || !((m.lParam >> 29) & 1))
+		return 0;
+	DospeInjectScancode(0x9e);
+	if (!expect(0x105, 'A'))
+		return 0;
+	DospeInjectScancode(0xb8);
+	if (!expect(0x105, 0x12) || next_msg(&m))
+		return 0;
+	/* CapsLock toggles; with it on, a -> 'A' */
+	DospeInjectScancode(0x3a);
+	DospeInjectScancode(0xba);
+	if (!(GetKeyState(0x14) & 1) || GetKeyState(0x14) < 0)
+		return 0;
+	while (next_msg(&m))
+		;
+	DospeInjectScancode(0x1e);
+	DospeInjectScancode(0x9e);
+	if (!expect(0x100, 'A') || !expect(0x102, 'A'))
+		return 0;
+	DospeInjectScancode(0x3a);
+	DospeInjectScancode(0xba);
+	if (GetKeyState(0x14) & 1)
+		return 0;
+	while (next_msg(&m))
+		;
+	return 1;
 }
 
 static int t_destroy(void)
@@ -278,6 +369,7 @@ void __stdcall start(void)
 	report("focus", t_focus());
 	report("cursor", t_cursor());
 	report("misc", t_misc());
+	report("keys", t_keys());
 	report("destroy", t_destroy());
 	if (!failed)
 		out("U32 ALL OK\r\n");

@@ -4,6 +4,7 @@
  * Windows 98 signatures; all functions are stdcall. */
 #include "k32.h"
 #include "util.h"
+#include "input.h"
 
 #define STD __attribute__((stdcall))
 
@@ -163,15 +164,81 @@ static int fetch(struct msg *out, void *hwnd, unsigned lo, unsigned hi, int remo
 	return 0;
 }
 
+/* Lazily hook DOS input, then turn pending scancodes/mouse into messages. */
+static void in_poll(void)
+{
+	input_start();
+	input_poll();
+}
+
+void *u32_key_target(void)
+{
+	return focus_w ? (void *)focus_w : (void *)active_w;
+}
+
+/* Window for a mouse event at screen (x, y); returns client coordinates. */
+void *u32_mouse_target(long x, long y, long *cx, long *cy)
+{
+	struct wnd *w = capture_w;
+	struct point o;
+	long cw, ch;
+	int i;
+	for (i = NWIN - 1; !w && i >= 0; i--) {
+		struct wnd *c = &wins[i];
+		if (c->used && c->visible && x >= c->rect.left && x < c->rect.right &&
+		    y >= c->rect.top && y < c->rect.bottom)
+			w = c;
+	}
+	if (!w)
+		w = active_w;
+	if (!w) {
+		*cx = x; *cy = y;
+		return 0;
+	}
+	client_origin(w, &o, &cw, &ch);
+	*cx = x - o.x; *cy = y - o.y;
+	return w;
+}
+
+void u32_set_cursor(long x, long y)
+{
+	cursor_pos.x = x; cursor_pos.y = y;
+}
+
+/* Like u32_post, but replaces a trailing WM_MOUSEMOVE for the same window. */
+void u32_post_move(void *hwnd, unsigned wp, long lp)
+{
+	if (qcount && queue[qcount - 1].message == 0x200 && queue[qcount - 1].hwnd == hwnd) {
+		queue[qcount - 1].wparam = wp;
+		queue[qcount - 1].lparam = lp;
+		queue[qcount - 1].pt = cursor_pos;
+		return;
+	}
+	u32_post(hwnd, 0x200, wp, lp);
+}
+
+/* Non-Win32 test hook: decode a raw set-1 scancode as if IRQ1 delivered it
+ * (0xE0 prefix and break bit 7 included), so tests can drive input without
+ * hardware. */
+STD void DospeInjectScancode(unsigned scancode)
+{
+	input_inject(scancode);
+}
+
 STD int PeekMessageA(struct msg *m, void *hwnd, unsigned lo, unsigned hi, unsigned flags)
 {
+	in_poll();
 	return fetch(m, hwnd, lo, hi, flags & 1);
 }
 
 STD int GetMessageA(struct msg *m, void *hwnd, unsigned lo, unsigned hi)
 {
-	while (!fetch(m, hwnd, lo, hi, 1))
+	for (;;) {
+		in_poll();
+		if (fetch(m, hwnd, lo, hi, 1))
+			break;
 		thr_yield();
+	}
 	return m->message != WM_QUIT;
 }
 
@@ -241,6 +308,7 @@ STD void *CreateWindowExA(unsigned exstyle, const char *cname, const char *title
 	struct wclass *c;
 	struct wnd *w = 0;
 	unsigned i, cs[12];
+	input_start();
 	if (!cname || !(c = find_class(cname))) {
 		SetLastError(1407);	/* ERROR_CANNOT_FIND_WND_CLASS */
 		return 0;
@@ -668,15 +736,20 @@ STD int SetCursorPos(long x, long y)
 /* ---- keyboard (no translation yet) ---- */
 STD short GetKeyState(int vk)
 {
-	(void)vk;
-	return 0;
+	unsigned char k;
+	in_poll();
+	if (vk < 0 || vk > 255)
+		return 0;
+	k = input_keys[vk];
+	return (short)(((k & 0x80) << 8) | (k & 1));
 }
 
 STD int GetKeyboardState(unsigned char *st)
 {
 	if (!st)
 		return 0;
-	memset(st, 0, 256);
+	in_poll();
+	memcpy(st, input_keys, 256);
 	return 1;
 }
 
@@ -736,7 +809,7 @@ const struct k32_entry u32_table[] = {
 	E(AdjustWindowRect), E(BeginPaint), E(BringWindowToTop), E(CharToOemBuffA),
 	E(ClientToScreen), E(CloseClipboard), E(CreateCursor), E(CreateWindowExA),
 	E(DefWindowProcA), E(DestroyCursor), E(DestroyWindow), E(DialogBoxParamA),
-	E(DispatchMessageA), E(EmptyClipboard), E(EndDialog), E(EndPaint), E(FillRect),
+	E(DispatchMessageA), E(DospeInjectScancode), E(EmptyClipboard), E(EndDialog), E(EndPaint), E(FillRect),
 	E(FindWindowA), E(GetActiveWindow), E(GetClientRect), E(GetCursorPos), E(GetDC),
 	E(GetDlgItem), E(GetFocus), E(GetKeyboardState), E(GetKeyState), E(GetMessageA),
 	E(GetSystemMetrics), E(GetWindowPlacement), E(GetWindowRect), E(InvalidateRect),
