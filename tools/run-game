@@ -5,6 +5,7 @@
 # batch file does CD to its directory and runs DPMI.COM on it.
 # PRE_BAT='cmd' env: one DOS command to run before the game (diagnostics).
 # INP=file env: stage it as DOSPE.INP, scripted mouse lines "MS X Y BUTTONS".
+# EXTRA=dir env: copy its contents over the C: root (e.g. saved games from an earlier run).
 # TRACE=1 env: create DOSPE.TRC so the loader logs every import call (T name [xN]).
 # Needs: make -C src/stub shell, ../doszer. Work files go under OUT.
 set -e
@@ -39,6 +40,7 @@ cp "$root/src/loader/build/LOADER.BIN" "$t/LOADER.BIN"   # stub opens it from cw
   mkdir -p stage/"$dir" && cp LOADER.BIN stage/"$dir"/ && rm LOADER.BIN
   [ -n "$TRACE" ] && : > "stage/$dir/DOSPE.TRC"
   [ -n "$INP" ] && cp "$INP" "stage/$dir/DOSPE.INP"
+  [ -n "$EXTRA" ] && cp -r "$EXTRA"/. stage/
   cp AUTOBOOT.DBP DOSZ.TOML AUTOEXEC.BAT stage/
   cd stage && zip -q -r "$w" . )
 rm -rf "$out/shots" "$out/saves"; mkdir -p "$out/shots"

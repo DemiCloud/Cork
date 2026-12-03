@@ -9,6 +9,8 @@
 #include "pe.h"
 #include "trace.h"
 
+#define STACK_SIZE (1024 * 1024)
+
 unsigned loader_psp;
 
 /* First blank-delimited word of the PSP command tail (PSP:80h), upper-cased
@@ -62,8 +64,26 @@ void __stdcall start(unsigned psp)
 
 	exe = exe_arg(psp, name, sizeof name);
 	entry = pe_load(exe ? exe : "HELLO.EXE");
-	if (entry != 0)
-		((void (*)(void))entry)();
+	if (entry != 0) {
+		/* The stub stack is the top of the 64K .COM segment; a Windows
+		 * main thread gets 1 MB. Run the entry on a bigger one. */
+		unsigned char *stk = (unsigned char *)dpmi_alloc(STACK_SIZE);
+		if (stk != 0) {
+			static unsigned newsp;
+			newsp = (unsigned)stk + STACK_SIZE - 16;
+			__asm__ volatile (
+				"movl %%esp, %%ebx\n\t"
+				"movl %1, %%esp\n\t"
+				"call *%0\n\t"
+				"movl %%ebx, %%esp"
+				: "+a"(entry)
+				: "m"(newsp)
+				: "ebx", "ecx", "edx", "memory", "cc"
+			);
+		} else {
+			((void (*)(void))entry)();
+		}
+	}
 	pe_process_detach();
 	dos_exit(0);
 }

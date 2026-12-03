@@ -407,6 +407,22 @@ static int t_lstr(void)
 	    && lstrcmpiA("ab", "abc") < 0;
 }
 
+/* The main thread needs a Windows-sized stack (1 MB), not the 64K stub one. */
+static int __attribute__((noinline)) deep(int n)
+{
+	volatile unsigned char frame[2048];
+	frame[0] = (unsigned char)n;
+	frame[2047] = (unsigned char)(n + 1);
+	if (n > 0 && !deep(n - 1))
+		return 0;
+	return frame[0] == (unsigned char)n && frame[2047] == (unsigned char)(n + 1);
+}
+
+static int t_mainstack(void)
+{
+	return deep(150);	/* ~300 KB of stack */
+}
+
 #define F1 "K32T1.TMP"
 #define F2 "K32T2.TMP"
 
@@ -1272,6 +1288,7 @@ void __stdcall start(void)
 	report("lcmap", t_lcmap());
 	report("stringtype", t_stringtype());
 	report("lstr", t_lstr());
+	report("mainstack", t_mainstack());
 	report("file", t_file_rw());
 	report("filedispo", t_file_dispo());
 	report("filenames", t_file_names());
