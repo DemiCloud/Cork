@@ -8,6 +8,7 @@
 # EXTRA=dir env: copy its contents over the C: root (e.g. saved games from an earlier run).
 # MEM=KB env: mem_size in DOS.YML (DOSBox Pure default 16384 leaves a game ~4 MB).
 # TRACE=1 env: create DOSPE.TRC so the loader logs every import call (T name [xN]).
+# PLAY=1 env: stop after building $OUT/game.dosz and $OUT/system (for manual play); no probe.
 # Needs: make -C src/stub shell, ../doszer. Work files go under OUT.
 set -e
 src=$(realpath "$1"); exe=$2; out=$(realpath -m "$3"); frames=${4:-1800}; keys=$5
@@ -50,6 +51,10 @@ cp "$root/src/loader/build/LOADER.BIN" "$t/LOADER.BIN"   # stub opens it from cw
     printf 'mem_size: %s\n' "$MEM" >> stage/DOS.YML
   fi
   cd stage && zip -q -r "$w" . )
+if [ -n "$PLAY" ]; then
+  rm -rf "$out/system"; mkdir -p "$out/system"; cp -r "$sys"/. "$out/system/"
+  echo "play: system dir $out/system, content $w"; exit 0
+fi
 rm -rf "$out/shots" "$out/saves"; mkdir -p "$out/shots"
 (cd "$doszer" && DOSZER_PROBE_SYSTEM="$sys" DOSZER_PROBE_CONTENT="$w" DOSZER_PROBE_OUT="$out/shots" \
   DOSZER_PROBE_FRAMES="$frames" DOSZER_PROBE_EVERY=${EVERY:-300} DOSZER_PROBE_KEYS="$keys" \

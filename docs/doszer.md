@@ -1,5 +1,20 @@
 # Fit with doszer
 
+## What doszer, a dosz and the manifest are
+
+- A **dosz** is a zip archive DOSBox Pure loads as content. It is the
+  artefact: files, plus optional `DOS.YML`/`AUTOBOOT.DBP` that DOSBox Pure
+  itself reads. Anything a game needs at run time lives in the dosz.
+- The **DOSZ manifest** (`DOSZ.TOML`) is a build recipe: how to assemble a
+  dosz from source files. It is not read by the emulator or by this runtime.
+- **doszer** is the reference implementation of the manifest and a build
+  tool, plus a headless probe we use for testing. It is not a launcher, a
+  runtime or a configuration service.
+- Consequence: settings such as memory size are properties of the dosz
+  (a `DOS.YML` inside it), not requests to doszer. A manifest key may emit
+  such a file at build time, but the dosz is what carries it. dospe asks
+  nothing of doszer at run time.
+
 doszer (`../doszer`, the reference implementation of the DOSZ Manifest
 Specification) builds `.dosz` archives for DOSBox Pure. This project would be
 one of its **runtimes**.
