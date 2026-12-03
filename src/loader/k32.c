@@ -54,22 +54,25 @@ static int ci_eq(const char *a, const char *b)
 	return *a == *b;
 }
 
+static const struct k32_entry k32_base_table[] = {
+	{ "GetStdHandle", (void *)GetStdHandle },
+	{ "WriteFile", (void *)WriteFile },
+	{ "ExitProcess", (void *)ExitProcess },
+	{ 0, 0 }
+};
+
 void *k32_lookup(const char *dll, const char *name)
 {
-	static const struct {
-		const char *name;
-		void *fn;
-	} table[] = {
-		{ "GetStdHandle", (void *)GetStdHandle },
-		{ "WriteFile", (void *)WriteFile },
-		{ "ExitProcess", (void *)ExitProcess },
-	};
+	const struct k32_entry *tabs[] = { k32_base_table, k32_misc_table, k32_mem_table };
+	const struct k32_entry *e;
 	unsigned i;
 	if (!ci_eq(dll, "KERNEL32.dll"))
 		return 0;
-	for (i = 0; i < sizeof table / sizeof table[0]; i++) {
-		if (ci_eq(name, table[i].name))
-			return table[i].fn;
+	for (i = 0; i < sizeof tabs / sizeof tabs[0]; i++) {
+		for (e = tabs[i]; e->name; e++) {
+			if (ci_eq(name, e->name))
+				return e->fn;
+		}
 	}
 	return 0;
 }

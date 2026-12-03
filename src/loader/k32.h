@@ -8,6 +8,15 @@ int WriteFile(void *h, const void *buf, unsigned long n,
 	      unsigned long *written, void *ovl) __attribute__((stdcall));
 void ExitProcess(unsigned code) __attribute__((stdcall));
 
+struct k32_entry {
+	const char *name;
+	void *fn;
+};
+
+/* Per-area tables, each ended by { 0, 0 }; one file per area. */
+extern const struct k32_entry k32_misc_table[];
+extern const struct k32_entry k32_mem_table[];
+
 /* Resolve a KERNEL32 import by (dll, name); NULL if unknown. */
 void *k32_lookup(const char *dll, const char *name);
 
