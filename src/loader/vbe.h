@@ -7,6 +7,11 @@
 int vbe_present_init(void);			/* lazy, idempotent; 1 if up */
 void vbe_present(int x, int y, int w, int h);	/* copy a rect to the LFB */
 void vbe_palette(void);				/* program the DAC (all 256) */
+/* Software cursor: AND/XOR masks, 1bpp, rows padded to 16 bits, w,h <= 64. */
+struct vbe_cursor { int w, h, hx, hy; unsigned char andm[512], xorm[512]; };
+void vbe_cursor_set(const struct vbe_cursor *c);	/* NULL: none */
+void vbe_cursor_show(int on);
+void vbe_cursor_move(int x, int y);
 int vbe_shutdown(void);			/* back to text mode 3 (1 if it was set); safe anytime */
 
 /* Test hooks: -1 / 0 when VBE is not up. */

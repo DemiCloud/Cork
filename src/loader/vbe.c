@@ -131,7 +131,61 @@ static void fps_tick(void)
 	}
 }
 
-void vbe_present(int x, int y, int w, int h)
+/* ---- software mouse cursor (1bpp AND/XOR masks, as CreateCursor gives) ---- */
+static const struct vbe_cursor *cur_img;
+static int cur_vis = 1, cur_x = 320, cur_y = 240, pal_dirty = 1, idx_black, idx_white;
+
+static void find_idx(void)
+{
+	const struct gdi_rgbquad *p = gdi_screen_palette();
+	int i, bs = 1 << 30, ws = 1 << 30;
+	for (i = 0; i < 256; i++) {
+		int s = p[i].r + p[i].g + p[i].b;
+		if (s < bs) { bs = s; idx_black = i; }
+		if (765 - s < ws) { ws = 765 - s; idx_white = i; }
+	}
+	pal_dirty = 0;
+}
+
+static int cur_rect(int *x, int *y, int *w, int *h)
+{
+	if (!cur_img || !cur_vis)
+		return 0;
+	*x = cur_x - cur_img->hx; *y = cur_y - cur_img->hy;
+	*w = cur_img->w; *h = cur_img->h;
+	return 1;
+}
+
+static void overlay(int rx, int ry, int rw, int rh)
+{
+	const struct vbe_cursor *c = cur_img;
+	int x0, y0, w, h, r, k, stride;
+	if (!cur_rect(&x0, &y0, &w, &h))
+		return;
+	if (pal_dirty)
+		find_idx();
+	stride = ((c->w + 15) / 16) * 2;
+	for (r = 0; r < h; r++) {
+		int y = y0 + r;
+		if (y < ry || y >= ry + rh || y < 0 || y >= SCR_H)
+			continue;
+		for (k = 0; k < w; k++) {
+			int x = x0 + k, a, b;
+			unsigned char *d;
+			if (x < rx || x >= rx + rw || x < 0 || x >= SCR_W)
+				continue;
+			a = (c->andm[r * stride + (k >> 3)] >> (7 - (k & 7))) & 1;
+			b = (c->xorm[r * stride + (k >> 3)] >> (7 - (k & 7))) & 1;
+			d = lfb + y * lfb_pitch + x;
+			if (!a)
+				*d = b ? idx_white : idx_black;
+			else if (b)
+				*d ^= 0xFF;
+		}
+	}
+}
+
+static void blit(int x, int y, int w, int h)
 {
 	const unsigned char *src;
 	int r;
@@ -152,13 +206,54 @@ void vbe_present(int x, int y, int w, int h)
 			__asm__ volatile ("rep movsl" : "+S"(s), "+D"(d), "+c"(n4) : : "memory");
 			__asm__ volatile ("rep movsb" : "+S"(s), "+D"(d), "+c"(n1) : : "memory");
 		}
+		overlay(x, y, w, h);
 	}
+}
+
+void vbe_present(int x, int y, int w, int h)
+{
+	if (!vbe_present_init())
+		return;
+	blit(x, y, w, h);
 	if (trace_on)
 		fps_tick();
 }
 
+static void cur_redraw(int had, int ox, int oy, int ow, int oh)
+{
+	int x, y, w, h;
+	if (state != 1)
+		return;
+	if (had)
+		blit(ox, oy, ow, oh);
+	if (cur_rect(&x, &y, &w, &h))
+		blit(x, y, w, h);
+}
+
+void vbe_cursor_set(const struct vbe_cursor *c)
+{
+	int x, y, w, h, had = cur_rect(&x, &y, &w, &h);
+	cur_img = c;
+	cur_redraw(had, x, y, w, h);
+}
+
+void vbe_cursor_show(int on)
+{
+	int x, y, w, h, had = cur_rect(&x, &y, &w, &h);
+	cur_vis = on;
+	cur_redraw(had, x, y, w, h);
+}
+
+void vbe_cursor_move(int nx, int ny)
+{
+	int x, y, w, h, had = cur_rect(&x, &y, &w, &h);
+	cur_x = nx; cur_y = ny;
+	cur_redraw(had, x, y, w, h);
+}
+
 void vbe_palette(void)
 {
+	pal_dirty = 1;
 	const struct gdi_rgbquad *p;
 	unsigned i;
 	if (!vbe_present_init())

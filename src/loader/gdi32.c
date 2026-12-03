@@ -433,20 +433,23 @@ STD unsigned RealizePalette(void *hdc)
 	return d->pal->n;
 }
 
-STD unsigned AnimatePalette(void *hpal, unsigned start, unsigned n, const struct gdi_rgbquad *e)
+STD unsigned AnimatePalette(void *hpal, unsigned start, unsigned n, const unsigned char *pe)
 {
 	struct pal *p = chk(hpal, OT_PAL);
 	unsigned i;
-	if (!p || !e || start >= p->n)
+	if (!p || !pe || start >= p->n)
 		return 0;
 	if (start + n > p->n)
 		n = p->n - start;
-	for (i = 0; i < n; i++) {
-		if (!(p->e[start + i].flags & 1))	/* PC_RESERVED only */
+	for (i = 0; i < n; i++) {	/* PALETTEENTRY is r,g,b,flags */
+		struct gdi_rgbquad *q = &p->e[start + i];
+		if (!(q->flags & 1))	/* PC_RESERVED only */
 			continue;
-		p->e[start + i] = e[i];
-		if (screen_dc.pal == p || p == screen_dc.pal)
-			scr_pal[start + i] = e[i];
+		q->r = pe[4 * i];
+		q->g = pe[4 * i + 1];
+		q->b = pe[4 * i + 2];
+		if (screen_dc.pal == p)
+			scr_pal[start + i] = *q;
 	}
 	if (screen_dc.pal == p)
 		vbe_palette();

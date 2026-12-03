@@ -8,6 +8,7 @@
 #include "dos.h"
 #include "trace.h"
 #include "input.h"
+#include "vbe.h"
 
 #define STD __attribute__((stdcall))
 
@@ -206,6 +207,7 @@ void *u32_mouse_target(long x, long y, long *cx, long *cy)
 void u32_set_cursor(long x, long y)
 {
 	cursor_pos.x = x; cursor_pos.y = y;
+	vbe_cursor_move((int)x, (int)y);
 }
 
 /* Like u32_post, but replaces a trailing WM_MOUSEMOVE for the same window. */
@@ -697,28 +699,56 @@ STD void *LoadIconA(void *hinst, const char *name)
 	return (void *)(next_icon += 4);
 }
 
+static struct { void *h; struct vbe_cursor c; } curs[8];
+
 STD void *CreateCursor(void *hinst, int xh, int yh, int w, int h, const void *a, const void *x)
 {
-	(void)hinst; (void)xh; (void)yh; (void)w; (void)h; (void)a; (void)x;
-	return (void *)(next_cursor += 4);
+	int i, n, stride;
+	(void)hinst;
+	if (w < 1 || h < 1 || w > 64 || h > 64)
+		return 0;
+	for (i = 0; i < 8 && curs[i].h; i++)
+		;
+	if (i == 8)
+		return 0;
+	stride = ((w + 15) / 16) * 2;
+	n = stride * h;
+	curs[i].c.w = w; curs[i].c.h = h; curs[i].c.hx = xh; curs[i].c.hy = yh;
+	memcpy(curs[i].c.andm, a, n);
+	memcpy(curs[i].c.xorm, x, n);
+	return curs[i].h = (void *)(next_cursor += 4);
 }
 
 STD int DestroyCursor(void *c)
 {
-	(void)c;
+	int i;
+	for (i = 0; i < 8; i++)
+		if (curs[i].h && curs[i].h == c) {
+			if (cursor_cur == (unsigned long)c) {
+				cursor_cur = 0;
+				vbe_cursor_set(0);
+			}
+			curs[i].h = 0;
+		}
 	return 1;
 }
 
 STD void *SetCursor(void *c)
 {
 	unsigned long old = cursor_cur;
+	int i;
 	cursor_cur = (unsigned long)c;
+	vbe_cursor_set(0);
+	for (i = 0; i < 8; i++)
+		if (curs[i].h && curs[i].h == c)
+			vbe_cursor_set(&curs[i].c);
 	return (void *)old;
 }
 
 STD int ShowCursor(int show)
 {
 	cursor_count += show ? 1 : -1;
+	vbe_cursor_show(cursor_count >= 0);
 	return cursor_count;
 }
 

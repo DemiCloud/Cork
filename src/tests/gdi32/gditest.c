@@ -213,7 +213,7 @@ static int t_pal(void)
 	struct { unsigned short ver, n; unsigned char e[4 * 4]; } lp = { 0x300, 4, {
 		255, 0, 0, 1, 0, 255, 0, 1, 0, 0, 255, 0, 10, 20, 30, 0 } };
 	HANDLE p = CreatePalette(&lp), old;
-	unsigned char anim[4] = { 1, 2, 3, 1 };
+	unsigned char anim[4] = { 200, 100, 40, 1 };	/* r,g,b,flags */
 	int ok;
 	if (!p)
 		return 0;
@@ -221,6 +221,8 @@ static int t_pal(void)
 	ok = old == GetStockObject(15);
 	ok = ok && RealizePalette(scr) == 4;
 	ok = ok && AnimatePalette(p, 0, 1, anim) == 1;
+	ok = ok && RealizePalette(scr) == 4;
+	ok = ok && (DospeVbePaletteEntry(0) < 0 || DospeVbePaletteEntry(0) == (50 | 25 << 8 | 10 << 16));
 	ok = ok && UnrealizeObject(p);
 	ok = ok && SelectPalette(scr, old, 0) == p;
 	ok = ok && DeleteObject(p);
