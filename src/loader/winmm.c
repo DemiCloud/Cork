@@ -25,6 +25,7 @@
 #include "k32.h"
 #include "irq.h"
 #include "util.h"
+#include "sb.h"
 
 #define STD __attribute__((stdcall))
 STD int SetEvent(void *);
@@ -314,6 +315,10 @@ typedef void (STD *wavecb)(unsigned hwo, unsigned msg, unsigned inst, unsigned p
 struct wdev {
 	int used;
 	unsigned rate, align, avg, cbtype, cb, inst;
+	unsigned ch, bits, srcfp;	/* format; fixed-point source remainder while mixing */
+	struct whdr *pend[MAX_WQ];	/* consumed by the mixer, not yet played (SB path) */
+	unsigned due[MAX_WQ];		/* ring frame at which each finishes */
+	int npend;
 	struct whdr *q[MAX_WQ];
 	unsigned rem[MAX_WQ];
 	int n;			/* queued headers, finished ones included */
@@ -329,6 +334,9 @@ struct wdev {
 };
 
 static struct wdev wdevs[MAX_WDEV];
+static int defer_done;		/* SB path: leave completion to wave_deliver */
+static unsigned char *stage;	/* when set, wave_step copies consumed bytes here */
+static unsigned stage_got;
 static unsigned wave_volume = 0xFFFFFFFFu;
 
 static struct wdev *wdev_of(void *h)
@@ -377,7 +385,8 @@ static int wave_step(struct wdev *d, unsigned now, struct whdr **done)
 		d->n--;
 		d->nfin--;
 		d->cur--;
-		h->flags = (h->flags & ~WHDR_INQUEUE) | WHDR_DONE;
+		if (!defer_done)
+			h->flags = (h->flags & ~WHDR_INQUEUE) | WHDR_DONE;
 		*done = h;
 		return 2;
 	}
@@ -406,6 +415,10 @@ static int wave_step(struct wdev *d, unsigned now, struct whdr **done)
 		d->entered = 1;
 	}
 	take = d->credit < d->rem[d->cur] ? d->credit : d->rem[d->cur];
+	if (stage) {
+		memcpy(stage + stage_got, d->q[d->cur]->data + (d->q[d->cur]->len - d->rem[d->cur]), take);
+		stage_got += take;
+	}
 	d->rem[d->cur] -= take;
 	d->credit -= take;
 	d->pos += take;
@@ -436,10 +449,134 @@ static void wave_run(struct wdev *d, unsigned now)
 			wave_notify(d, WOM_DONE, done);
 }
 
+/* ---- mixing into the SB16 ring ---- */
+#define MIX_CHUNK 256		/* output frames per step */
+#define MIX_AHEAD 2048		/* keep this many frames queued ahead of the DAC */
+static unsigned mixed, idle_frames;
+
+static void mix_chunk(void)
+{
+	static unsigned char buf[2400];	/* <= 559 source frames of <= 4 bytes */
+	static int acc[MIX_CHUNK * 2];
+	short *out = sb_ring() + (mixed % SB_RING) * 2;
+	struct whdr *done;
+	int i, j, r, busy = 0;
+
+	memset(acc, 0, sizeof acc);
+	for (i = 0; i < MAX_WDEV; i++) {
+		struct wdev *d = &wdevs[i];
+		unsigned nsrc, got;
+		if (!d->used || d->paused)
+			continue;
+		if (d->cur >= d->n && !d->nfin)
+			continue;
+		busy = 1;
+		d->srcfp += MIX_CHUNK * d->rate;
+		nsrc = d->srcfp / SB_RATE;
+		d->srcfp %= SB_RATE;
+		if (!nsrc)
+			continue;
+		stage = buf;
+		stage_got = 0;
+		defer_done = 1;
+		d->credit = nsrc * d->align;
+		d->frac = 0;
+		d->last = timeGetTime();
+		while (d->used && (r = wave_step(d, d->last, &done)) != 0)
+			if (r == 2 && d->npend < MAX_WQ) {
+				d->pend[d->npend] = done;
+				d->due[d->npend++] = mixed + MIX_CHUNK;
+			}
+		stage = 0;
+		defer_done = 0;
+		if (!d->used)
+			continue;
+		got = stage_got / d->align;
+		for (j = 0; j < MIX_CHUNK; j++) {
+			unsigned s = (j * nsrc) / MIX_CHUNK;
+			const unsigned char *p;
+			int l, rr;
+			if (s >= got)
+				break;
+			p = buf + s * d->align;
+			if (d->bits == 16) {
+				l = ((const short *)p)[0];
+				rr = d->ch == 2 ? ((const short *)p)[1] : l;
+			} else {
+				l = (p[0] - 128) << 8;
+				rr = d->ch == 2 ? (p[1] - 128) << 8 : l;
+			}
+			acc[2 * j] += l;
+			acc[2 * j + 1] += rr;
+		}
+	}
+	for (j = 0; j < MIX_CHUNK * 2; j++) {
+		int v = acc[j];
+		out[j] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
+	}
+	mixed += MIX_CHUNK;
+	idle_frames = busy ? 0 : idle_frames + MIX_CHUNK;
+}
+
+/* Complete headers whose audio the DAC has played (all of them if flush). */
+static void wave_deliver(unsigned played, int flush)
+{
+	int i, k;
+	for (i = 0; i < MAX_WDEV; i++) {
+		struct wdev *d = &wdevs[i];
+		while (d->used && d->npend && (flush || (int)(d->due[0] - played) <= 0)) {
+			struct whdr *h = d->pend[0];
+			for (k = 1; k < d->npend; k++) {
+				d->pend[k - 1] = d->pend[k];
+				d->due[k - 1] = d->due[k];
+			}
+			d->npend--;
+			h->flags = (h->flags & ~WHDR_INQUEUE) | WHDR_DONE;
+			wave_notify(d, WOM_DONE, h);
+		}
+	}
+}
+
+static void sb_poll(void)
+{
+	unsigned played = sb_played();
+	int guard = 0;
+	if ((int)(mixed - played) < 0)		/* underrun: skip what was lost */
+		mixed = (played + MIX_CHUNK - 1) / MIX_CHUNK * MIX_CHUNK;
+	while (mixed - played < MIX_AHEAD && guard++ < 16)
+		mix_chunk();
+	wave_deliver(played, 0);
+	if (idle_frames >= SB_RING) {		/* ring is all silence: stop the DSP */
+		wave_deliver(played, 1);
+		sb_stop();
+		idle_frames = 0;
+	}
+}
+
+static int wave_any(void)
+{
+	int i;
+	for (i = 0; i < MAX_WDEV; i++)
+		if (wdevs[i].used && wdevs[i].n && !wdevs[i].paused)
+			return 1;
+	return 0;
+}
+
+/* Plays through the SB16 when there is one; else completion is timed. */
 static void wave_poll(void)
 {
 	int i;
 	unsigned now = timeGetTime();
+	if (!sb_running() && wave_any() && sb_start()) {
+		mixed = 0;
+		idle_frames = 0;
+		for (i = 0; i < MAX_WDEV; i++)
+			wdevs[i].srcfp = 0;
+	}
+	if (sb_running()) {
+		sb_poll();
+		return;
+	}
 	for (i = 0; i < MAX_WDEV; i++)
 		if (wdevs[i].used)
 			wave_run(&wdevs[i], now);
@@ -448,6 +585,8 @@ static void wave_poll(void)
 static int wave_busy(void)
 {
 	int i;
+	if (sb_running())
+		return 1;
 	for (i = 0; i < MAX_WDEV; i++)
 		if (wdevs[i].used && wdevs[i].n && !wdevs[i].paused)
 			return 1;
@@ -521,6 +660,8 @@ STD unsigned waveOutOpen(void **phwo, unsigned dev, const void *fmt, unsigned cb
 	memset(d, 0, sizeof *d);
 	d->used = 1;
 	d->rate = rate;
+	d->ch = ch;
+	d->bits = bits;
 	d->align = ch * bits / 8;
 	d->avg = rate * d->align;
 	d->cbtype = type;
@@ -538,7 +679,7 @@ STD unsigned waveOutClose(void *h)
 	struct wdev *d = wdev_of(h);
 	if (!d)
 		return MMSYSERR_INVALHANDLE;
-	if (d->n)
+	if (d->n || d->npend)
 		return WAVERR_STILLPLAYING;
 	d->used = 0;
 	wave_notify(d, WOM_CLOSE, 0);
@@ -581,6 +722,15 @@ STD unsigned waveOutReset(void *h)
 	d->cur = d->nfin = d->entered = 0;
 	d->loop_idx = -1;
 	d->credit = d->frac = 0;
+	while (d->used && d->npend) {
+		struct whdr *q = d->pend[0];
+		int k;
+		for (k = 1; k < d->npend; k++)
+			d->pend[k - 1] = d->pend[k];
+		d->npend--;
+		q->flags = (q->flags & ~WHDR_INQUEUE) | WHDR_DONE;
+		wave_notify(d, WOM_DONE, q);
+	}
 	while (d->used && d->n) {
 		struct whdr *q = d->q[0];
 		int i;
@@ -614,7 +764,7 @@ STD unsigned waveOutGetPosition(void *h, void *mmt, unsigned size)
 	if (!mmt || size < 8)
 		return MMSYSERR_INVALPARAM;
 	bytes = d->pos;
-	if (!d->paused && d->cur < d->n && !d->nfin) {
+	if (!sb_running() && !d->paused && d->cur < d->n && !d->nfin) {
 		/* data owed since the helper last ran, bounded by the current buffer */
 		unsigned dt = timeGetTime() - d->last, est;
 		if ((int)dt < 0 || dt > 1000)
