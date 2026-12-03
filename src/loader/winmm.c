@@ -26,6 +26,8 @@
 #include "irq.h"
 #include "util.h"
 #include "sb.h"
+#include "dos.h"
+#include "trace.h"
 
 #define STD __attribute__((stdcall))
 STD int SetEvent(void *);
@@ -510,6 +512,22 @@ static void mix_chunk(void)
 			acc[2 * j + 1] += rr;
 		}
 	}
+	if (trace_on) {
+		static int loud, top;
+		int pk = 0;
+		for (j = 0; j < MIX_CHUNK * 2; j++) {
+			int v = acc[j] < 0 ? -acc[j] : acc[j];
+			if (v > pk) pk = v;
+		}
+		if ((pk > 0) != loud || pk > top * 2) {
+			if (pk > top) top = pk;
+			loud = pk > 0;
+			trace_flush();
+			dos_puts(loud ? "MIX sound on peak " : "MIX silent ");
+			put_hex(pk);
+			dos_puts("\r\n");
+		}
+	}
 	for (j = 0; j < MIX_CHUNK * 2; j++) {
 		int v = acc[j];
 		out[j] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
@@ -537,14 +555,33 @@ static void wave_deliver(unsigned played, int flush)
 	}
 }
 
+static int ring_dumped;
+
 static void sb_poll(void)
 {
 	unsigned played = sb_played();
 	int guard = 0;
-	if ((int)(mixed - played) < 0)		/* underrun: skip what was lost */
+	if ((int)(mixed - played) < 0) {	/* underrun: skip what was lost */
+		if (trace_on) {
+			trace_flush();
+			dos_puts("MIX underrun\r\n");
+		}
 		mixed = (played + MIX_CHUNK - 1) / MIX_CHUNK * MIX_CHUNK;
+	}
 	while (mixed - played < MIX_AHEAD && guard++ < 16)
 		mix_chunk();
+	if (trace_on && !ring_dumped && mixed > 30000) {
+		short *r = sb_ring() + ((mixed - 1024) % SB_RING) * 2;
+		int k;
+		ring_dumped = 1;
+		trace_flush();
+		dos_puts("RING");
+		for (k = 0; k < 200; k++) {
+			dos_puts(" ");
+			put_hex((unsigned short)r[k * 2]);
+		}
+		dos_puts("\r\n");
+	}
 	wave_deliver(played, 0);
 	if (idle_frames >= SB_RING) {		/* ring is all silence: stop the DSP */
 		wave_deliver(played, 1);
