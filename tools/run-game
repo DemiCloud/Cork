@@ -43,7 +43,7 @@ cp "$root/src/loader/build/LOADER.BIN" "$t/LOADER.BIN"   # stub opens it from cw
   cd stage && zip -q -r "$w" . )
 rm -rf "$out/shots" "$out/saves"; mkdir -p "$out/shots"
 (cd "$doszer" && DOSZER_PROBE_SYSTEM="$sys" DOSZER_PROBE_CONTENT="$w" DOSZER_PROBE_OUT="$out/shots" \
-  DOSZER_PROBE_FRAMES="$frames" DOSZER_PROBE_EVERY=300 DOSZER_PROBE_KEYS="$keys" \
+  DOSZER_PROBE_FRAMES="$frames" DOSZER_PROBE_EVERY=${EVERY:-300} DOSZER_PROBE_KEYS="$keys" \
   go test ./internal/libretro -run 'TestProbe$' -count=1 -v 2>&1 | grep -E "closed|PASS|FAIL|ok|probe" | tail -5)
 mkdir -p "$out/c"
 for z in "$out"/shots/saves/*.pure.zip; do [ -f "$z" ] && unzip -q -o "$z" -d "$out/c"; done
