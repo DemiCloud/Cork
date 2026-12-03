@@ -556,6 +556,7 @@ static void wave_deliver(unsigned played, int flush)
 }
 
 static int ring_dumped;
+static int polls;
 
 static void sb_poll(void)
 {
@@ -567,6 +568,15 @@ static void sb_poll(void)
 			dos_puts("MIX underrun\r\n");
 		}
 		mixed = (played + MIX_CHUNK - 1) / MIX_CHUNK * MIX_CHUNK;
+	}
+	if (trace_on && polls < 40) {
+		polls++;
+		trace_flush();
+		dos_puts("POLL played ");
+		put_hex(played);
+		dos_puts(" mixed ");
+		put_hex(mixed);
+		dos_puts("\r\n");
 	}
 	while (mixed - played < MIX_AHEAD && guard++ < 16)
 		mix_chunk();
@@ -606,6 +616,7 @@ static void wave_poll(void)
 	unsigned now = timeGetTime();
 	if (!sb_running() && wave_any() && sb_start()) {
 		mixed = 0;
+		polls = 0;
 		idle_frames = 0;
 		for (i = 0; i < MAX_WDEV; i++)
 			wdevs[i].srcfp = 0;

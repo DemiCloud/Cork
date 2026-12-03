@@ -55,11 +55,10 @@ void __stdcall start(void)
 	}
 	r = waveOutOpen(&w, 0, f, 0, 0, 0);
 	num("open ", r);
-	for (round = 0; round < 2; round++) {
-		if (round) {
-			out("again\r\n");
-			Sleep(1500);
-		}
+	for (round = 0; round < 3; round++) {
+		out("round ");
+		num("", round + 1);
+		Sleep(round ? 1500 : 4000);
 		for (i = 0; i < 3; i++) {
 			unsigned *p = (unsigned *)&h[i], k;
 			for (k = 0; k < 8; k++) p[k] = 0;

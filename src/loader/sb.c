@@ -11,6 +11,7 @@
 
 static int state;	/* 0 untried, 1 ready, -1 no card */
 static int running;
+static int warmed;
 static short *ring;
 static unsigned wraps, last_pos;
 
@@ -104,6 +105,14 @@ int sb_start(void)
 	dsp_write(((SB_RING * 2 - 1) >> 8) & 0xFF);
 	wraps = last_pos = 0;
 	running = 1;
+	if (!warmed) {
+		/* The first start in a process played garbage while every
+		 * restart was clean (cause unknown): run a silent throwaway
+		 * start/stop so the card is in its post-stop state. */
+		warmed = 1;
+		sb_stop();
+		return sb_start();
+	}
 	if (trace_on)
 		dos_puts("SB16 playing\r\n");
 	return 1;
