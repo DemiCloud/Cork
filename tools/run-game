@@ -1,0 +1,48 @@
+#!/bin/sh
+# usage: run-game GAME.dosz EXE_DOS_PATH OUT [FRAMES] [KEYS]
+# Runs a game through the dospe doszer shell in the headless probe.
+# EXE_DOS_PATH is the game exe from C:\ (e.g. SIERRA/ANTARA/GAME.EXE); the
+# batch file does CD to its directory and runs DPMI.COM on it.
+# PRE_BAT='cmd' env: one DOS command to run before the game (diagnostics).
+# Needs: make -C src/stub shell, ../doszer. Work files go under OUT.
+set -e
+src=$(realpath "$1"); exe=$2; out=$(realpath -m "$3"); frames=${4:-1800}; keys=$5
+root=$(realpath "$(dirname "$0")/..")
+doszer=$(realpath "$root/../doszer")
+sys="$root/.scratch/system"
+[ -f "$sys/dospe/dospe.dosz" ] || make -C "$root/src/stub" shell >/dev/null
+dir=$(dirname "$exe"); base=$(basename "$exe")
+dosdir=$(printf '%s' "$dir" | tr '/' '\\'); [ "$dir" = . ] && dosdir=
+mkdir -p "$out"; w="$out/game.dosz"; t="$out/tmp"
+rm -rf "$w" "$t"; mkdir -p "$t"; cp "$src" "$w"
+unzip -q -p "$w" DOSZ.TOML | tr -d '\0' > "$t/orig.toml"
+python3 -I - "$t/orig.toml" "$t/DOSZ.TOML" <<'P'
+import re,sys
+out=[];sect='';skip=False
+for l in open(sys.argv[1],encoding='utf-8').read().split('\n'):
+    m=re.match(r'\s*\[+([^\]]*)\]+',l)
+    if m: sect=m.group(1)
+    if l.startswith('#'): continue          # doszer's padding line
+    if re.match(r'\s*(exec|shell|os)\s*=',l) and sect in('','boot'): continue
+    out.append(l)
+    if re.match(r'\s*\[boot\]',l): out.append("shell = 'dospe/dospe'")
+txt='\n'.join(out)
+if '[boot]' not in txt: txt+="\n[boot]\nshell = 'dospe/dospe'\n"
+open(sys.argv[2],'w').write(txt)
+P
+printf 'S*dospe/dospe' > "$t/AUTOBOOT.DBP"
+printf '@ECHO OFF\r\nPATH C:\\DOSPE;Z:\\\r\nHDPMI32 -r\r\n%s\r\nCD \\%s\r\nDPMI.COM %s > C:\\OUT.TXT\r\n' "$PRE_BAT" "$dosdir" "$base" > "$t/AUTOEXEC.BAT"
+cp "$root/src/loader/build/LOADER.BIN" "$t/LOADER.BIN"   # stub opens it from cwd
+( cd "$t" && zip -q -d "$w" WINDOWS.BAT AUTOBOOT.DBP DOSZ.TOML >/dev/null || true
+  mkdir -p stage/"$dir" && cp LOADER.BIN stage/"$dir"/ && rm LOADER.BIN
+  cp AUTOBOOT.DBP DOSZ.TOML AUTOEXEC.BAT stage/
+  cd stage && zip -q -r "$w" . )
+rm -rf "$out/shots" "$out/saves"; mkdir -p "$out/shots"
+(cd "$doszer" && DOSZER_PROBE_SYSTEM="$sys" DOSZER_PROBE_CONTENT="$w" DOSZER_PROBE_OUT="$out/shots" \
+  DOSZER_PROBE_FRAMES="$frames" DOSZER_PROBE_EVERY=300 DOSZER_PROBE_KEYS="$keys" \
+  go test ./internal/libretro -run 'TestProbe$' -count=1 -v 2>&1 | grep -E "closed|PASS|FAIL|ok|probe" | tail -5)
+mkdir -p "$out/c"
+for z in "$out"/shots/saves/*.pure.zip; do [ -f "$z" ] && unzip -q -o "$z" -d "$out/c"; done
+echo "screenshots: $out/shots"; echo "C: writes:"; ls "$out/c"
+[ -f "$out/c/OUT.TXT" ] && { echo "--- OUT.TXT"; cat "$out/c/OUT.TXT"; }
+exit 0

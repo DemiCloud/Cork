@@ -44,7 +44,20 @@ test: $(OUT)/DPMI.COM
 	@echo "--- C:\\OUT.TXT"; cat $(OUT)/probe/c/OUT.TXT 2>/dev/null || echo "(missing)"
 	@grep -q "$(EXPECT)" $(OUT)/probe/c/OUT.TXT
 
+# doszer shell: .scratch/system/dospe/dospe.dosz for a system directory
+# (DOSZER_PROBE_SYSTEM). No WINDOWS.BAT/AUTOEXEC.BAT: the game's archive
+# supplies the startup batch file (DOSBox Pure runs it when a shell starts).
+SYSDIR := $(ROOT)/.scratch/system
+shell: $(OUT)/DPMI.COM
+	$(MAKE) -C ../loader
+	rm -rf $(OUT)/shell && mkdir -p $(OUT)/shell/DOSPE $(SYSDIR)/dospe
+	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(OUT)/shell/DOSPE/
+	printf "format = 1\nname = 'dospe'\n" > $(OUT)/shell/DOSZ.TOML
+	rm -f $(SYSDIR)/dospe/dospe.dosz
+	cd $(OUT)/shell && zip -q -r $(abspath $(SYSDIR))/dospe/dospe.dosz .
+	@echo $(SYSDIR)/dospe/dospe.dosz
+
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all test clean
+.PHONY: all test clean shell
