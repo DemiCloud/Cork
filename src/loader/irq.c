@@ -64,10 +64,26 @@ __asm__(
 	"jae 3f\n"
 	"4:\tmovl $1, _irq_want\n\t"
 	"jmp 1f\n"
-	"3:\torb $1, 49(%esp)\n"	/* TF in the interrupted EFLAGS */
+	"3:\tmovb $0x20, %al\n\t"	/* EOI first, then look at what else is */
+	"outb %al, $0xa0\n\t"		/* pending: a trap taken while another */
+	"outb %al, $0x20\n\t"		/* IRQ is accepted lands in HDPMI's ring 0 */
+	"movb $0x0a, %al\n\t"		/* handler (exception 01 in ring 0, fatal) */
+	"outb %al, $0xa0\n\t"
+	"inb $0xa0, %al\n\t"
+	"movb %al, %cl\n\t"
+	"movb $0x0a, %al\n\t"
+	"outb %al, $0x20\n\t"
+	"inb $0x20, %al\n\t"
+	"orb %cl, %al\n\t"
+	"jne 8f\n\t"
+	"orb $1, 49(%esp)\n\t"	/* TF in the interrupted EFLAGS */
+	"jmp 9f\n"
+	"8:\tmovl $1, _irq_want\n\t"	/* retry on the next tick */
+	"jmp 9f\n"
 	"1:\tmovb $0x20, %al\n\t"	/* EOI to slave then master */
 	"outb %al, $0xa0\n\t"
-	"outb %al, $0x20\n\t"
+	"outb %al, $0x20\n"
+	"9:\t"
 	"pop %es\n\t"
 	"pop %ds\n\t"
 	"popal\n\t"
