@@ -1,0 +1,10 @@
+LIBRARY CRTDLL.dll
+EXPORTS
+_stricmp
+strtol
+strtoul
+qsort
+_vsnprintf
+strstr
+_fullpath
+_CIpow

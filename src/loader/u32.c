@@ -9,6 +9,7 @@
 #include "trace.h"
 #include "input.h"
 #include "vbe.h"
+#include "pe.h"
 
 #define STD __attribute__((stdcall))
 
@@ -33,6 +34,7 @@ struct wclass {
 	int used;
 	unsigned style;
 	wndproc_t proc;
+	unsigned wc[10];	/* the WNDCLASS as registered */
 	char name[NAME_MAX];
 };
 static struct wclass classes[NCLASS];
@@ -46,6 +48,10 @@ struct wnd {
 	struct rect rect;	/* screen coordinates */
 	struct wnd *parent;
 	int visible, invalid;
+	unsigned id, hinst;
+	long userdata;
+	long extra[8];		/* cbWndExtra bytes (first 32) */
+	struct { unsigned atom; char name[24]; void *data; } props[8];
 	char title[NAME_MAX];
 };
 static struct wnd wins[NWIN];
@@ -295,6 +301,7 @@ STD unsigned RegisterClassA(const unsigned *wc)
 			classes[i].used = 1;
 			classes[i].style = wc[0];
 			classes[i].proc = (wndproc_t)wc[1];
+				memcpy(classes[i].wc, wc, sizeof classes[i].wc);
 			copy_name(classes[i].name, name);
 			return 0xC000 + i;
 		}
@@ -348,6 +355,8 @@ STD void *CreateWindowExA(unsigned exstyle, const char *cname, const char *title
 	w->exstyle = exstyle;
 	w->rect.left = x; w->rect.top = y; w->rect.right = x + cx; w->rect.bottom = y + cy;
 	w->parent = W(parent);
+	w->hinst = (unsigned)hinst;
+	w->id = (style & 0x40000000) ? (unsigned)menu : 0;	/* WS_CHILD: hMenu is the id */
 	w->visible = (style & 0x10000000) != 0;	/* WS_VISIBLE */
 	w->invalid = w->visible;
 	copy_name(w->title, title);
@@ -475,9 +484,15 @@ STD int SetWindowPos(void *hwnd, void *after, long x, long y, long cx, long cy, 
 	return 1;
 }
 
+#define DESKTOP ((void *)0x1000)
+
 STD int GetWindowRect(void *hwnd, struct rect *r)
 {
 	struct wnd *w = W(hwnd);
+	if (hwnd == DESKTOP && r) {
+		r->left = r->top = 0; r->right = 640; r->bottom = 480;
+		return 1;
+	}
 	if (!w || !r)
 		return 0;
 	*r = w->rect;
@@ -489,6 +504,8 @@ STD int GetClientRect(void *hwnd, struct rect *r)
 	struct wnd *w = W(hwnd);
 	struct point o;
 	long cw, ch;
+	if (hwnd == DESKTOP && r)
+		return GetWindowRect(hwnd, r);
 	if (!w || !r)
 		return 0;
 	client_origin(w, &o, &cw, &ch);
@@ -578,7 +595,12 @@ STD void *FindWindowA(const char *cname, const char *title)
 
 STD void *GetDlgItem(void *hdlg, int id)
 {
-	(void)hdlg; (void)id;
+	unsigned i;
+	if (!W(hdlg))
+		return 0;
+	for (i = 0; i < NWIN; i++)
+		if (wins[i].used && wins[i].parent == W(hdlg) && wins[i].id == (unsigned)id)
+			return &wins[i];
 	return 0;
 }
 
@@ -903,8 +925,654 @@ STD int MessageBoxA(void *hwnd, const char *text, const char *caption, unsigned 
 	return 1;
 }
 
+/* ---- rectangles ---- */
+STD int SetRect(struct rect *r, long l, long t, long rt, long b)
+{
+	if (!r)
+		return 0;
+	r->left = l; r->top = t; r->right = rt; r->bottom = b;
+	return 1;
+}
+
+STD int OffsetRect(struct rect *r, long dx, long dy)
+{
+	if (!r)
+		return 0;
+	r->left += dx; r->right += dx; r->top += dy; r->bottom += dy;
+	return 1;
+}
+
+STD int PtInRect(const struct rect *r, long x, long y)
+{
+	return r && x >= r->left && x < r->right && y >= r->top && y < r->bottom;
+}
+
+STD int IntersectRect(struct rect *d, const struct rect *a, const struct rect *b)
+{
+	struct rect t;
+	t.left = a->left > b->left ? a->left : b->left;
+	t.top = a->top > b->top ? a->top : b->top;
+	t.right = a->right < b->right ? a->right : b->right;
+	t.bottom = a->bottom < b->bottom ? a->bottom : b->bottom;
+	if (t.left >= t.right || t.top >= t.bottom) {
+		d->left = d->top = d->right = d->bottom = 0;
+		return 0;
+	}
+	*d = t;
+	return 1;
+}
+
+STD int AdjustWindowRectEx(struct rect *r, unsigned style, int menu, unsigned exstyle)
+{
+	AdjustWindowRect(r, style, menu);
+	if (exstyle & 0x200) {	/* WS_EX_CLIENTEDGE */
+		r->left -= 2; r->right += 2; r->top -= 2; r->bottom += 2;
+	}
+	return 1;
+}
+
+/* ---- wsprintfA (cdecl) ---- */
+static char *fmt_pad(char *o, const char *s, int n, int width, int left, int zero)
+{
+	int pad = width > n ? width - n : 0;
+	if (!left)
+		while (pad > 0) { *o++ = zero ? '0' : ' '; pad--; }
+	while (n-- > 0)
+		*o++ = *s++;
+	while (pad > 0) { *o++ = ' '; pad--; }
+	return o;
+}
+
+static int fmt_v(char *out, const char *f, __builtin_va_list ap)
+{
+	char *o = out;
+	while (*f) {
+		int left = 0, zero = 0, plus = 0, width = 0, prec = -1, n, neg = 0, hex, sgn;
+		char tmp[40], rev[40];
+		unsigned long v;
+		if (*f != '%') { *o++ = *f++; continue; }
+		f++;
+		for (;; f++) {
+			if (*f == '-') left = 1;
+			else if (*f == '0') zero = 1;
+			else if (*f == '+') plus = 1;
+			else if (*f == ' ' || *f == '#') ;
+			else break;
+		}
+		if (*f == '*') { width = __builtin_va_arg(ap, int); f++; if (width < 0) { left = 1; width = -width; } }
+		else while (*f >= '0' && *f <= '9') width = width * 10 + *f++ - '0';
+		if (*f == '.') {
+			f++; prec = 0;
+			if (*f == '*') { prec = __builtin_va_arg(ap, int); f++; }
+			else while (*f >= '0' && *f <= '9') prec = prec * 10 + *f++ - '0';
+		}
+		while (*f == 'l' || *f == 'h' || *f == 'L')
+			f++;
+		switch (*f) {
+		case 'd': case 'i': case 'u': case 'x': case 'X': {
+			int k;
+			hex = (*f == 'x' || *f == 'X');
+			sgn = (*f == 'd' || *f == 'i');
+			v = __builtin_va_arg(ap, unsigned long);
+			if (sgn && (long)v < 0) { neg = 1; v = -v; }
+			n = 0;
+			do {
+				unsigned d = hex ? v & 15 : v % 10;
+				tmp[n++] = d < 10 ? '0' + d : (*f == 'X' ? 'A' : 'a') + d - 10;
+				v = hex ? v >> 4 : v / 10;
+			} while (v);
+			while (n < prec && n < 38)
+				tmp[n++] = '0';
+			if (neg) tmp[n++] = '-';
+			else if (plus && sgn) tmp[n++] = '+';
+			for (k = 0; k < n; k++)
+				rev[k] = tmp[n - 1 - k];
+			if (zero && !left && prec < 0 && (neg || (plus && sgn)) && width > n) {
+				*o++ = rev[0];	/* sign before the zero fill */
+				o = fmt_pad(o, rev + 1, n - 1, width - 1, 0, 1);
+			} else
+				o = fmt_pad(o, rev, n, width, left, zero && !left && prec < 0);
+			f++;
+			break;
+		}
+		case 'c': {
+			char c = (char)__builtin_va_arg(ap, int);
+			o = fmt_pad(o, &c, 1, width, left, 0);
+			f++;
+			break;
+		}
+		case 's': {
+			const char *s = __builtin_va_arg(ap, const char *);
+			n = 0;
+			if (!s) s = "(null)";
+			while (s[n] && (prec < 0 || n < prec))
+				n++;
+			o = fmt_pad(o, s, n, width, left, 0);
+			f++;
+			break;
+		}
+		case '%':
+			*o++ = '%'; f++;
+			break;
+		case 0:
+			break;
+		default:
+			*o++ = *f++;
+		}
+	}
+	*o = 0;
+	return o - out;
+}
+
+__attribute__((cdecl)) int wsprintfA(char *out, const char *fmt, ...)
+{
+	__builtin_va_list ap;
+	int n;
+	__builtin_va_start(ap, fmt);
+	n = fmt_v(out, fmt, ap);
+	__builtin_va_end(ap);
+	return n;
+}
+
+/* ---- window queries ---- */
+STD int IsWindow(void *hwnd) { return hwnd == DESKTOP || W(hwnd) != 0; }
+STD void *GetDesktopWindow(void) { return DESKTOP; }
+STD void *GetForegroundWindow(void) { return active_w; }
+
+STD void *SetActiveWindow(void *hwnd)
+{
+	struct wnd *old = active_w;
+	if (!W(hwnd))
+		return 0;
+	active_w = W(hwnd);
+	return old;
+}
+
+STD int IsWindowVisible(void *hwnd)
+{
+	struct wnd *w = W(hwnd);
+	if (!w)
+		return 0;
+	for (; w; w = w->parent)
+		if (!w->visible)
+			return 0;
+	return 1;
+}
+
+STD int IsWindowEnabled(void *hwnd)
+{
+	struct wnd *w = W(hwnd);
+	return w && !(w->style & 0x08000000);	/* WS_DISABLED */
+}
+
+STD int EnableWindow(void *hwnd, int enable)
+{
+	struct wnd *w = W(hwnd);
+	int was;
+	if (!w)
+		return 0;
+	was = (w->style & 0x08000000) != 0;
+	if (enable) w->style &= ~0x08000000u;
+	else w->style |= 0x08000000u;
+	if (was == (enable != 0))
+		w->proc(w, 0x0A, enable != 0, 0);	/* WM_ENABLE */
+	return was;
+}
+
+STD void *GetParent(void *hwnd)
+{
+	struct wnd *w = W(hwnd);
+	return w ? (void *)w->parent : 0;
+}
+
+/* Z order: higher table slot = nearer the top (see u32_mouse_target). */
+static struct wnd *z_next(struct wnd *w, struct wnd *parent, int dir)
+{
+	int i = w ? (int)(w - wins) + dir : (dir < 0 ? NWIN - 1 : 0);
+	for (; i >= 0 && i < NWIN; i += dir)
+		if (wins[i].used && wins[i].parent == parent)
+			return &wins[i];
+	return 0;
+}
+
+STD void *GetTopWindow(void *hwnd)
+{
+	if (hwnd && hwnd != DESKTOP && !W(hwnd))
+		return 0;
+	return z_next(0, W(hwnd), -1);
+}
+
+STD void *GetWindow(void *hwnd, unsigned cmd)
+{
+	struct wnd *w = W(hwnd);
+	if (!w)
+		return 0;
+	switch (cmd) {
+	case 0: return z_next(0, w->parent, -1);	/* GW_HWNDFIRST */
+	case 1: return z_next(0, w->parent, 1);		/* GW_HWNDLAST */
+	case 2: return z_next(w, w->parent, -1);	/* GW_HWNDNEXT */
+	case 3: return z_next(w, w->parent, 1);		/* GW_HWNDPREV */
+	case 4: return w->parent;			/* GW_OWNER (approx.) */
+	case 5: return z_next(0, w, -1);		/* GW_CHILD */
+	}
+	return 0;
+}
+
+STD void *FindWindowExA(void *parent, void *after, const char *cname, const char *title)
+{
+	struct wnd *p = W(parent), *w = W(after);
+	unsigned i = w ? (unsigned)(w - wins) + 1 : 0;
+	if (!cname && !title)
+		return 0;
+	for (; i < NWIN; i++) {
+		struct wnd *c = &wins[i];
+		if (!c->used || c->parent != p)
+			continue;
+		if (cname && !ci_eq(c->cls->name, cname))
+			continue;
+		if (title && !ci_eq(c->title, title))
+			continue;
+		return c;
+	}
+	return 0;
+}
+
+STD unsigned GetWindowThreadProcessId(void *hwnd, unsigned *pid)
+{
+	if (pid)
+		*pid = 1;
+	return IsWindow(hwnd) ? 1 : 0;
+}
+
+STD int GetUpdateRgn(void *hwnd, void *rgn, int erase)
+{
+	struct wnd *w = W(hwnd);
+	(void)rgn; (void)erase;
+	return (w && w->invalid) ? 2 : 1;	/* SIMPLEREGION : NULLREGION */
+}
+
+/* ---- window longs, text, properties ---- */
+STD long GetWindowLongA(void *hwnd, int idx)
+{
+	struct wnd *w = W(hwnd);
+	if (!w)
+		return 0;
+	switch (idx) {
+	case -4: return (long)w->proc;		/* GWL_WNDPROC */
+	case -6: return (long)w->hinst;		/* GWL_HINSTANCE */
+	case -8: return (long)w->parent;	/* GWL_HWNDPARENT */
+	case -12: return (long)w->id;		/* GWL_ID */
+	case -16: return (long)w->style;
+	case -20: return (long)w->exstyle;
+	case -21: return w->userdata;
+	}
+	if (idx >= 0 && idx < 32 && !(idx & 3))
+		return w->extra[idx / 4];
+	SetLastError(87);
+	return 0;
+}
+
+STD long SetWindowLongA(void *hwnd, int idx, long v)
+{
+	struct wnd *w = W(hwnd);
+	long old = GetWindowLongA(hwnd, idx);
+	if (!w)
+		return 0;
+	switch (idx) {
+	case -4: w->proc = (wndproc_t)v; break;
+	case -6: w->hinst = v; break;
+	case -8: w->parent = W((void *)v); break;
+	case -12: w->id = v; break;
+	case -16: w->style = v; break;
+	case -20: w->exstyle = v; break;
+	case -21: w->userdata = v; break;
+	default:
+		if (idx >= 0 && idx < 32 && !(idx & 3))
+			w->extra[idx / 4] = v;
+	}
+	return old;
+}
+
+STD long CallWindowProcA(wndproc_t proc, void *hwnd, unsigned msg, unsigned wp, long lp)
+{
+	return proc ? proc(hwnd, msg, wp, lp) : 0;
+}
+
+STD int GetWindowTextA(void *hwnd, char *buf, int n)
+{
+	struct wnd *w = W(hwnd);
+	int len;
+	if (!w || !buf || n <= 0)
+		return 0;
+	len = strlen(w->title);
+	if (len > n - 1)
+		len = n - 1;
+	memcpy(buf, w->title, len);
+	buf[len] = 0;
+	return len;
+}
+
+STD int GetWindowTextLengthA(void *hwnd)
+{
+	struct wnd *w = W(hwnd);
+	return w ? (int)strlen(w->title) : 0;
+}
+
+STD int SetWindowTextA(void *hwnd, const char *s)
+{
+	struct wnd *w = W(hwnd);
+	if (!w)
+		return 0;
+	copy_name(w->title, s);
+	return 1;
+}
+
+STD int GetClassNameA(void *hwnd, char *buf, int n)
+{
+	struct wnd *w = W(hwnd);
+	int len;
+	if (!w || !buf || n <= 0)
+		return 0;
+	len = strlen(w->cls->name);
+	if (len > n - 1)
+		len = n - 1;
+	memcpy(buf, w->cls->name, len);
+	buf[len] = 0;
+	return len;
+}
+
+STD unsigned long GetClassLongA(void *hwnd, int idx)
+{
+	struct wnd *w = W(hwnd);
+	struct wclass *c = w ? w->cls : 0;
+	if (!c)
+		return 0;
+	switch (idx) {
+	case -26: return c->wc[0];			/* GCL_STYLE */
+	case -24: return (unsigned long)c->proc;	/* GCL_WNDPROC */
+	case -20: return c->wc[2];			/* GCL_CBCLSEXTRA */
+	case -18: return c->wc[3];			/* GCL_CBWNDEXTRA */
+	case -16: return c->wc[4];			/* GCL_HMODULE */
+	case -14: return c->wc[5];			/* GCL_HICON */
+	case -12: return c->wc[6];			/* GCL_HCURSOR */
+	case -10: return c->wc[7];			/* GCL_HBRBACKGROUND */
+	case -8: return c->wc[8];			/* GCL_MENUNAME */
+	}
+	return 0;
+}
+
+STD unsigned long SetClassLongA(void *hwnd, int idx, unsigned long v)
+{
+	struct wnd *w = W(hwnd);
+	struct wclass *c = w ? w->cls : 0;
+	unsigned long old = GetClassLongA(hwnd, idx);
+	if (!c)
+		return 0;
+	switch (idx) {
+	case -26: c->wc[0] = v; break;
+	case -24: c->proc = (wndproc_t)v; c->wc[1] = v; break;
+	case -16: c->wc[4] = v; break;
+	case -14: c->wc[5] = v; break;
+	case -12: c->wc[6] = v; break;
+	case -10: c->wc[7] = v; break;
+	case -8: c->wc[8] = v; break;
+	}
+	return old;
+}
+
+STD int GetClassInfoA(void *hinst, const char *name, unsigned *wc)
+{
+	struct wclass *c = find_class(name);
+	(void)hinst;
+	if (!c || !wc) {
+		SetLastError(1411);	/* ERROR_CLASS_DOES_NOT_EXIST */
+		return 0;
+	}
+	memcpy(wc, c->wc, sizeof c->wc);
+	wc[1] = (unsigned)c->proc;
+	wc[9] = (unsigned)c->name;	/* lpszClassName */
+	return 1;
+}
+
+static int prop_match(struct wnd *w, int i, const char *key)
+{
+	if (!w->props[i].atom && !w->props[i].name[0])
+		return 0;
+	if ((unsigned long)key < 0x10000)
+		return w->props[i].atom == (unsigned long)key;
+	return !w->props[i].atom && ci_eq(w->props[i].name, key);
+}
+
+STD void *GetPropA(void *hwnd, const char *key)
+{
+	struct wnd *w = W(hwnd);
+	int i;
+	for (i = 0; w && i < 8; i++)
+		if (prop_match(w, i, key))
+			return w->props[i].data;
+	return 0;
+}
+
+STD int SetPropA(void *hwnd, const char *key, void *data)
+{
+	struct wnd *w = W(hwnd);
+	int i, slot = -1;
+	if (!w || !key)
+		return 0;
+	for (i = 0; i < 8; i++) {
+		if (prop_match(w, i, key)) { slot = i; break; }
+		if (slot < 0 && !w->props[i].atom && !w->props[i].name[0])
+			slot = i;
+	}
+	if (slot < 0)
+		return 0;
+	if ((unsigned long)key < 0x10000) {
+		w->props[slot].atom = (unsigned long)key;
+		w->props[slot].name[0] = 0;
+	} else {
+		unsigned k;
+		w->props[slot].atom = 0;
+		for (k = 0; key[k] && k < 23; k++)
+			w->props[slot].name[k] = key[k];
+		w->props[slot].name[k] = 0;
+	}
+	w->props[slot].data = data;
+	return 1;
+}
+
+STD void *RemovePropA(void *hwnd, const char *key)
+{
+	struct wnd *w = W(hwnd);
+	int i;
+	for (i = 0; w && i < 8; i++)
+		if (prop_match(w, i, key)) {
+			void *d = w->props[i].data;
+			memset(&w->props[i], 0, sizeof w->props[i]);
+			return d;
+		}
+	return 0;
+}
+
+/* ---- messages ---- */
+STD int PostMessageA(void *hwnd, unsigned msg, unsigned wp, long lp)
+{
+	if (hwnd && hwnd != (void *)-1 && !W(hwnd)) {
+		SetLastError(1400);
+		return 0;
+	}
+	return u32_post(hwnd == (void *)-1 ? 0 : hwnd, msg, wp, lp);
+}
+
+STD void PostQuitMessage(int code)
+{
+	u32_post(0, WM_QUIT, code, 0);
+}
+
+STD int IsDialogMessageA(void *hdlg, const struct msg *m)
+{
+	(void)hdlg; (void)m;
+	return 0;
+}
+
+STD long DefDlgProcA(void *hdlg, unsigned msg, unsigned wp, long lp)
+{
+	if (msg == 0x110)	/* WM_INITDIALOG: dialog procs answer for themselves */
+		return 0;
+	return DefWindowProcA(hdlg, msg, wp, lp);
+}
+
+/* ---- dialog items ---- */
+STD int GetDlgCtrlID(void *hwnd)
+{
+	struct wnd *w = W(hwnd);
+	return w ? (int)w->id : 0;
+}
+
+STD int GetDlgItemTextA(void *hdlg, int id, char *buf, int n)
+{
+	return GetWindowTextA(GetDlgItem(hdlg, id), buf, n);
+}
+
+STD int SetDlgItemTextA(void *hdlg, int id, const char *s)
+{
+	return SetWindowTextA(GetDlgItem(hdlg, id), s);
+}
+
+STD long SendDlgItemMessageA(void *hdlg, int id, unsigned msg, unsigned wp, long lp)
+{
+	return SendMessageA(GetDlgItem(hdlg, id), msg, wp, lp);
+}
+
+/* Next/previous child of the dialog in z order, wrapping; groups ignored. */
+STD void *GetNextDlgGroupItem(void *hdlg, void *hctl, int prev)
+{
+	struct wnd *d = W(hdlg), *c = W(hctl), *n;
+	if (!d)
+		return 0;
+	n = c ? z_next(c, d, prev ? -1 : 1) : 0;	/* tab order = creation order */
+	if (!n)
+		n = z_next(0, d, prev ? -1 : 1);
+	return n ? n : c;
+}
+
+/* ---- resources ---- */
+STD void *FindResourceA(void *mod, const char *name, const char *type);
+
+STD int LoadStringA(void *hinst, unsigned id, char *buf, int n)
+{
+	const unsigned short *p;
+	unsigned blk, len, i;
+	void *res;
+	if (!buf || n <= 0)
+		return 0;
+	buf[0] = 0;
+	res = FindResourceA(hinst, (const char *)((id >> 4) + 1), (const char *)6);	/* RT_STRING */
+	if (!res)
+		return 0;
+	p = (const unsigned short *)((hinst ? (unsigned)hinst : pe_main_base()) + *(const unsigned *)res);
+	for (blk = 0; blk < (id & 15); blk++)
+		p += 1 + *p;
+	len = *p++;
+	if (len > (unsigned)n - 1)
+		len = n - 1;
+	for (i = 0; i < len; i++)
+		buf[i] = (char)p[i];
+	buf[len] = 0;
+	return len;
+}
+
+/* ---- drawing helpers ---- */
+STD int DrawFocusRect(void *hdc, const struct rect *r)
+{
+	(void)hdc; (void)r;
+	return 1;
+}
+
+STD int DrawEdge(void *hdc, struct rect *r, unsigned edge, unsigned flags)
+{
+	(void)hdc; (void)edge;
+	if ((flags & 0x2000) && r) {	/* BF_ADJUST */
+		r->left += 2; r->top += 2; r->right -= 2; r->bottom -= 2;
+	}
+	return 1;
+}
+
+static int text_width(void *hdc, const char *s, int n)
+{
+	typedef int (STD *ext_t)(void *, const char *, int, long *);
+	ext_t f = (ext_t)k32_lookup("GDI32.dll", "GetTextExtentPoint32A");
+	long sz[2];
+	if (f && f(hdc, s, n, sz))
+		return sz[0];
+	return 8 * n;
+}
+
+/* Next line of s[0..n): [*k, *e). Single-line mode treats it all as one. */
+static int next_line(const char *s, int n, int *k, int *e, int single, int first)
+{
+	int i;
+	if (!first) {
+		if (*e >= n || single)
+			return 0;
+		i = *e + 1;
+		if (s[*e] == '\r' && i < n && s[i] == '\n')
+			i++;
+		*k = i;
+	} else
+		*k = 0;
+	i = *k;
+	while (i < n && (single || (s[i] != '\n' && s[i] != '\r')))
+		i++;
+	*e = i;
+	return 1;
+}
+
+STD int DrawTextA(void *hdc, const char *s, int n, struct rect *r, unsigned fmt)
+{
+	typedef int (STD *out_t)(void *, int, int, const char *, int);
+	out_t tout = (out_t)k32_lookup("GDI32.dll", "TextOutA");
+	const int lh = 16;
+	int lines = 0, maxw = 0, k, e, y, ok, single = (fmt & 0x20) != 0;
+	if (!s || !r)
+		return 0;
+	if (n < 0)
+		n = strlen(s);
+	for (ok = next_line(s, n, &k, &e, single, 1); ok; ok = next_line(s, n, &k, &e, single, 0)) {
+		int w = text_width(hdc, s + k, e - k);
+		lines++;
+		if (w > maxw) maxw = w;
+	}
+	if (fmt & 0x400) {	/* DT_CALCRECT */
+		r->right = r->left + maxw;
+		r->bottom = r->top + lines * lh;
+		return lines * lh;
+	}
+	if (!tout)
+		return lines * lh;
+	y = (fmt & 8) ? r->bottom - lines * lh :
+	    (fmt & 4) ? r->top + (r->bottom - r->top - lines * lh) / 2 : r->top;
+	for (ok = next_line(s, n, &k, &e, single, 1); ok; ok = next_line(s, n, &k, &e, single, 0)) {
+		int w = text_width(hdc, s + k, e - k);
+		long x = (fmt & 1) ? r->left + (r->right - r->left - w) / 2 :
+			 (fmt & 2) ? r->right - w : r->left;
+		tout(hdc, x, y, s + k, e - k);
+		y += lh;
+	}
+	return lines * lh;
+}
+
 #define E(n) { #n, (void *)n }
 const struct k32_entry u32_table[] = {
+	E(AdjustWindowRectEx), E(CallWindowProcA), E(DefDlgProcA), E(DrawEdge), E(DrawFocusRect),
+	E(DrawTextA), E(EnableWindow), E(FindWindowExA), E(GetClassInfoA), E(GetClassLongA),
+	E(SetClassLongA), E(GetClassNameA), E(GetDesktopWindow), E(GetDlgCtrlID),
+	E(GetDlgItemTextA), E(SetDlgItemTextA), E(SendDlgItemMessageA), E(GetNextDlgGroupItem),
+	E(GetForegroundWindow), E(GetParent), E(GetPropA), E(SetPropA), E(RemovePropA),
+	E(GetTopWindow), E(GetUpdateRgn), E(GetWindow), E(GetWindowLongA), E(SetWindowLongA),
+	E(GetWindowTextA), E(SetWindowTextA), E(GetWindowTextLengthA), E(GetWindowThreadProcessId),
+	E(IntersectRect), E(IsDialogMessageA), E(IsWindow), E(IsWindowEnabled), E(IsWindowVisible),
+	E(LoadStringA), E(OffsetRect), E(PostMessageA), E(PostQuitMessage), E(PtInRect),
+	E(SetActiveWindow), E(SetRect), E(wsprintfA),
 	E(AdjustWindowRect), E(BeginPaint), E(BringWindowToTop), E(CharToOemBuffA),
 	E(ClientToScreen), E(CloseClipboard), E(CreateCursor), E(CreateWindowExA),
 	E(DefWindowProcA), E(DestroyCursor), E(DestroyWindow), E(DialogBoxParamA),

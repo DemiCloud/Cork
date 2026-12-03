@@ -45,6 +45,22 @@ API(int) DospeVbeReadPixel(unsigned, unsigned);
 API(int) DospeVbePaletteEntry(unsigned);
 API(HANDLE) ShellExecuteA(HANDLE, const char *, const char *, const char *, const char *, int);
 
+typedef struct { long l, t, r, b; } RECT;
+API(HANDLE) CreateRectRgn(int, int, int, int);
+API(int) CombineRgn(HANDLE, HANDLE, HANDLE, int);
+API(int) RectInRegion(HANDLE, const RECT *);
+API(unsigned) GetRegionData(HANDLE, unsigned, void *);
+API(int) TextOutA(HANDLE, int, int, const char *, int);
+API(int) GetTextExtentPoint32A(HANDLE, const char *, int, long *);
+API(int) GetTextMetricsA(HANDLE, void *);
+API(unsigned) SetTextColor(HANDLE, unsigned);
+API(int) SetBkMode(HANDLE, int);
+API(int) GetObjectA(HANDLE, int, void *);
+API(HANDLE) CreateFontA(int, int, int, int, int, unsigned, unsigned, unsigned, unsigned,
+			unsigned, unsigned, unsigned, unsigned, const char *);
+API(int) MoveToEx(HANDLE, int, int, POINT *);
+API(int) GetCurrentPositionEx(HANDLE, POINT *);
+
 static int failed;
 
 static void out(const char *s)
@@ -308,6 +324,58 @@ static int t_ver(void)
 	return 1;
 }
 
+static int t_text(void)
+{
+	HANDLE dc = CreateCompatibleDC(scr), bm, f, r1, r2, r3;
+	BMIH h = { 40, 64, 32, 1, 8, 0 };
+	unsigned char *px, tm[56];
+	long sz[2];
+	struct { unsigned size, type, count, rgn; RECT b; RECT r[4]; } rd;
+	RECT q = { 12, 12, 14, 14 }, q2 = { 0, 0, 5, 5 };
+	POINT p;
+	struct { long type, w, h, wb; short planes, bpp; void *bits; } bo;
+	int i, n = 0;
+	bm = CreateDIBitmap(scr, &h, 0, 0, 0, 0);
+	if (!dc || !bm || SelectObject(dc, bm) == 0)
+		return 0;
+	if (GetObjectA(bm, sizeof bo, &bo) != 24 || bo.w != 64 || bo.h != 32 || bo.bpp != 8)
+		return 0;
+	px = bo.bits;
+	for (i = 0; i < 64 * 32; i++)
+		px[i] = 0;
+	SetBkMode(dc, 1);
+	SetTextColor(dc, 0xFFFFFF);
+	if (!TextOutA(dc, 2, 2, "Hi", 2))
+		return 0;
+	for (i = 0; i < 64 * 32; i++)
+		n += px[i] != 0;
+	if (!n || px[0] != 0)
+		return 0;
+	if (!GetTextExtentPoint32A(dc, "abcd", 4, sz) || sz[0] != 32 || sz[1] != 16)
+		return 0;
+	if (!GetTextMetricsA(dc, tm) || ((long *)tm)[0] != 16 || ((long *)tm)[5] != 8)
+		return 0;
+	f = CreateFontA(-24, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
+	if (!f || !SelectObject(dc, f) || !GetTextMetricsA(dc, tm) || ((long *)tm)[0] != 24)
+		return 0;
+	if (!MoveToEx(dc, 3, 4, &p) || !GetCurrentPositionEx(dc, &p) || p.x != 3 || p.y != 4)
+		return 0;
+	r1 = CreateRectRgn(0, 0, 10, 10);
+	r2 = CreateRectRgn(5, 5, 20, 20);
+	r3 = CreateRectRgn(0, 0, 1, 1);
+	if (CombineRgn(r3, r1, r2, 2) != 3 || !RectInRegion(r3, &q) || RectInRegion(r3, &(RECT){ 11, 0, 20, 4 }))
+		return 0;
+	if (CombineRgn(r3, r1, r2, 1) != 2 || RectInRegion(r3, &q2) || !RectInRegion(r3, &(RECT){ 6, 6, 8, 8 }) || RectInRegion(r3, &q))
+		return 0;
+	if (CombineRgn(r3, r1, r2, 4) != 3 || RectInRegion(r3, &(RECT){ 6, 6, 8, 8 }) ||
+	    !RectInRegion(r3, &q2))
+		return 0;
+	if (GetRegionData(r3, 0, 0) != 32 + 16 * 2 || GetRegionData(r3, sizeof rd, &rd) != 64 ||
+	    rd.count != 2 || rd.b.r != 10)
+		return 0;
+	return 1;
+}
+
 static int t_misc(void)
 {
 	return RegFlushKey((HANDLE)0x80000002) == 0 &&
@@ -325,6 +393,7 @@ void __stdcall start(void)
 	report("palette", t_pal());
 	report("vbe", t_vbe());
 	report("version", t_ver());
+	report("text", t_text());
 	report("misc", t_misc());
 	if (!failed)
 		out("GDI ALL OK\r\n");

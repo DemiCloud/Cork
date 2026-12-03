@@ -24,7 +24,11 @@ extern const struct k32_entry k32_str_table[];
 extern const struct k32_entry k32_file_table[];
 extern const struct k32_entry k32_mod_table[];
 extern const struct k32_entry k32_time_table[];
-extern const struct k32_entry k32_thread_table[];
+extern const struct k32_entry k32_thread_table[], k32_ext_table[];
+extern const struct k32_entry crtdll_table[], comdlg_table[];
+/* CloseHandle hook: nonzero if h is a file-mapping handle (k32_ext.c). */
+int k32_map_close(void *h);
+unsigned GetTickCount(void) __attribute__((stdcall));
 /* USER32 built-ins (u32.c). */
 extern const struct k32_entry u32_table[];
 extern const struct k32_entry gdi_table[], ver_table[], adv_table[], shl_table[], winmm_table[];

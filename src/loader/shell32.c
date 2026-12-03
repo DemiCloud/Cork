@@ -11,4 +11,16 @@ STD void *ShellExecuteA(void *hwnd, const char *op, const char *file, const char
 	return (void *)31;
 }
 
-const struct k32_entry shl_table[] = { { "ShellExecuteA", (void *)ShellExecuteA }, { 0, 0 } };
+STD void *FindExecutableA(const char *file, const char *dir, char *result)
+{
+	(void)file; (void)dir;
+	if (result)
+		result[0] = 0;
+	return (void *)31;
+}
+
+const struct k32_entry shl_table[] = {
+	{ "ShellExecuteA", (void *)ShellExecuteA },
+	{ "FindExecutableA", (void *)FindExecutableA },
+	{ 0, 0 }
+};

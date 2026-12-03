@@ -11,7 +11,7 @@
 #define STD __attribute__((stdcall))
 
 enum {
-	OT_DC = 0x47440001, OT_BMP, OT_PAL, OT_STOCK,
+	OT_DC = 0x47440001, OT_BMP, OT_PAL, OT_STOCK, OT_RGN, OT_FONT,
 	SCR_W = 640, SCR_H = 480,
 	SRCCOPY = 0x00CC0020, BLACKNESS = 0x42, WHITENESS = 0x00FF0062
 };
@@ -39,9 +39,24 @@ struct dc {
 	struct pal *pal;
 	void *brush, *pen, *font;
 	int mapmode;
+	unsigned textcolor, bkcolor;	/* COLORREF */
+	int bkmode, textalign, curx, cury;
 };
 
 struct point { long x, y; };
+struct rect { long l, t, r, b; };
+
+struct rgn {
+	struct obj o;
+	int n, cap;
+	struct rect *r;		/* disjoint rectangles */
+};
+
+struct font {
+	struct obj o;
+	unsigned char lf[60];	/* LOGFONTA */
+	int h, w;		/* cell size in pixels */
+};
 
 /* ---- globals ---- */
 static unsigned char *scr_bits;
@@ -69,6 +84,14 @@ static void set_rgb(struct gdi_rgbquad *q, unsigned rgb)
 	q->flags = 0;
 }
 
+static void dc_defaults(struct dc *d)
+{
+	d->textcolor = 0;
+	d->bkcolor = 0xFFFFFF;
+	d->bkmode = 2;		/* OPAQUE */
+	d->textalign = 0;
+}
+
 static void init_once(void)
 {
 	unsigned i;
@@ -94,6 +117,7 @@ static void init_once(void)
 	screen_dc.pen = &stock[7];
 	screen_dc.font = &stock[13];
 	screen_dc.mapmode = 1;
+	dc_defaults(&screen_dc);
 }
 
 unsigned char *gdi_screen_buffer(unsigned *w, unsigned *h)
@@ -259,6 +283,7 @@ static struct dc *new_dc(int mem)
 	d->pen = &stock[7];
 	d->font = &stock[13];
 	d->mapmode = 1;
+	dc_defaults(d);
 	return d;
 }
 
@@ -336,6 +361,10 @@ STD int DeleteObject(void *h)
 	} else if (o->type == OT_PAL) {
 		if (o->stock)
 			return 1;
+	} else if (o->type == OT_RGN) {
+		HeapFree(0, 0, ((struct rgn *)h)->r);
+	} else if (o->type == OT_FONT) {
+		;
 	} else {
 		return 0;
 	}
@@ -370,6 +399,13 @@ STD void *SelectObject(void *hdc, void *h)
 		b->sel = 1;
 		return prev;
 	}
+	if (o->type == OT_FONT) {
+		prev = d->font;
+		d->font = h;
+		return prev;
+	}
+	if (o->type == OT_RGN)
+		return (void *)2;	/* SIMPLEREGION; clipping is not modelled */
 	if (o->type == OT_STOCK) {
 		unsigned i = (unsigned)((struct obj *)h - stock);
 		void **slot = (i <= 5) ? &d->brush : (i <= 8) ? &d->pen : &d->font;
@@ -726,6 +762,733 @@ STD void *CreateDIBitmap(void *hdc, const struct bmih *bi, unsigned flags, const
 	return b;
 }
 
+/* ================= regions (disjoint rectangle lists) ================= */
+enum { RGN_AND = 1, RGN_OR, RGN_XOR, RGN_DIFF, RGN_COPY };
+
+static int rgn_add(struct rgn *g, long l, long t, long r, long b)
+{
+	if (l >= r || t >= b)
+		return 1;
+	if (g->n == g->cap) {
+		int nc = g->cap ? g->cap * 2 : 4, i;
+		struct rect *nr = HeapAlloc(0, 8, nc * sizeof *nr);
+		if (!nr)
+			return 0;
+		for (i = 0; i < g->n; i++)
+			nr[i] = g->r[i];
+		HeapFree(0, 0, g->r);
+		g->r = nr;
+		g->cap = nc;
+	}
+	g->r[g->n].l = l; g->r[g->n].t = t; g->r[g->n].r = r; g->r[g->n].b = b;
+	g->n++;
+	return 1;
+}
+
+/* a minus b, appended to out */
+static void rect_sub(struct rgn *out, struct rect a, struct rect b)
+{
+	long t, bt;
+	if (b.l >= a.r || b.r <= a.l || b.t >= a.b || b.b <= a.t) {
+		rgn_add(out, a.l, a.t, a.r, a.b);
+		return;
+	}
+	if (b.t > a.t) rgn_add(out, a.l, a.t, a.r, b.t);
+	if (b.b < a.b) rgn_add(out, a.l, b.b, a.r, a.b);
+	t = b.t > a.t ? b.t : a.t;
+	bt = b.b < a.b ? b.b : a.b;
+	if (b.l > a.l) rgn_add(out, a.l, t, b.l, bt);
+	if (b.r < a.r) rgn_add(out, b.r, t, a.r, bt);
+}
+
+/* append (src minus every rect of cut) to out; cut may be NULL */
+static void rgn_minus(struct rgn *out, const struct rgn *src, const struct rgn *cut)
+{
+	struct rgn cur = { { 0 }, 0, 0, 0 }, nxt;
+	int i, j;
+	for (i = 0; i < src->n; i++)
+		rgn_add(&cur, src->r[i].l, src->r[i].t, src->r[i].r, src->r[i].b);
+	for (j = 0; cut && j < cut->n; j++) {
+		nxt.o.type = 0; nxt.n = nxt.cap = 0;
+		nxt.r = 0;
+		for (i = 0; i < cur.n; i++)
+			rect_sub(&nxt, cur.r[i], cut->r[j]);
+		HeapFree(0, 0, cur.r);
+		cur = nxt;
+	}
+	for (i = 0; i < cur.n; i++)
+		rgn_add(out, cur.r[i].l, cur.r[i].t, cur.r[i].r, cur.r[i].b);
+	HeapFree(0, 0, cur.r);
+}
+
+static int rgn_type(const struct rgn *g)
+{
+	return g->n == 0 ? 1 : g->n == 1 ? 2 : 3;
+}
+
+STD void *CreateRectRgn(int l, int t, int r, int b)
+{
+	struct rgn *g = HeapAlloc(0, 8, sizeof *g);
+	int tmp;
+	if (!g)
+		return 0;
+	init_once();
+	g->o.type = OT_RGN;
+	if (l > r) { tmp = l; l = r; r = tmp; }
+	if (t > b) { tmp = t; t = b; b = tmp; }
+	rgn_add(g, l, t, r, b);
+	return g;
+}
+
+STD int CombineRgn(void *hd, void *h1, void *h2, int mode)
+{
+	struct rgn *d = chk(hd, OT_RGN), *a = chk(h1, OT_RGN), *b = chk(h2, OT_RGN);
+	struct rgn res = { { 0 }, 0, 0, 0 };
+	int i, j;
+	if (!d || !a || mode < 1 || mode > 5 || (mode != RGN_COPY && !b))
+		return 0;
+	switch (mode) {
+	case RGN_COPY:
+		rgn_minus(&res, a, 0);
+		break;
+	case RGN_DIFF:
+		rgn_minus(&res, a, b);
+		break;
+	case RGN_OR:
+		rgn_minus(&res, a, 0);
+		rgn_minus(&res, b, a);
+		break;
+	case RGN_XOR:
+		rgn_minus(&res, a, b);
+		rgn_minus(&res, b, a);
+		break;
+	case RGN_AND:
+		for (i = 0; i < a->n; i++)
+			for (j = 0; j < b->n; j++)
+				rgn_add(&res, a->r[i].l > b->r[j].l ? a->r[i].l : b->r[j].l,
+					a->r[i].t > b->r[j].t ? a->r[i].t : b->r[j].t,
+					a->r[i].r < b->r[j].r ? a->r[i].r : b->r[j].r,
+					a->r[i].b < b->r[j].b ? a->r[i].b : b->r[j].b);
+		break;
+	}
+	HeapFree(0, 0, d->r);
+	d->r = res.r;
+	d->n = res.n;
+	d->cap = res.cap;
+	return rgn_type(d);
+}
+
+STD int RectInRegion(void *h, const struct rect *q)
+{
+	struct rgn *g = chk(h, OT_RGN);
+	long l, t, r, b;
+	int i;
+	if (!g || !q)
+		return 0;
+	l = q->l < q->r ? q->l : q->r; r = q->l < q->r ? q->r : q->l;
+	t = q->t < q->b ? q->t : q->b; b = q->t < q->b ? q->b : q->t;
+	for (i = 0; i < g->n; i++)
+		if (l < g->r[i].r && r > g->r[i].l && t < g->r[i].b && b > g->r[i].t)
+			return 1;
+	return 0;
+}
+
+/* RGNDATA: RGNDATAHEADER {size=32, type=1, count, rgnsize, bound} + RECTs */
+STD unsigned GetRegionData(void *h, unsigned count, unsigned char *data)
+{
+	struct rgn *g = chk(h, OT_RGN);
+	unsigned need, *hd;
+	long bl = 0, bt = 0, br = 0, bb = 0, *rc;
+	int i;
+	if (!g)
+		return 0;
+	need = 32 + 16 * (unsigned)g->n;
+	if (!data)
+		return need;
+	if (count < need)
+		return 0;
+	for (i = 0; i < g->n; i++) {
+		if (!i || g->r[i].l < bl) bl = g->r[i].l;
+		if (!i || g->r[i].t < bt) bt = g->r[i].t;
+		if (!i || g->r[i].r > br) br = g->r[i].r;
+		if (!i || g->r[i].b > bb) bb = g->r[i].b;
+	}
+	hd = (unsigned *)data;
+	hd[0] = 32; hd[1] = 1; hd[2] = (unsigned)g->n; hd[3] = 16 * (unsigned)g->n;
+	rc = (long *)(data + 16);
+	rc[0] = bl; rc[1] = bt; rc[2] = br; rc[3] = bb;
+	for (i = 0; i < g->n; i++) {
+		rc = (long *)(data + 32 + 16 * i);
+		rc[0] = g->r[i].l; rc[1] = g->r[i].t; rc[2] = g->r[i].r; rc[3] = g->r[i].b;
+	}
+	return need;
+}
+
+/* ================= fonts and text ================= */
+/* Public-domain 8x8 glyphs for ASCII 32..126, bit 0 = leftmost pixel. Text is
+ * drawn by nearest-neighbour scaling to the font cell: 8x16 for the stock font. */
+static const unsigned char glyphs[95][8] = {
+	{0,0,0,0,0,0,0,0}, {0x18,0x3C,0x3C,0x18,0x18,0,0x18,0},
+	{0x36,0x36,0,0,0,0,0,0}, {0x36,0x36,0x7F,0x36,0x7F,0x36,0x36,0},
+	{0x0C,0x3E,0x03,0x1E,0x30,0x1F,0x0C,0}, {0,0x63,0x33,0x18,0x0C,0x66,0x63,0},
+	{0x1C,0x36,0x1C,0x6E,0x3B,0x33,0x6E,0}, {0x06,0x06,0x03,0,0,0,0,0},
+	{0x18,0x0C,0x06,0x06,0x06,0x0C,0x18,0}, {0x06,0x0C,0x18,0x18,0x18,0x0C,0x06,0},
+	{0,0x66,0x3C,0xFF,0x3C,0x66,0,0}, {0,0x0C,0x0C,0x3F,0x0C,0x0C,0,0},
+	{0,0,0,0,0,0x0C,0x0C,0x06}, {0,0,0,0x3F,0,0,0,0},
+	{0,0,0,0,0,0x0C,0x0C,0}, {0x60,0x30,0x18,0x0C,0x06,0x03,0x01,0},
+	{0x3E,0x63,0x73,0x7B,0x6F,0x67,0x3E,0}, {0x0C,0x0E,0x0C,0x0C,0x0C,0x0C,0x3F,0},
+	{0x1E,0x33,0x30,0x1C,0x06,0x33,0x3F,0}, {0x1E,0x33,0x30,0x1C,0x30,0x33,0x1E,0},
+	{0x38,0x3C,0x36,0x33,0x7F,0x30,0x78,0}, {0x3F,0x03,0x1F,0x30,0x30,0x33,0x1E,0},
+	{0x1C,0x06,0x03,0x1F,0x33,0x33,0x1E,0}, {0x3F,0x33,0x30,0x18,0x0C,0x0C,0x0C,0},
+	{0x1E,0x33,0x33,0x1E,0x33,0x33,0x1E,0}, {0x1E,0x33,0x33,0x3E,0x30,0x18,0x0E,0},
+	{0,0x0C,0x0C,0,0,0x0C,0x0C,0}, {0,0x0C,0x0C,0,0,0x0C,0x0C,0x06},
+	{0x18,0x0C,0x06,0x03,0x06,0x0C,0x18,0}, {0,0,0x3F,0,0,0x3F,0,0},
+	{0x06,0x0C,0x18,0x30,0x18,0x0C,0x06,0}, {0x1E,0x33,0x30,0x18,0x0C,0,0x0C,0},
+	{0x3E,0x63,0x7B,0x7B,0x7B,0x03,0x1E,0}, {0x0C,0x1E,0x33,0x33,0x3F,0x33,0x33,0},
+	{0x3F,0x66,0x66,0x3E,0x66,0x66,0x3F,0}, {0x3C,0x66,0x03,0x03,0x03,0x66,0x3C,0},
+	{0x1F,0x36,0x66,0x66,0x66,0x36,0x1F,0}, {0x7F,0x46,0x16,0x1E,0x16,0x46,0x7F,0},
+	{0x7F,0x46,0x16,0x1E,0x16,0x06,0x0F,0}, {0x3C,0x66,0x03,0x03,0x73,0x66,0x7C,0},
+	{0x33,0x33,0x33,0x3F,0x33,0x33,0x33,0}, {0x1E,0x0C,0x0C,0x0C,0x0C,0x0C,0x1E,0},
+	{0x78,0x30,0x30,0x30,0x33,0x33,0x1E,0}, {0x67,0x66,0x36,0x1E,0x36,0x66,0x67,0},
+	{0x0F,0x06,0x06,0x06,0x46,0x66,0x7F,0}, {0x63,0x77,0x7F,0x7F,0x6B,0x63,0x63,0},
+	{0x63,0x67,0x6F,0x7B,0x73,0x63,0x63,0}, {0x1C,0x36,0x63,0x63,0x63,0x36,0x1C,0},
+	{0x3F,0x66,0x66,0x3E,0x06,0x06,0x0F,0}, {0x1E,0x33,0x33,0x33,0x3B,0x1E,0x38,0},
+	{0x3F,0x66,0x66,0x3E,0x36,0x66,0x67,0}, {0x1E,0x33,0x07,0x0E,0x38,0x33,0x1E,0},
+	{0x3F,0x2D,0x0C,0x0C,0x0C,0x0C,0x1E,0}, {0x33,0x33,0x33,0x33,0x33,0x33,0x3F,0},
+	{0x33,0x33,0x33,0x33,0x33,0x1E,0x0C,0}, {0x63,0x63,0x63,0x6B,0x7F,0x77,0x63,0},
+	{0x63,0x63,0x36,0x1C,0x1C,0x36,0x63,0}, {0x33,0x33,0x33,0x1E,0x0C,0x0C,0x1E,0},
+	{0x7F,0x63,0x31,0x18,0x4C,0x66,0x7F,0}, {0x1E,0x06,0x06,0x06,0x06,0x06,0x1E,0},
+	{0x03,0x06,0x0C,0x18,0x30,0x60,0x40,0}, {0x1E,0x18,0x18,0x18,0x18,0x18,0x1E,0},
+	{0x08,0x1C,0x36,0x63,0,0,0,0}, {0,0,0,0,0,0,0,0xFF},
+	{0x0C,0x0C,0x18,0,0,0,0,0}, {0,0,0x1E,0x30,0x3E,0x33,0x6E,0},
+	{0x07,0x06,0x06,0x3E,0x66,0x66,0x3B,0}, {0,0,0x1E,0x33,0x03,0x33,0x1E,0},
+	{0x38,0x30,0x30,0x3E,0x33,0x33,0x6E,0}, {0,0,0x1E,0x33,0x3F,0x03,0x1E,0},
+	{0x1C,0x36,0x06,0x0F,0x06,0x06,0x0F,0}, {0,0,0x6E,0x33,0x33,0x3E,0x30,0x1F},
+	{0x07,0x06,0x36,0x6E,0x66,0x66,0x67,0}, {0x0C,0,0x0E,0x0C,0x0C,0x0C,0x1E,0},
+	{0x30,0,0x30,0x30,0x30,0x33,0x33,0x1E}, {0x07,0x06,0x66,0x36,0x1E,0x36,0x67,0},
+	{0x0E,0x0C,0x0C,0x0C,0x0C,0x0C,0x1E,0}, {0,0,0x33,0x7F,0x7F,0x6B,0x63,0},
+	{0,0,0x1F,0x33,0x33,0x33,0x33,0}, {0,0,0x1E,0x33,0x33,0x33,0x1E,0},
+	{0,0,0x3B,0x66,0x66,0x3E,0x06,0x0F}, {0,0,0x6E,0x33,0x33,0x3E,0x30,0x78},
+	{0,0,0x3B,0x6E,0x66,0x06,0x0F,0}, {0,0,0x3E,0x03,0x1E,0x30,0x1F,0},
+	{0x08,0x0C,0x3E,0x0C,0x0C,0x2C,0x18,0}, {0,0,0x33,0x33,0x33,0x33,0x6E,0},
+	{0,0,0x33,0x33,0x33,0x1E,0x0C,0}, {0,0,0x63,0x6B,0x7F,0x7F,0x36,0},
+	{0,0,0x63,0x36,0x1C,0x36,0x63,0}, {0,0,0x33,0x33,0x33,0x3E,0x30,0x1F},
+	{0,0,0x3F,0x19,0x0C,0x26,0x3F,0}, {0x38,0x0C,0x0C,0x07,0x0C,0x0C,0x38,0},
+	{0x18,0x18,0x18,0,0x18,0x18,0x18,0}, {0x07,0x0C,0x0C,0x38,0x0C,0x0C,0x07,0},
+	{0x6E,0x3B,0,0,0,0,0,0}
+};
+
+static unsigned cr_rgb(unsigned c)
+{
+	return ((c & 255) << 16) | (c & 0xFF00) | ((c >> 16) & 255);
+}
+
+static void font_cell(const struct dc *d, int *h, int *w)
+{
+	const struct font *f = (const struct font *)d->font;
+	if (f && f->o.type == OT_FONT) {
+		*h = f->h;
+		*w = f->w;
+	} else {
+		*h = 16;
+		*w = 8;
+	}
+}
+
+static void *makefont(const unsigned char *lf)
+{
+	struct font *f = HeapAlloc(0, 8, sizeof *f);
+	unsigned i;
+	long lh;
+	int h;
+	if (!f)
+		return 0;
+	init_once();
+	f->o.type = OT_FONT;
+	for (i = 0; i < 60; i++)
+		f->lf[i] = lf[i];
+	f->lf[59] = 0;
+	lh = *(long *)f->lf;
+	h = (int)(lh < 0 ? -lh : lh);
+	if (!h)
+		h = 16;
+	if (h > 200)
+		h = 200;
+	f->h = h;
+	f->w = h >= 2 ? h / 2 : 1;
+	return f;
+}
+
+STD void *CreateFontIndirectA(const unsigned char *lf)
+{
+	return lf ? makefont(lf) : 0;
+}
+
+STD void *CreateFontA(int h, int w, int esc, int orient, int weight, unsigned it, unsigned ul,
+		      unsigned so, unsigned cs, unsigned op, unsigned cp, unsigned q, unsigned pf,
+		      const char *face)
+{
+	unsigned char lf[60] = { 0 };
+	unsigned i;
+	*(long *)(lf + 0) = h; *(long *)(lf + 4) = w; *(long *)(lf + 8) = esc;
+	*(long *)(lf + 12) = orient; *(long *)(lf + 16) = weight;
+	lf[20] = (unsigned char)it; lf[21] = (unsigned char)ul; lf[22] = (unsigned char)so;
+	lf[23] = (unsigned char)cs; lf[24] = (unsigned char)op; lf[25] = (unsigned char)cp;
+	lf[26] = (unsigned char)q; lf[27] = (unsigned char)pf;
+	if (face)
+		for (i = 0; i < 31 && face[i]; i++)
+			lf[28 + i] = (unsigned char)face[i];
+	return makefont(lf);
+}
+
+STD void *GetCurrentObject(void *hdc, unsigned type)
+{
+	struct dc *d = DCOF(hdc);
+	if (!d)
+		return 0;
+	switch (type) {
+	case 1: return d->pen;
+	case 2: return d->brush;
+	case 5: return d->pal;
+	case 6: return d->font;
+	case 7: return d->bmp;
+	}
+	return 0;
+}
+
+STD int GetObjectA(void *h, int cb, void *buf)
+{
+	struct obj *o;
+	unsigned char tmp[60] = { 0 };
+	unsigned n, i;
+	init_once();
+	if ((unsigned)h < 0x1000)
+		return 0;
+	o = h;
+	if (o->type == OT_BMP) {
+		struct bmp *b = h;
+		*(int *)(tmp + 4) = (int)b->w;
+		*(int *)(tmp + 8) = (int)b->h;
+		*(int *)(tmp + 12) = (int)b->pitch;
+		*(short *)(tmp + 16) = 1;
+		*(short *)(tmp + 18) = (short)b->bpp;
+		*(void **)(tmp + 20) = b->bits;
+		n = 24;
+	} else if (o->type == OT_FONT) {
+		for (i = 0; i < 60; i++)
+			tmp[i] = ((struct font *)h)->lf[i];
+		n = 60;
+	} else if (o->type == OT_STOCK && (struct obj *)h - stock >= 9) {
+		*(long *)tmp = 16;
+		*(long *)(tmp + 16) = 400;
+		tmp[23] = 255;	/* OEM_CHARSET */
+		tmp[27] = 1;	/* FIXED_PITCH */
+		for (i = 0; i < 6; i++)
+			tmp[28 + i] = "System"[i];
+		n = 60;
+	} else if (o->type == OT_PAL) {
+		*(short *)tmp = (short)((struct pal *)h)->n;
+		n = 2;
+	} else {
+		return 0;
+	}
+	if (!buf)
+		return (int)n;
+	if (cb < 0)
+		return 0;
+	if ((unsigned)cb < n)
+		n = (unsigned)cb;
+	for (i = 0; i < n; i++)
+		((unsigned char *)buf)[i] = tmp[i];
+	return (int)n;
+}
+
+STD int GdiFlush(void)
+{
+	return 1;
+}
+
+STD int MoveToEx(void *hdc, int x, int y, struct point *prev)
+{
+	struct dc *d = DCOF(hdc);
+	if (!d)
+		return 0;
+	if (prev) {
+		prev->x = d->curx;
+		prev->y = d->cury;
+	}
+	d->curx = x;
+	d->cury = y;
+	return 1;
+}
+
+STD int GetCurrentPositionEx(void *hdc, struct point *p)
+{
+	struct dc *d = DCOF(hdc);
+	if (!d || !p)
+		return 0;
+	p->x = d->curx;
+	p->y = d->cury;
+	return 1;
+}
+
+/* ---- drawing primitives ---- */
+static void present(struct dc *d, int x, int y, int w, int h)
+{
+	if (d->bmp == &screen_bmp && w > 0 && h > 0)
+		vbe_present(x, y, w, h);
+}
+
+static void fill_rect(struct bmp *b, int l, int t, int r, int bt, unsigned raw)
+{
+	int x, y;
+	if (l < 0) l = 0;
+	if (t < 0) t = 0;
+	if (r > (int)b->w) r = (int)b->w;
+	if (bt > (int)b->h) bt = (int)b->h;
+	for (y = t; y < bt; y++)
+		for (x = l; x < r; x++)
+			put_raw(b, x, y, raw);
+}
+
+static const unsigned brush_rgb[5] = { 0xFFFFFF, 0xC0C0C0, 0x808080, 0x404040, 0 };
+
+STD int Rectangle(void *hdc, int l, int t, int r, int b)
+{
+	struct dc *d = DCOF(hdc);
+	unsigned bi, pi;
+	int tmp;
+	if (!d || !d->bmp)
+		return 0;
+	if (d->bmp == &screen_bmp)
+		gdi_screen_buffer(0, 0);
+	if (l > r) { tmp = l; l = r; r = tmp; }
+	if (t > b) { tmp = t; t = b; b = tmp; }
+	bi = (unsigned)((struct obj *)d->brush - stock);
+	pi = (unsigned)((struct obj *)d->pen - stock);
+	if (bi <= 4)		/* all but NULL_BRUSH */
+		fill_rect(d->bmp, l + 1, t + 1, r - 1, b - 1, rgb_raw(d->bmp, brush_rgb[bi]));
+	if (pi != 8) {		/* anything but NULL_PEN: 1-pixel border */
+		unsigned raw = rgb_raw(d->bmp, pi == 6 ? 0xFFFFFF : 0);
+		fill_rect(d->bmp, l, t, r, t + 1, raw);
+		fill_rect(d->bmp, l, b - 1, r, b, raw);
+		fill_rect(d->bmp, l, t, l + 1, b, raw);
+		fill_rect(d->bmp, r - 1, t, r, b, raw);
+	}
+	present(d, l, t, r - l, b - t);
+	return 1;
+}
+
+STD unsigned SetTextColor(void *hdc, unsigned c)
+{
+	struct dc *d = DCOF(hdc);
+	unsigned p;
+	if (!d)
+		return 0xFFFFFFFF;
+	p = d->textcolor;
+	d->textcolor = c & 0xFFFFFF;
+	return p;
+}
+
+STD unsigned SetBkColor(void *hdc, unsigned c)
+{
+	struct dc *d = DCOF(hdc);
+	unsigned p;
+	if (!d)
+		return 0xFFFFFFFF;
+	p = d->bkcolor;
+	d->bkcolor = c & 0xFFFFFF;
+	return p;
+}
+
+STD int SetBkMode(void *hdc, int m)
+{
+	struct dc *d = DCOF(hdc);
+	int p;
+	if (!d || m < 1 || m > 2)
+		return 0;
+	p = d->bkmode;
+	d->bkmode = m;
+	return p;
+}
+
+STD unsigned SetTextAlign(void *hdc, unsigned a)
+{
+	struct dc *d = DCOF(hdc);
+	int p;
+	if (!d || a > 0xFF)
+		return 0xFFFFFFFF;
+	p = d->textalign;
+	d->textalign = (int)a;
+	return (unsigned)p;
+}
+
+STD int ExtTextOutA(void *hdc, int x, int y, unsigned opt, const struct rect *rc, const char *s,
+		    unsigned n, const int *dx)
+{
+	struct dc *d = DCOF(hdc);
+	struct bmp *db;
+	int fh, fw, tw = 0, i, ax, gx, gy, minx;
+	unsigned fg, bg;
+	if (!d || !d->bmp)
+		return 0;
+	db = d->bmp;
+	if (db == &screen_bmp)
+		gdi_screen_buffer(0, 0);
+	font_cell(d, &fh, &fw);
+	fg = rgb_raw(db, cr_rgb(d->textcolor));
+	bg = rgb_raw(db, cr_rgb(d->bkcolor));
+	if ((opt & 2) && rc) {
+		fill_rect(db, (int)rc->l, (int)rc->t, (int)rc->r, (int)rc->b, bg);
+		present(d, (int)rc->l, (int)rc->t, (int)(rc->r - rc->l), (int)(rc->b - rc->t));
+	}
+	if (!s || !n)
+		return 1;
+	if (d->textalign & 1) {		/* TA_UPDATECP */
+		x = d->curx;
+		y = d->cury;
+	}
+	for (i = 0; i < (int)n; i++)
+		tw += dx ? dx[i] : fw;
+	if ((d->textalign & 6) == 6)
+		x -= tw / 2;
+	else if (d->textalign & 2)
+		x -= tw;
+	if ((d->textalign & 24) == 24)
+		y -= fh - fh / 4;
+	else if (d->textalign & 8)
+		y -= fh;
+	ax = x;
+	minx = x;
+	for (i = 0; i < (int)n; i++) {
+		unsigned c = (unsigned char)s[i];
+		const unsigned char *g = glyphs[(c >= 32 && c <= 126 ? c : 63) - 32];
+		int adv = dx ? dx[i] : fw;
+		if (c < 32)
+			g = glyphs[0];
+		for (gy = 0; gy < fh; gy++) {
+			int py = y + gy;
+			unsigned bits = g[gy * 8 / fh];
+			if (py < 0 || py >= (int)db->h)
+				continue;
+			for (gx = 0; gx < fw; gx++) {
+				int px = ax + gx;
+				if (px < 0 || px >= (int)db->w)
+					continue;
+				if (bits & (1u << (gx * 8 / fw)))
+					put_raw(db, px, py, fg);
+				else if (d->bkmode == 2 && !(opt & 2))
+					put_raw(db, px, py, bg);
+			}
+		}
+		ax += adv;
+	}
+	if (d->textalign & 1)
+		d->curx = x + tw;
+	present(d, minx, y, tw, fh);
+	return 1;
+}
+
+STD int TextOutA(void *hdc, int x, int y, const char *s, int n)
+{
+	if (n < 0)
+		return 0;
+	return ExtTextOutA(hdc, x, y, 0, 0, s, (unsigned)n, 0);
+}
+
+STD int GetTextExtentPoint32A(void *hdc, const char *s, int n, long *sz)
+{
+	struct dc *d = DCOF(hdc);
+	int h, w;
+	(void)s;
+	if (!d || !sz || n < 0)
+		return 0;
+	font_cell(d, &h, &w);
+	sz[0] = (long)w * n;
+	sz[1] = h;
+	return 1;
+}
+
+STD int GetTextExtentExPointA(void *hdc, const char *s, int n, int maxw, int *fit, int *dx,
+			      long *sz)
+{
+	struct dc *d = DCOF(hdc);
+	int h, w, i, f = 0;
+	(void)s;
+	if (!d || !sz || n < 0)
+		return 0;
+	font_cell(d, &h, &w);
+	for (i = 0; i < n; i++) {
+		if (dx)
+			dx[i] = w * (i + 1);
+		if (maxw < 0 || w * (i + 1) <= maxw)
+			f = i + 1;
+	}
+	if (fit)
+		*fit = f;
+	sz[0] = (long)w * n;
+	sz[1] = h;
+	return 1;
+}
+
+/* TEXTMETRICA: 11 LONGs then 9 BYTEs (56 bytes) */
+STD int GetTextMetricsA(void *hdc, unsigned char *tm)
+{
+	struct dc *d = DCOF(hdc);
+	int h, w, i;
+	long *l = (long *)tm;
+	if (!d || !tm)
+		return 0;
+	font_cell(d, &h, &w);
+	for (i = 0; i < 56; i++)
+		tm[i] = 0;
+	l[0] = h; l[1] = h - h / 4; l[2] = h / 4;
+	l[5] = w; l[6] = w; l[7] = 400;
+	l[9] = 96; l[10] = 96;
+	tm[44] = 32; tm[45] = 255; tm[46] = '?'; tm[47] = ' ';
+	return 1;
+}
+
+STD int GetCharABCWidthsA(void *hdc, unsigned first, unsigned last, int *abc)
+{
+	struct dc *d = DCOF(hdc);
+	int h, w;
+	unsigned i;
+	if (!d || !abc || last < first)
+		return 0;
+	font_cell(d, &h, &w);
+	for (i = 0; i <= last - first; i++) {
+		abc[3 * i] = 0;
+		abc[3 * i + 1] = w;
+		abc[3 * i + 2] = 0;
+	}
+	return 1;
+}
+
+/* ================= palette entries and GetDIBits ================= */
+STD unsigned GetPaletteEntries(void *hpal, unsigned start, unsigned n, unsigned char *pe)
+{
+	struct pal *p = chk(hpal, OT_PAL);
+	unsigned i;
+	if (!p)
+		return 0;
+	if (!pe)
+		return p->n;
+	if (start >= p->n)
+		return 0;
+	if (start + n > p->n)
+		n = p->n - start;
+	for (i = 0; i < n; i++) {	/* PALETTEENTRY is r,g,b,flags */
+		pe[4 * i] = p->e[start + i].r;
+		pe[4 * i + 1] = p->e[start + i].g;
+		pe[4 * i + 2] = p->e[start + i].b;
+		pe[4 * i + 3] = p->e[start + i].flags;
+	}
+	return n;
+}
+
+STD unsigned SetPaletteEntries(void *hpal, unsigned start, unsigned n, const unsigned char *pe)
+{
+	struct pal *p = chk(hpal, OT_PAL);
+	unsigned i;
+	if (!p || !pe || start >= p->n)
+		return 0;
+	if (start + n > p->n)
+		n = p->n - start;
+	for (i = 0; i < n; i++) {
+		p->e[start + i].r = pe[4 * i];
+		p->e[start + i].g = pe[4 * i + 1];
+		p->e[start + i].b = pe[4 * i + 2];
+		p->e[start + i].flags = pe[4 * i + 3];
+	}
+	return n;
+}
+
+/* The system palette: the 20 static colours plus whatever was realized. */
+STD unsigned GetSystemPaletteEntries(void *hdc, unsigned start, unsigned n, unsigned char *pe)
+{
+	unsigned i;
+	if (!DCOF(hdc))
+		return 0;
+	if (!pe)
+		return 256;
+	if (start >= 256)
+		return 0;
+	if (start + n > 256)
+		n = 256 - start;
+	for (i = 0; i < n; i++) {
+		pe[4 * i] = scr_pal[start + i].r;
+		pe[4 * i + 1] = scr_pal[start + i].g;
+		pe[4 * i + 2] = scr_pal[start + i].b;
+		pe[4 * i + 3] = 0;
+	}
+	return n;
+}
+
+STD int GetDIBits(void *hdc, void *hbm, unsigned start, unsigned nlines, void *bits,
+		  struct bmih *bi, unsigned usage)
+{
+	struct bmp *b = chk(hbm, OT_BMP);
+	unsigned bpp, stride, r, x, i;
+	unsigned char *tab;
+	int topdown;
+	if (!DCOF(hdc) || !b || !bi || bi->size < 40)
+		return 0;
+	bpp = bi->bpp ? bi->bpp : b->bpp;
+	if (bpp != 8 && bpp != 24 && bpp != 32 && bpp != b->bpp)
+		return 0;
+	tab = (unsigned char *)bi + bi->size;
+	if (!bits || !bi->bpp) {	/* query: fill in the header */
+		bi->width = (long)b->w;
+		bi->height = (long)b->h;
+		bi->planes = 1;
+		bi->bpp = (unsigned short)bpp;
+		bi->comp = 0;
+		bi->sizeimage = pitch_of(b->w, bpp) * b->h;
+		if (!bits)
+			return 1;
+	}
+	if (bpp == 8) {
+		for (i = 0; i < 256; i++) {
+			if (usage == 1) {
+				tab[2 * i] = (unsigned char)i;
+				tab[2 * i + 1] = 0;
+			} else {
+				tab[4 * i] = scr_pal[i].b; tab[4 * i + 1] = scr_pal[i].g;
+				tab[4 * i + 2] = scr_pal[i].r; tab[4 * i + 3] = 0;
+			}
+		}
+	}
+	topdown = bi->height < 0;
+	stride = pitch_of(b->w, bpp);
+	if (start >= b->h)
+		return 0;
+	if (start + nlines > b->h)
+		nlines = b->h - start;
+	for (r = 0; r < nlines; r++) {
+		unsigned sy = topdown ? start + r : b->h - 1 - (start + r);
+		unsigned char *row = (unsigned char *)bits + r * stride;
+		for (x = 0; x < b->w; x++) {
+			unsigned v = get_raw(b, x, sy), rgb;
+			if (bpp == 8) {
+				row[x] = (unsigned char)(b->bpp == 8 ? v : nearest(raw_rgb(b, v)));
+			} else if (bpp == 24 || bpp == 32) {
+				rgb = raw_rgb(b, v);
+				row[bpp / 8 * x] = (unsigned char)rgb;
+				row[bpp / 8 * x + 1] = (unsigned char)(rgb >> 8);
+				row[bpp / 8 * x + 2] = (unsigned char)(rgb >> 16);
+				if (bpp == 32)
+					row[4 * x + 3] = 0;
+			} else {
+				struct bmp t = *b;
+				t.bits = row;
+				put_raw(&t, x, 0, v);
+			}
+		}
+	}
+	return (int)nlines;
+}
+
 #define E(n) { #n, (void *)n }
 const struct k32_entry gdi_table[] = {
 	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
@@ -733,5 +1496,6 @@ const struct k32_entry gdi_table[] = {
 	E(DospeVbeReadPixel), E(DospeVbeStatus), E(DPtoLP), E(GetDeviceCaps),
 	E(GetMapMode), E(GetStockObject), E(RealizePalette), E(SelectObject),
 	E(SelectPalette), E(SetDIBitsToDevice), E(SetMapMode), E(UnrealizeObject),
+	E(CombineRgn), E(CreateFontA), E(CreateFontIndirectA), E(CreateRectRgn), E(ExtTextOutA), E(GdiFlush), E(GetCharABCWidthsA), E(GetCurrentObject), E(GetCurrentPositionEx), E(GetDIBits), E(GetObjectA), E(GetPaletteEntries), E(GetRegionData), E(GetSystemPaletteEntries), E(GetTextExtentExPointA), E(GetTextExtentPoint32A), E(GetTextMetricsA), E(MoveToEx), E(Rectangle), E(RectInRegion), E(SetBkColor), E(SetBkMode), E(SetPaletteEntries), E(SetTextAlign), E(SetTextColor), E(TextOutA),
 	{ 0, 0 }
 };

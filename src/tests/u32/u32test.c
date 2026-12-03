@@ -59,6 +59,25 @@ API(int) MessageBoxA(HANDLE, const char *, const char *, unsigned);
 API(long) DialogBoxParamA(HANDLE, const char *, HANDLE, void *, long);
 API(int) GetWindowPlacement(HANDLE, unsigned *);
 
+API(int) SetRect(RECT *, int, int, int, int);
+API(int) OffsetRect(RECT *, int, int);
+API(int) IntersectRect(RECT *, const RECT *, const RECT *);
+API(int) PtInRect(const RECT *, POINT);
+int __cdecl wsprintfA(char *, const char *, ...);
+API(long) GetWindowLongA(HANDLE, int);
+API(long) SetWindowLongA(HANDLE, int, long);
+API(int) SetPropA(HANDLE, const char *, HANDLE);
+API(HANDLE) GetPropA(HANDLE, const char *);
+API(HANDLE) RemovePropA(HANDLE, const char *);
+API(int) SetWindowTextA(HANDLE, const char *);
+API(int) GetWindowTextA(HANDLE, char *, int);
+API(int) GetWindowTextLengthA(HANDLE);
+API(int) IsWindow(HANDLE);
+API(int) IsWindowEnabled(HANDLE);
+API(int) EnableWindow(HANDLE, int);
+API(long) CallWindowProcA(WNDPROC, HANDLE, unsigned, unsigned, long);
+API(int) PostMessageA(HANDLE, unsigned, unsigned, long);
+
 #define WS_OVERLAPPEDWINDOW 0x00CF0000u
 #define WS_POPUP 0x80000000u
 static int failed;
@@ -362,6 +381,61 @@ static int t_keys(void)
 	return 1;
 }
 
+static int streq(const char *a, const char *b)
+{
+	while (*a && *a == *b) { a++; b++; }
+	return *a == *b;
+}
+
+static int t_more(void)
+{
+	RECT a, b, c;
+	POINT p;
+	char buf[64];
+	long old;
+	SetRect(&a, 1, 2, 11, 22);
+	OffsetRect(&a, 5, -1);
+	if (a.left != 6 || a.top != 1 || a.right != 16 || a.bottom != 21)
+		return 0;
+	p.x = 6; p.y = 1;
+	if (!PtInRect(&a, p))
+		return 0;
+	p.x = 16;
+	if (PtInRect(&a, p))
+		return 0;
+	SetRect(&b, 10, 10, 30, 30);
+	if (!IntersectRect(&c, &a, &b) || c.left != 10 || c.top != 10 || c.right != 16 || c.bottom != 21)
+		return 0;
+	SetRect(&b, 40, 40, 50, 50);
+	if (IntersectRect(&c, &a, &b) || c.right != 0)
+		return 0;
+	wsprintfA(buf, "%d|%5d|%-5d|%05d|%u|%x|%X|%c|%s|%.2s|%ld|%%", -42, 7, 7, 42, 3000000000u,
+		  255, 255, 'z', "str", "abcdef", 123456L);
+	if (!streq(buf, "-42|    7|7    |00042|3000000000|ff|FF|z|str|ab|123456|%"))
+		return 0;
+	if (wsprintfA(buf, "%08x %3s|%-4s|%02d", 0xbeef, "a", "b", 5) != 20 || !streq(buf, "0000beef   a|b   |05"))
+		return 0;
+	old = SetWindowLongA(win, -21, 1234);	/* GWL_USERDATA */
+	if (old != 0 || GetWindowLongA(win, -21) != 1234)
+		return 0;
+	old = SetWindowLongA(win, -4, (long)wp);	/* GWL_WNDPROC returns the previous */
+	if (old != (long)wp || GetWindowLongA(win, -4) != (long)wp)
+		return 0;
+	if (!SetPropA(win, "Prop1", (HANDLE)7) || GetPropA(win, "prop1") != (HANDLE)7)
+		return 0;
+	if (RemovePropA(win, "Prop1") != (HANDLE)7 || GetPropA(win, "Prop1") != 0)
+		return 0;
+	SetWindowTextA(win, "Hello");
+	if (GetWindowTextLengthA(win) != 5 || GetWindowTextA(win, buf, 4) != 3 || !streq(buf, "Hel"))
+		return 0;
+	if (!IsWindow(win) || !IsWindowEnabled(win) || EnableWindow(win, 0) != 0 || IsWindowEnabled(win))
+		return 0;
+	EnableWindow(win, 1);
+	if (!PostMessageA(win, 0x401, 0, 0))
+		return 0;
+	return 1;
+}
+
 static int t_destroy(void)
 {
 	if (!DestroyWindow(win))
@@ -386,6 +460,7 @@ void __stdcall start(void)
 	report("dc", t_dc());
 	report("misc", t_misc());
 	report("keys", t_keys());
+	report("more", t_more());
 	report("destroy", t_destroy());
 	if (!failed)
 		out("U32 ALL OK\r\n");

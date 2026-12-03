@@ -36,6 +36,7 @@ struct thread {
 	int prio;
 	unsigned id;
 	void *stack;
+	void *tls[64];
 };
 
 enum { O_MUTEX = 1, O_EVENT, O_SEM };
@@ -191,6 +192,8 @@ STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *star
 	t->susp = (flags & CREATE_SUSPENDED) ? 1 : 0;
 	t->prio = 0;
 	t->id = 0x100 + 4 * (unsigned)(t - threads);
+	for (i = 0; i < 64; i++)
+		t->tls[i] = 0;
 	t->state = T_READY;
 	if (tid)
 		*tid = t->id;
@@ -587,6 +590,61 @@ STD void LeaveCriticalSection(struct crit *c)
 		c->owner = 0;
 }
 
+STD unsigned long GetCurrentThreadId(void)
+{
+	thr_init();
+	return sched_cur->id;
+}
+
+/* 64 slots; values are per thread, zero in a new thread. */
+static unsigned long long tls_used;
+
+STD unsigned long TlsAlloc(void)
+{
+	unsigned i, j;
+
+	for (i = 0; i < 64; i++) {
+		if (tls_used & (1ULL << i))
+			continue;
+		tls_used |= 1ULL << i;
+		for (j = 0; j < MAX_THREADS; j++)
+			threads[j].tls[i] = 0;
+		return i;
+	}
+	SetLastError(8);	/* ERROR_NOT_ENOUGH_MEMORY */
+	return 0xFFFFFFFFul;
+}
+
+STD int TlsFree(unsigned long i)
+{
+	if (i >= 64 || !(tls_used & (1ULL << i))) {
+		SetLastError(87);
+		return 0;
+	}
+	tls_used &= ~(1ULL << i);
+	return 1;
+}
+
+STD void *TlsGetValue(unsigned long i)
+{
+	if (i >= 64) {
+		SetLastError(87);
+		return 0;
+	}
+	SetLastError(0);
+	return sched_cur->tls[i];
+}
+
+STD int TlsSetValue(unsigned long i, void *v)
+{
+	if (i >= 64 || !(tls_used & (1ULL << i))) {
+		SetLastError(87);
+		return 0;
+	}
+	sched_cur->tls[i] = v;
+	return 1;
+}
+
 const struct k32_entry k32_thread_table[] = {
 	{ "CreateThread", (void *)CreateThread },
 	{ "ExitThread", (void *)ExitThread },
@@ -609,5 +667,10 @@ const struct k32_entry k32_thread_table[] = {
 	{ "EnterCriticalSection", (void *)EnterCriticalSection },
 	{ "LeaveCriticalSection", (void *)LeaveCriticalSection },
 	{ "DeleteCriticalSection", (void *)DeleteCriticalSection },
+	{ "GetCurrentThreadId", (void *)GetCurrentThreadId },
+	{ "TlsAlloc", (void *)TlsAlloc },
+	{ "TlsFree", (void *)TlsFree },
+	{ "TlsGetValue", (void *)TlsGetValue },
+	{ "TlsSetValue", (void *)TlsSetValue },
 	{ 0, 0 }
 };

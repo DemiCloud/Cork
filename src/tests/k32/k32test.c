@@ -58,6 +58,29 @@ API(unsigned long) GetFileType(HANDLE);
 API(unsigned long) GetFileAttributesA(const char *);
 API(int) DeleteFileA(const char *);
 API(int) MoveFileA(const char *, const char *);
+int __cdecl _stricmp(const char *, const char *);
+long __cdecl strtol(const char *, char **, int);
+unsigned long __cdecl strtoul(const char *, char **, int);
+void __cdecl qsort(void *, unsigned, unsigned, int (__cdecl *)(const void *, const void *));
+int __cdecl _vsnprintf(char *, unsigned, const char *, __builtin_va_list);
+char *__cdecl strstr(const char *, const char *);
+void __cdecl _CIpow(void);
+API(int) MulDiv(int, int, int);
+API(long) InterlockedIncrement(long *);
+API(long) InterlockedDecrement(long *);
+API(unsigned long) TlsAlloc(void);
+API(void *) TlsGetValue(unsigned long);
+API(int) TlsSetValue(unsigned long, void *);
+API(int) TlsFree(unsigned long);
+API(void *) VirtualAlloc(void *, unsigned long, unsigned long, unsigned long);
+API(int) VirtualFree(void *, unsigned long, unsigned long);
+API(void) GetSystemInfo(void *);
+API(int) GetLocaleInfoA(unsigned long, unsigned long, char *, int);
+API(int) SystemTimeToFileTime(const void *, unsigned long *);
+API(HANDLE) CreateFileMappingA(HANDLE, void *, unsigned long, unsigned long, unsigned long, const char *);
+API(void *) MapViewOfFile(HANDLE, unsigned long, unsigned long, unsigned long, unsigned long);
+API(int) UnmapViewOfFile(void *);
+API(unsigned long) GetCurrentThreadId(void);
 API(unsigned long) GetCurrentDirectoryA(unsigned long, char *);
 API(int) SetCurrentDirectoryA(const char *);
 API(unsigned long) GetFullPathNameA(const char *, unsigned long, char *, char **);
@@ -981,6 +1004,104 @@ static int t_time(void)
 	return GetTimeZoneInformation(tz) != 0xFFFFFFFFul;
 }
 
+static int t_ext(void)
+{
+	long n = 5;
+	unsigned long tls, si[9], ft[2];
+	unsigned short st[8] = { 1970, 1, 4, 1, 0, 0, 0, 0 };
+	char loc[8];
+	unsigned char *p, *q;
+	HANDLE m;
+	if (MulDiv(10, 3, 4) != 8 || MulDiv(-10, 3, 4) != -8 || MulDiv(1, 1, 0) != -1)
+		return 0;
+	if (InterlockedIncrement(&n) != 6 || InterlockedDecrement(&n) != 5 || n != 5)
+		return 0;
+	tls = TlsAlloc();
+	if (tls == 0xFFFFFFFFul || TlsGetValue(tls) != 0 || !TlsSetValue(tls, &n) || TlsGetValue(tls) != &n)
+		return 0;
+	TlsFree(tls);
+	p = VirtualAlloc(0, 5000, 0x3000, 4);
+	if (!p || ((unsigned long)p & 4095) || p[0] || p[4999])
+		return 0;
+	p[4999] = 1;
+	if (!VirtualFree(p, 0, 0x8000))
+		return 0;
+	GetSystemInfo(si);
+	if (si[1] != 4096 || si[7] != 0x10000)
+		return 0;
+	if (GetLocaleInfoA(0x409, 0x0E, loc, sizeof loc) != 2 || loc[0] != '.')
+		return 0;
+	if (!SystemTimeToFileTime(st, ft) || ft[1] != 0x019DB1DEul || ft[0] != 0xD53E8000ul)
+		return 0;
+	m = CreateFileMappingA((HANDLE)-1, 0, 4, 0, 8192, 0);
+	if (!m)
+		return 0;
+	q = MapViewOfFile(m, 2, 0, 0, 0);
+	if (!q || q[0] || q[8191])
+		return 0;
+	q[10] = 7;
+	CloseHandle(m);
+	if (q[10] != 7 || !UnmapViewOfFile(q))
+		return 0;
+	return GetCurrentThreadId() != 0;
+}
+
+static int fmt(char *buf, int n, const char *f, ...)
+{
+	__builtin_va_list ap;
+	int r;
+	__builtin_va_start(ap, f);
+	r = _vsnprintf(buf, n, f, ap);
+	__builtin_va_end(ap);
+	return r;
+}
+
+static int cmpint(const void *a, const void *b)
+{
+	return *(const int *)a - *(const int *)b;
+}
+
+static int same(const char *a, const char *b)
+{
+	while (*a && *a == *b) {
+		a++;
+		b++;
+	}
+	return *a == *b;
+}
+
+static double ci_pow(double x, double y)
+{
+	double r;
+	__asm__ volatile ("fldl %1\n\tfldl %2\n\tcall *%3\n\tfstpl %0"
+			  : "=m"(r) : "m"(x), "m"(y), "r"(_CIpow) : "memory", "cc", "eax", "ecx", "edx");
+	return r;
+}
+
+static int t_crt(int step)
+{
+	char b[32], *e;
+	int v[6] = { 5, -2, 9, 0, 3, 3 };
+	switch (step) {
+	case 0:
+		return _stricmp("Abc", "aBC") == 0 && _stricmp("a", "b") < 0 && strstr("hello world", "o w") != 0 &&
+		       strstr("abc", "zz") == 0;
+	case 1:
+		return strtol("  -123x", &e, 10) == -123 && *e == 'x' && strtol("0x1F", 0, 0) == 31 &&
+		       strtoul("4294967295", 0, 10) == 0xFFFFFFFFul && strtoul("077", 0, 0) == 63;
+	case 2:
+		qsort(v, 6, 4, cmpint);
+		return v[0] == -2 && v[1] == 0 && v[2] == 3 && v[5] == 9;
+	case 3:
+		return fmt(b, sizeof b, "%d|%5s|%-4x|%03u|%c", -7, "ab", 255, 5, 'z') == 19 &&
+		       same(b, "-7|   ab|ff  |005|z");
+	case 4:
+		return fmt(b, 4, "abcdef") == -1 && fmt(b, sizeof b, "%.2f", 2.5) == 4 && same(b, "2.50");
+	}
+	return ci_pow(2.0, 10.0) == 1024.0 && ci_pow(-2.0, 3.0) == -8.0 && ci_pow(9.0, 0.5) == 3.0 &&
+	       ci_pow(2.0, -1.0) == 0.5 && ci_pow(10.0, 0.0) == 1.0;
+}
+
 static int t_process(void)
 {
 	unsigned long si[17];
@@ -1303,6 +1424,13 @@ void __stdcall start(void)
 	report("env", t_env());
 	report("ini", t_ini());
 	report("time", t_time());
+	report("ext", t_ext());
+	report("crt-str", t_crt(0));
+	report("crt-strtol", t_crt(1));
+	report("crt-qsort", t_crt(2));
+	report("crt-printf", t_crt(3));
+	report("crt-printf2", t_crt(4));
+	report("crt-pow", t_crt(5));
 	report("process", t_process());
 	report("thread", t_thread());
 	report("sync", t_sync());
