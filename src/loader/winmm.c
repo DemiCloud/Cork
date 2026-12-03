@@ -2,15 +2,24 @@
 /* WINMM built-ins (Windows 98 signatures).
  *
  * Limits:
- *  - No audio hardware path: wave, MIDI and MCI behave like a machine
- *    without a sound card (waveOutGetNumDevs == 0, open calls fail with
- *    MMSYSERR_NODRIVER, handle calls with MMSYSERR_INVALHANDLE).
- *  - timeGetTime derives from the BIOS tick counter (0040:006C, 18.2065 Hz),
- *    so its resolution is about 55 ms. KERNEL32 has no GetTickCount yet; when
- *    it gets one it should use the same clock.
+ *  - waveOut is a virtual null device (one device, 8 handles): audio data is
+ *    discarded but buffers complete at the real playback rate (computed from
+ *    rate * channels * bits / 8, not from the caller's nAvgBytesPerSec). PCM
+ *    only. Completion callbacks (WOM_DONE) run on the timer helper thread;
+ *    OPEN/CLOSE run on the caller. CALLBACK_EVENT is accepted but nothing is
+ *    signalled (KERNEL32 has no events yet); CALLBACK_THREAD posts a message
+ *    with hwnd 0 to the one shared USER32 queue. Pitch/playback rate are only
+ *    stored. MIDI and MCI behave like a machine without such devices
+ *    (open calls fail with MMSYSERR_NODRIVER, handle calls with
+ *    MMSYSERR_INVALHANDLE).
+ *  - timeGetTime derives from the BIOS tick counter (0040:006C, 18.2065 Hz)
+ *    refined with the PIT channel 0 count, giving about 1 ms resolution under
+ *    DOSBox. KERNEL32 has no GetTickCount yet; when it gets one it should
+ *    use the same clock.
  *  - timeSetEvent supports TIME_CALLBACK_FUNCTION only, 16 timers. Callbacks
- *    run on a helper thread created at the first timeSetEvent that busy-polls
- *    (yielding) and exits when no timers remain. Timer accuracy is bounded by
+ *    run on a helper thread created at the first timeSetEvent (or playing
+ *    wave buffer) that busy-polls (yielding) and exits when no timers remain
+ *    and no wave device is playing. Timer accuracy is bounded by
  *    the clock resolution above; the resolution argument is ignored.
  */
 #include "k32.h"
@@ -22,7 +31,11 @@ enum {
 	MMSYSERR_NOERROR = 0, MMSYSERR_BADERRNUM = 9, MMSYSERR_NODRIVER = 6,
 	MMSYSERR_INVALHANDLE = 5, MMSYSERR_INVALPARAM = 11, MMSYSERR_LASTERROR = 20,
 	TIMERR_NOCANDO = 97,
-	WHDR_PREPARED = 2, WAVE_FORMAT_QUERY = 0x20,
+	WHDR_DONE = 1, WHDR_PREPARED = 2, WHDR_BEGINLOOP = 4, WHDR_ENDLOOP = 8,
+	WHDR_INQUEUE = 0x10, WAVE_FORMAT_QUERY = 1,
+	MMSYSERR_BADDEVICEID = 2, MMSYSERR_NOMEM = 7, MMSYSERR_NOTSUPPORTED = 8,
+	WAVERR_BADFORMAT = 32, WAVERR_STILLPLAYING = 33, WAVERR_UNPREPARED = 34,
+	WAVERR_SYNC = 35,
 	TIME_PERIODIC = 1, TIME_CBTYPE = 0x30,
 	MCIERR_INVALID_DEVICE_ID = 257, MCIERR_UNRECOGNIZED_COMMAND = 261,
 	MCIERR_INVALID_DEVICE_NAME = 263, MCIERR_CANNOT_LOAD_DRIVER = 266,
@@ -34,11 +47,45 @@ void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *start)(v
 
 /* ---- time ---- */
 
+static unsigned char inb40(unsigned short port)
+{
+	unsigned char v;
+	__asm__ volatile ("inb %1, %0" : "=a"(v) : "Nd"(port));
+	return v;
+}
+
 STD unsigned timeGetTime(void)
 {
-	unsigned t = *(volatile unsigned *)0x46c;
-	/* ms = t * 54.925; split so the multiply cannot overflow */
-	return (t / 1000) * 54925 + (t % 1000) * 54925 / 1000;
+	static unsigned last;
+	unsigned t, t2, count, el, ms;
+	/* BIOS tick count refined with the PIT channel 0 down-counter (reload
+	 * 65536, the BIOS default). Re-read until no tick fires between the
+	 * reads. DOSBox models mode 3 as one full down-ramp per tick
+	 * (timer.cpp, read_latch case 3); real hardware ramps twice, so this is
+	 * DOSBox-specific. */
+	do {
+		t = *(volatile unsigned *)0x46c;
+		__asm__ volatile ("outb %0, %1" : : "a"((unsigned char)0), "Nd"((unsigned short)0x43));
+		count = inb40(0x40);
+		count |= (unsigned)inb40(0x40) << 8;
+		t2 = *(volatile unsigned *)0x46c;
+	} while (t != t2);
+	el = (65536 - count) & 0xFFFF;
+	/* ms = t * 54.925 + el * 54.925 / 65536; split so nothing overflows */
+	ms = (t / 1000) * 54925 + (t % 1000) * 54925 / 1000 + el * 54925 / 65536 / 1000;
+	/* a tick whose IRQ is still pending would step back; stay monotonic */
+	if ((int)(ms - last) < 0 && last - ms < 1000)
+		ms = last;
+	/* A file read always takes at least a millisecond on real hardware, but
+	 * is instantaneous in emulated time; games divide by the elapsed time
+	 * of a read (Antara: bytes * 1000 / ms), so never report zero across one. */
+	if (k32_io_pending) {
+		k32_io_pending = 0;
+		if (ms == last)
+			ms = last + 1;
+	}
+	last = ms;
+	return ms;
 }
 
 STD unsigned timeBeginPeriod(unsigned period)
@@ -61,6 +108,8 @@ static struct {
 } timers[MAX_TIMERS];
 static unsigned next_id = 1;
 static int thread_running;
+static int wave_busy(void);
+static void wave_poll(void);
 
 static int timers_left(void)
 {
@@ -99,12 +148,25 @@ static unsigned long STD timer_thread(void *p)
 	(void)p;
 	for (;;) {
 		winmm_poll();
-		if (!timers_left()) {
+		wave_poll();
+		if (!timers_left() && !wave_busy()) {
 			thread_running = 0;
 			return 0;
 		}
 		thr_yield();
 	}
+}
+
+static int ensure_thread(void)
+{
+	if (!thread_running) {
+		thread_running = 1;
+		if (!CreateThread(0, 0, timer_thread, 0, 0, 0)) {
+			thread_running = 0;
+			return 0;
+		}
+	}
+	return 1;
 }
 
 STD unsigned timeSetEvent(unsigned delay, unsigned res, timecb cb, unsigned user, unsigned flags)
@@ -126,13 +188,9 @@ STD unsigned timeSetEvent(unsigned delay, unsigned res, timecb cb, unsigned user
 	timers[i].cb = cb;
 	timers[i].id = next_id;
 	next_id = next_id + 1 ? next_id + 1 : 1;
-	if (!thread_running) {
-		thread_running = 1;
-		if (!CreateThread(0, 0, timer_thread, 0, 0, 0)) {
-			thread_running = 0;
-			timers[i].id = 0;
-			return 0;
-		}
+	if (!ensure_thread()) {
+		timers[i].id = 0;
+		return 0;
 	}
 	return timers[i].id;
 }
@@ -173,6 +231,10 @@ static const char *mm_text(unsigned err)
 	case 6: return "No audio device available";
 	case 7: return "Out of memory";
 	case 11: return "Invalid parameter";
+	case 32: return "The specified format is not supported or cannot be translated";
+	case 33: return "The wave header is still queued; reset the device and try again";
+	case 34: return "The wave header has not been prepared";
+	case 35: return "The device is synchronous and cannot be used here";
 	default: return "Multimedia error";
 	}
 }
@@ -196,36 +258,6 @@ STD unsigned midiOutGetErrorTextA(unsigned err, char *buf, unsigned len)
 	return err_text(err, buf, len, 64, 71);
 }
 
-/* ---- wave out: no device ---- */
-
-STD unsigned waveOutGetNumDevs(void)
-{
-	return 0;
-}
-
-STD unsigned waveOutOpen(void **phwo, unsigned dev, const void *fmt, unsigned cb, unsigned inst,
-			 unsigned flags)
-{
-	(void)dev; (void)fmt; (void)cb; (void)inst;
-	if (phwo && !(flags & WAVE_FORMAT_QUERY))
-		*phwo = 0;
-	return MMSYSERR_NODRIVER;
-}
-
-STD unsigned waveOutClose(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
-STD unsigned waveOutPause(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
-STD unsigned waveOutReset(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
-STD unsigned waveOutGetPosition(void *h, void *mmt, unsigned size)
-{
-	(void)h; (void)mmt; (void)size;
-	return MMSYSERR_INVALHANDLE;
-}
-STD unsigned waveOutWrite(void *h, void *hdr, unsigned size)
-{
-	(void)h; (void)hdr; (void)size;
-	return MMSYSERR_INVALHANDLE;
-}
-
 /* WAVEHDR and MIDIHDR both keep dwFlags at offset 16. */
 static unsigned hdr_flags(void *hdr, unsigned size, unsigned set, unsigned clear, int midi)
 {
@@ -238,16 +270,462 @@ static unsigned hdr_flags(void *hdr, unsigned size, unsigned set, unsigned clear
 	return MMSYSERR_NOERROR;
 }
 
+/* ---- wave out: virtual null device ---- */
+
+#define MAX_WDEV 8
+#define MAX_WQ 64
+#define CB_TYPEMASK 0x70000
+#define CB_WINDOW 0x10000
+#define CB_THREAD 0x20000
+#define CB_FUNCTION 0x30000
+#define CB_EVENT 0x50000
+#define WOM_OPEN 0x3BB
+#define WOM_CLOSE 0x3BC
+#define WOM_DONE 0x3BD
+#define TIME_MS 1
+#define TIME_SAMPLES 2
+#define TIME_BYTES 4
+
+struct whdr {		/* WAVEHDR */
+	char *data;
+	unsigned len, recorded, user, flags, loops, next, reserved;
+};
+
+typedef void (STD *wavecb)(unsigned hwo, unsigned msg, unsigned inst, unsigned p1, unsigned p2);
+
+struct wdev {
+	int used;
+	unsigned rate, align, avg, cbtype, cb, inst;
+	struct whdr *q[MAX_WQ];
+	unsigned rem[MAX_WQ];
+	int n;			/* queued headers, finished ones included */
+	int cur;		/* index being played */
+	int nfin;		/* finished entries at the front awaiting completion */
+	int entered;		/* cur has been entered (loop start noted) */
+	int loop_idx;		/* index of the BEGINLOOP header while looping, else -1 */
+	unsigned loop_left;
+	int paused;
+	unsigned last, frac, credit;	/* pacing: last step time, ms*avg remainder, bytes owed */
+	unsigned pos;		/* bytes played since open/reset */
+	unsigned pitch, prate;
+};
+
+static struct wdev wdevs[MAX_WDEV];
+static unsigned wave_volume = 0xFFFFFFFFu;
+
+static struct wdev *wdev_of(void *h)
+{
+	struct wdev *d = h;
+	if (d >= wdevs && d < wdevs + MAX_WDEV && ((unsigned)d - (unsigned)wdevs) % sizeof *d == 0 &&
+	    d->used)
+		return d;
+	return 0;
+}
+
+static void wave_notify(struct wdev *d, unsigned msg, struct whdr *h)
+{
+	switch (d->cbtype) {
+	case CB_FUNCTION:
+		((wavecb)d->cb)((unsigned)d, msg, d->inst, (unsigned)h, 0);
+		break;
+	case CB_WINDOW:
+		u32_post((void *)d->cb, msg, (unsigned)d, (long)h);
+		break;
+	case CB_THREAD:
+		u32_post(0, msg, (unsigned)d, (long)h);
+		break;
+	default:	/* CALLBACK_NULL, CALLBACK_EVENT (nothing to signal) */
+		break;
+	}
+}
+
+/* Advance one device. Returns 0 when idle, 1 on progress, 2 when a header
+ * completed (*done). All state is consistent before the caller notifies. */
+static int wave_step(struct wdev *d, unsigned now, struct whdr **done)
+{
+	unsigned dt, tot, take;
+	struct whdr *h;
+	int i;
+
+	if (d->nfin > 0) {
+		h = d->q[0];
+		for (i = 1; i < d->n; i++) {
+			d->q[i - 1] = d->q[i];
+			d->rem[i - 1] = d->rem[i];
+		}
+		d->n--;
+		d->nfin--;
+		d->cur--;
+		h->flags = (h->flags & ~WHDR_INQUEUE) | WHDR_DONE;
+		*done = h;
+		return 2;
+	}
+	if (d->paused || d->cur >= d->n) {
+		d->credit = 0;
+		return 0;
+	}
+	dt = now - d->last;
+	if ((int)dt < 0)
+		dt = 0;
+	if (dt > 1000) {
+		dt = 1000;
+		d->last += 1000;
+	} else {
+		d->last = now;
+	}
+	tot = dt * d->avg + d->frac;
+	d->credit += tot / 1000;
+	d->frac = tot % 1000;
+	if (!d->entered) {
+		h = d->q[d->cur];
+		if ((h->flags & WHDR_BEGINLOOP) && d->loop_idx < 0) {
+			d->loop_idx = d->cur;
+			d->loop_left = h->loops;
+		}
+		d->entered = 1;
+	}
+	take = d->credit < d->rem[d->cur] ? d->credit : d->rem[d->cur];
+	d->rem[d->cur] -= take;
+	d->credit -= take;
+	d->pos += take;
+	if (d->rem[d->cur])
+		return 0;
+	h = d->q[d->cur];
+	if ((h->flags & WHDR_ENDLOOP) && d->loop_idx >= 0 && d->loop_left > 1) {
+		d->loop_left--;
+		for (i = d->loop_idx; i <= d->cur; i++)
+			d->rem[i] = d->q[i]->len;
+		d->cur = d->loop_idx;
+		return 1;
+	}
+	if ((h->flags & WHDR_ENDLOOP) && d->loop_idx >= 0)
+		d->loop_idx = -1;
+	d->nfin = d->cur + 1;
+	d->cur = d->nfin;
+	d->entered = 0;
+	return 1;
+}
+
+static void wave_run(struct wdev *d, unsigned now)
+{
+	struct whdr *done;
+	int r;
+	while (d->used && (r = wave_step(d, now, &done)) != 0)
+		if (r == 2)
+			wave_notify(d, WOM_DONE, done);
+}
+
+static void wave_poll(void)
+{
+	int i;
+	unsigned now = timeGetTime();
+	for (i = 0; i < MAX_WDEV; i++)
+		if (wdevs[i].used)
+			wave_run(&wdevs[i], now);
+}
+
+static int wave_busy(void)
+{
+	int i;
+	for (i = 0; i < MAX_WDEV; i++)
+		if (wdevs[i].used && wdevs[i].n && !wdevs[i].paused)
+			return 1;
+	return 0;
+}
+
+STD unsigned waveOutGetNumDevs(void)
+{
+	return 1;
+}
+
+static unsigned wave_ids(unsigned id)
+{
+	return id == 0 || id == 0xFFFFFFFFu || wdev_of((void *)id) ? MMSYSERR_NOERROR : MMSYSERR_BADDEVICEID;
+}
+
+STD unsigned waveOutGetDevCapsA(unsigned id, void *caps, unsigned size)
+{
+	unsigned char c[52];
+	static const char name[] = "Virtual Audio Device";
+	unsigned i, e;
+	if (!caps || !size)
+		return MMSYSERR_INVALPARAM;
+	if ((e = wave_ids(id)) != 0)
+		return e;
+	memset(c, 0, sizeof c);
+	*(unsigned short *)(c + 0) = 0xFFFF;		/* wMid */
+	*(unsigned short *)(c + 2) = 0xFFFF;		/* wPid */
+	*(unsigned *)(c + 4) = 0x0100;			/* vDriverVersion */
+	for (i = 0; name[i]; i++)
+		c[8 + i] = name[i];
+	*(unsigned *)(c + 40) = 0xFFF;			/* 11.025/22.05/44.1 kHz, M/S, 8/16 bit */
+	*(unsigned short *)(c + 44) = 2;		/* wChannels */
+	*(unsigned *)(c + 48) = 1 | 2 | 4 | 8 | 0x20;	/* pitch, rate, volume, LR volume, sample accurate */
+	memcpy(caps, c, size < sizeof c ? size : sizeof c);
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutOpen(void **phwo, unsigned dev, const void *fmt, unsigned cb, unsigned inst,
+			 unsigned flags)
+{
+	const unsigned char *f = fmt;
+	unsigned rate, ch, bits, type = flags & CB_TYPEMASK;
+	struct wdev *d = 0;
+	int i;
+
+	if (dev != 0 && dev != 0xFFFFFFFFu)
+		return MMSYSERR_BADDEVICEID;
+	if (!fmt || (!phwo && !(flags & WAVE_FORMAT_QUERY)))
+		return MMSYSERR_INVALPARAM;
+	if (type != 0 && type != CB_WINDOW && type != CB_THREAD && type != CB_FUNCTION &&
+	    type != CB_EVENT)
+		return MMSYSERR_INVALPARAM;
+	if (type != 0 && !cb)
+		return MMSYSERR_INVALPARAM;
+	ch = *(const unsigned short *)(f + 2);
+	rate = *(const unsigned *)(f + 4);
+	bits = *(const unsigned short *)(f + 14);
+	if (*(const unsigned short *)f != 1 || (ch != 1 && ch != 2) || (bits != 8 && bits != 16) ||
+	    rate < 5000 || rate > 48000)
+		return WAVERR_BADFORMAT;
+	if (flags & WAVE_FORMAT_QUERY)
+		return MMSYSERR_NOERROR;
+	for (i = 0; i < MAX_WDEV; i++)
+		if (!wdevs[i].used) {
+			d = &wdevs[i];
+			break;
+		}
+	if (!d)
+		return MMSYSERR_NOMEM;
+	memset(d, 0, sizeof *d);
+	d->used = 1;
+	d->rate = rate;
+	d->align = ch * bits / 8;
+	d->avg = rate * d->align;
+	d->cbtype = type;
+	d->cb = cb;
+	d->inst = inst;
+	d->loop_idx = -1;
+	d->pitch = d->prate = 0x10000;
+	*phwo = d;
+	wave_notify(d, WOM_OPEN, 0);
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutClose(void *h)
+{
+	struct wdev *d = wdev_of(h);
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	if (d->n)
+		return WAVERR_STILLPLAYING;
+	d->used = 0;
+	wave_notify(d, WOM_CLOSE, 0);
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutPause(void *h)
+{
+	struct wdev *d = wdev_of(h);
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	wave_run(d, timeGetTime());
+	if (d->used)
+		d->paused = 1;
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutRestart(void *h)
+{
+	struct wdev *d = wdev_of(h);
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	if (d->paused) {
+		d->paused = 0;
+		d->last = timeGetTime();
+		d->frac = 0;
+		if (d->n && !ensure_thread())
+			return MMSYSERR_NOMEM;
+	}
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutReset(void *h)
+{
+	struct wdev *d = wdev_of(h);
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	d->paused = 0;
+	d->pos = 0;
+	d->cur = d->nfin = d->entered = 0;
+	d->loop_idx = -1;
+	d->credit = d->frac = 0;
+	while (d->used && d->n) {
+		struct whdr *q = d->q[0];
+		int i;
+		for (i = 1; i < d->n; i++) {
+			d->q[i - 1] = d->q[i];
+			d->rem[i - 1] = d->rem[i];
+		}
+		d->n--;
+		q->flags = (q->flags & ~WHDR_INQUEUE) | WHDR_DONE;
+		wave_notify(d, WOM_DONE, q);
+	}
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutBreakLoop(void *h)
+{
+	struct wdev *d = wdev_of(h);
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	if (d->loop_idx >= 0)
+		d->loop_left = 1;
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutGetPosition(void *h, void *mmt, unsigned size)
+{
+	struct wdev *d = wdev_of(h);
+	unsigned *t = mmt, bytes, type;
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	if (!mmt || size < 8)
+		return MMSYSERR_INVALPARAM;
+	bytes = d->pos;
+	if (!d->paused && d->cur < d->n && !d->nfin) {
+		/* data owed since the helper last ran, bounded by the current buffer */
+		unsigned dt = timeGetTime() - d->last, est;
+		if ((int)dt < 0 || dt > 1000)
+			dt = 0;
+		est = d->credit + (dt * d->avg + d->frac) / 1000;
+		bytes += est < d->rem[d->cur] ? est : d->rem[d->cur];
+	}
+	type = t[0];
+	if (type == TIME_MS)
+		t[1] = (bytes / d->avg) * 1000 + (bytes % d->avg) * 1000 / d->avg;
+	else if (type == TIME_SAMPLES)
+		t[1] = bytes / d->align;
+	else {
+		t[0] = TIME_BYTES;
+		t[1] = bytes;
+	}
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutWrite(void *h, void *hdr, unsigned size)
+{
+	struct wdev *d = wdev_of(h);
+	struct whdr *w = hdr;
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	if (!hdr || size != 32)
+		return MMSYSERR_INVALPARAM;
+	if (!(w->flags & WHDR_PREPARED))
+		return WAVERR_UNPREPARED;
+	if (w->flags & WHDR_INQUEUE)
+		return WAVERR_STILLPLAYING;
+	if (d->n >= MAX_WQ)
+		return MMSYSERR_NOMEM;
+	if (!d->paused && !ensure_thread())
+		return MMSYSERR_NOMEM;
+	if (d->n == 0) {
+		d->last = timeGetTime();
+		d->frac = d->credit = 0;
+	}
+	w->flags = (w->flags | WHDR_INQUEUE) & ~WHDR_DONE;
+	w->recorded = 0;
+	d->q[d->n] = w;
+	d->rem[d->n] = w->len;
+	d->n++;
+	return MMSYSERR_NOERROR;
+}
+
 STD unsigned waveOutPrepareHeader(void *h, void *hdr, unsigned size)
 {
-	(void)h;
-	return hdr_flags(hdr, size, WHDR_PREPARED, 0, 0);
+	if (!wdev_of(h))
+		return MMSYSERR_INVALHANDLE;
+	return hdr_flags(hdr, size, WHDR_PREPARED, WHDR_DONE, 0);
 }
 
 STD unsigned waveOutUnprepareHeader(void *h, void *hdr, unsigned size)
 {
-	(void)h;
-	return hdr_flags(hdr, size, 0, WHDR_PREPARED, 0);
+	if (!wdev_of(h))
+		return MMSYSERR_INVALHANDLE;
+	if (hdr && size == 32 && (((struct whdr *)hdr)->flags & WHDR_INQUEUE))
+		return WAVERR_STILLPLAYING;
+	return hdr_flags(hdr, size, 0, WHDR_PREPARED | WHDR_DONE, 0);
+}
+
+/* A device id (0, WAVE_MAPPER) addresses the device-wide setting. */
+STD unsigned waveOutGetVolume(void *h, unsigned *vol)
+{
+	unsigned e = wave_ids((unsigned)h);
+	if (e)
+		return e;
+	if (!vol)
+		return MMSYSERR_INVALPARAM;
+	*vol = wave_volume;
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutSetVolume(void *h, unsigned vol)
+{
+	unsigned e = wave_ids((unsigned)h);
+	if (e)
+		return e;
+	wave_volume = vol;
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutGetID(void *h, unsigned *id)
+{
+	if (!wdev_of(h))
+		return MMSYSERR_INVALHANDLE;
+	if (!id)
+		return MMSYSERR_INVALPARAM;
+	*id = 0;
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutGetPitch(void *h, unsigned *v)
+{
+	struct wdev *d = wdev_of(h);
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	if (!v)
+		return MMSYSERR_INVALPARAM;
+	*v = d->pitch;
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutSetPitch(void *h, unsigned v)
+{
+	struct wdev *d = wdev_of(h);
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	d->pitch = v;
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutGetPlaybackRate(void *h, unsigned *v)
+{
+	struct wdev *d = wdev_of(h);
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	if (!v)
+		return MMSYSERR_INVALPARAM;
+	*v = d->prate;
+	return MMSYSERR_NOERROR;
+}
+
+STD unsigned waveOutSetPlaybackRate(void *h, unsigned v)
+{
+	struct wdev *d = wdev_of(h);
+	if (!d)
+		return MMSYSERR_INVALHANDLE;
+	d->prate = v;
+	return MMSYSERR_NOERROR;
 }
 
 /* ---- MIDI: no device ---- */
@@ -357,9 +835,12 @@ const struct k32_entry winmm_table[] = {
 	E(midiStreamOut), E(midiStreamPause), E(midiStreamProperty),
 	E(midiStreamRestart), E(midiStreamStop), E(timeBeginPeriod),
 	E(timeEndPeriod), E(timeGetTime), E(timeKillEvent), E(timeSetEvent),
-	E(waveOutClose), E(waveOutGetErrorTextA), E(waveOutGetNumDevs),
-	E(waveOutGetPosition), E(waveOutOpen), E(waveOutPause),
-	E(waveOutPrepareHeader), E(waveOutReset), E(waveOutUnprepareHeader),
-	E(waveOutWrite),
+	E(waveOutBreakLoop), E(waveOutClose), E(waveOutGetDevCapsA),
+	E(waveOutGetErrorTextA), E(waveOutGetID), E(waveOutGetNumDevs),
+	E(waveOutGetPitch), E(waveOutGetPlaybackRate), E(waveOutGetPosition),
+	E(waveOutGetVolume), E(waveOutOpen), E(waveOutPause),
+	E(waveOutPrepareHeader), E(waveOutReset), E(waveOutRestart),
+	E(waveOutSetPitch), E(waveOutSetPlaybackRate), E(waveOutSetVolume),
+	E(waveOutUnprepareHeader), E(waveOutWrite),
 	{ 0, 0 }
 };

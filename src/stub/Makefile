@@ -6,6 +6,7 @@ PROBE  := $(ROOT)/tests/probe/run.sh
 HDPMI  := $(ROOT)/third_party/hx/HDPMI32.EXE
 EXPECT := C OK
 PROG   ?= greet.exe
+FRAMES ?= 1500
 LOADER := ../loader/build/LOADER.BIN
 HELLO  := ../tests/hello/build/HELLO.EXE
 
@@ -40,7 +41,7 @@ test: $(OUT)/DPMI.COM
 	cp ../tests/winmm/build/MMTEST.EXE $(OUT)/t/
 	mv $(OUT)/t/HELLO.EXE $(OUT)/t/GREET.EXE
 	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\nDPMI.COM $(PROG) > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
-	$(PROBE) $(OUT)/t $(OUT)/probe 900 > /dev/null
+	$(PROBE) $(OUT)/t $(OUT)/probe $(FRAMES) > /dev/null
 	@echo "--- C:\\OUT.TXT"; cat $(OUT)/probe/c/OUT.TXT 2>/dev/null || echo "(missing)"
 	@grep -q "$(EXPECT)" $(OUT)/probe/c/OUT.TXT
 

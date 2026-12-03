@@ -9,6 +9,9 @@ int WriteFile(void *h, const void *buf, unsigned long n,
 void ExitProcess(unsigned code) __attribute__((stdcall));
 void SetLastError(unsigned long e) __attribute__((stdcall));
 
+/* Set by ReadFile; timeGetTime then advances at least 1 ms. */
+extern volatile unsigned k32_io_pending;
+
 struct k32_entry {
 	const char *name;
 	void *fn;

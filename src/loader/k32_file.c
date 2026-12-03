@@ -206,12 +206,16 @@ STD void *CreateFileA(const char *name, unsigned long access, unsigned long shar
 	return (void *)r.ax;
 }
 
+/* A read costs time on a real machine; see timeGetTime (winmm.c). */
+volatile unsigned k32_io_pending;
+
 STD int ReadFile(void *h, void *buf, unsigned long n, unsigned long *got, void *ovl)
 {
 	struct dosregs r;
 	unsigned long total = 0;
 	int e;
 	(void)ovl;
+	k32_io_pending = 1;
 	if (got)
 		*got = 0;
 	while (total < n) {

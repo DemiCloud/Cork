@@ -7,7 +7,7 @@ $(OUT)/u32inj.lib: u32inj.def | $(OUT)
 $(OUT)/U32TEST.EXE: u32test.c $(OUT)/u32inj.lib Makefile | $(OUT)
 	zig cc -target x86-windows-gnu -mcpu=pentium_mmx -O2 -ffreestanding -nostdlib \
 	  -Wl,--entry=start@0 -Wl,--subsystem,console,--major-subsystem-version,4,--minor-subsystem-version,0 \
-	  -o $@ u32test.c $(OUT)/u32inj.lib -lkernel32 -luser32
+	  -o $@ u32test.c $(OUT)/u32inj.lib -lkernel32 -luser32 -lgdi32
 $(OUT):
 	mkdir -p $@
 clean:

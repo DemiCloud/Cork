@@ -5,7 +5,7 @@ all: $(OUT)/MMTEST.EXE
 $(OUT)/MMTEST.EXE: mmtest.c Makefile | $(OUT)
 	zig cc -target x86-windows-gnu -mcpu=pentium_mmx -O2 -ffreestanding -nostdlib \
 	  -Wl,--entry=start@0 -Wl,--subsystem,console,--major-subsystem-version,4,--minor-subsystem-version,0 \
-	  -o $@ mmtest.c -lkernel32 -lwinmm
+	  -o $@ mmtest.c -lkernel32 -luser32 -lwinmm
 $(OUT):
 	mkdir -p $@
 clean:

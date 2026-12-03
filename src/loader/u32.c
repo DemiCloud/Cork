@@ -2,6 +2,7 @@
 /* Headless USER32: window classes, a window table, a message queue and
  * input/cursor/clipboard stubs. Nothing is drawn; GDI comes later.
  * Windows 98 signatures; all functions are stdcall. */
+#include "gdi32.h"
 #include "k32.h"
 #include "util.h"
 #include "dos.h"
@@ -630,7 +631,7 @@ STD void *BeginPaint(void *hwnd, unsigned *ps)
 		return 0;
 	client_origin(w, &o, &cw, &ch);
 	memset(ps, 0, 64);
-	ps[0] = 0x10000 + (unsigned)(w - wins);
+	ps[0] = (unsigned)gdi_get_screen_dc();	/* one screen surface */
 	ps[1] = 1;
 	ps[4] = cw; ps[5] = ch;		/* rcPaint = client rect */
 	w->invalid = 0;
@@ -648,8 +649,8 @@ STD int EndPaint(void *hwnd, const unsigned *ps)
 
 STD void *GetDC(void *hwnd)
 {
-	struct wnd *w = W(hwnd);
-	return (void *)(0x10000 + (w ? (unsigned)(w - wins) : NWIN));
+	(void)hwnd;
+	return gdi_get_screen_dc();	/* every window draws on the screen surface */
 }
 
 STD int ReleaseDC(void *hwnd, void *hdc)

@@ -50,7 +50,21 @@ __asm__(
 	"jne 2f\n\t"
 	"testb $15, _irq_ticks\n\t"
 	"jne 1f\n"
-	"2:\torb $1, 49(%esp)\n"	/* TF in the interrupted EFLAGS */
+	"2:\tmovw _irq_csel, %ax\n\t"	/* HDPMI enters the handler through a stub */
+	"cmpw %ax, 44(%esp)\n\t"	/* frame (eip, its own cs, flags) with the real */
+	"jne 5f\n\t"			/* eip, cs of the interrupted code above it */
+	"movl 40(%esp), %ecx\n\t"
+	"jmp 6f\n"
+	"5:\tcmpw %ax, 56(%esp)\n\t"
+	"jne 4f\n\t"
+	"movl 52(%esp), %ecx\n"
+	"6:\tcmpl _irq_klo, %ecx\n\t"	/* only trap in guest code: a trap while */
+	"jb 3f\n\t"			/* loader code is inside a DOS call (host */
+	"cmpl _irq_khi, %ecx\n\t"	/* stubs running) faults in ring 0 */
+	"jae 3f\n"
+	"4:\tmovl $1, _irq_want\n\t"
+	"jmp 1f\n"
+	"3:\torb $1, 49(%esp)\n"	/* TF in the interrupted EFLAGS */
 	"1:\tmovb $0x20, %al\n\t"	/* EOI to slave then master */
 	"outb %al, $0xa0\n\t"
 	"outb %al, $0x20\n\t"

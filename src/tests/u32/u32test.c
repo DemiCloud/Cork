@@ -38,6 +38,9 @@ API(int) SetWindowPos(HANDLE, HANDLE, int, int, int, int, unsigned);
 API(HANDLE) FindWindowA(const char *, const char *);
 API(int) GetSystemMetrics(int);
 API(HANDLE) BeginPaint(HANDLE, void *);
+API(HANDLE) GetDC(HANDLE);
+API(int) ReleaseDC(HANDLE, HANDLE);
+API(int) GetDeviceCaps(HANDLE, int);
 API(int) EndPaint(HANDLE, const void *);
 API(HANDLE) SetFocus(HANDLE);
 API(HANDLE) GetFocus(void);
@@ -258,6 +261,18 @@ static int t_misc(void)
 	return MessageBoxA(0, "hello", "cap", 0) == 1;
 }
 
+/* GetDC/BeginPaint must hand out a DC that GDI32 accepts (the screen). */
+static int t_dc(void)
+{
+	char ps[64];
+	HANDLE dc = GetDC(win), dc0 = GetDC(0), pdc;
+	if (!dc || !dc0 || GetDeviceCaps(dc, 8) != 640 || GetDeviceCaps(dc0, 10) != 480)
+		return 0;
+	pdc = BeginPaint(win, ps);
+	EndPaint(win, ps);
+	return pdc && GetDeviceCaps(pdc, 8) == 640 && ReleaseDC(win, dc) && ReleaseDC(0, dc0);
+}
+
 static int next_msg(MSG *m)
 {
 	return PeekMessageA(m, win, 0x100, 0x109, 1);
@@ -368,6 +383,7 @@ void __stdcall start(void)
 	report("find", t_find());
 	report("focus", t_focus());
 	report("cursor", t_cursor());
+	report("dc", t_dc());
 	report("misc", t_misc());
 	report("keys", t_keys());
 	report("destroy", t_destroy());
