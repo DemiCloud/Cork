@@ -6,6 +6,7 @@
 #include "util.h"
 #include "dos.h"
 #include "irq.h"
+#include "trace.h"
 
 int u32_post(void *hwnd, unsigned msg, unsigned wp, long lp);
 void *u32_key_target(void);
@@ -247,6 +248,12 @@ static void key_event(unsigned sc, int ext, int release)
 		vk = 0xa4;	/* left Alt */
 	gvk = (vk >= 0xa0 && vk <= 0xa5) ? VK_SHIFT + ((vk - 0xa0) >> 1) : vk;
 
+	if (trace_on) {
+		trace_flush();
+		dos_puts(release ? "K up " : "K down ");
+		put_hex(vk);
+		dos_puts("\r\n");
+	}
 	prev = (input_keys[vk] & 0x80) != 0;
 	set_key(vk, !release);
 	if (!release && !prev && (gvk == VK_CAPITAL || gvk == VK_NUMLOCK || gvk == VK_SCROLL))
