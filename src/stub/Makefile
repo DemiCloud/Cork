@@ -26,9 +26,11 @@ test: $(OUT)/DPMI.COM
 	$(MAKE) -C ../loader
 	$(MAKE) -C ../tests/hello
 	$(MAKE) -C ../tests/dll
+	$(MAKE) -C ../tests/k32
 	rm -rf $(OUT)/c $(OUT)/t && mkdir -p $(OUT)/t
 	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(HELLO) $(OUT)/t/
 	cp ../tests/dll/build/GLIB.DLL ../tests/dll/build/DLLTEST.EXE $(OUT)/t/
+	cp ../tests/k32/build/K32TEST.EXE $(OUT)/t/
 	mv $(OUT)/t/HELLO.EXE $(OUT)/t/GREET.EXE
 	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\nDPMI.COM $(PROG) > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
 	$(PROBE) $(OUT)/t $(OUT)/probe 900 > /dev/null

@@ -352,10 +352,10 @@ STD int GetStringTypeA(unsigned long locale, unsigned long type,
 	return string_type(type, src, len, 0, out);
 }
 
-STD int GetStringTypeW(unsigned long locale, unsigned long type,
+/* Unlike GetStringTypeA, the Win32 W variant takes no locale argument. */
+STD int GetStringTypeW(unsigned long type,
 		       const unsigned short *src, int len, unsigned short *out)
 {
-	(void)locale;
 	return string_type(type, src, len, 1, out);
 }
 

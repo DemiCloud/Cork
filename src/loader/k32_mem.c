@@ -22,7 +22,7 @@
  */
 struct blk {
 	unsigned size;
-	struct blk *next;	/* free: next free block; used: unused */
+	struct blk *next;	/* free: next free block; used: requested size */
 };
 
 static struct blk *free_list;
@@ -94,6 +94,7 @@ static void *mem_alloc(unsigned n, int zero)
 				*pp = b->next;
 			}
 			b->size |= 1;
+			b->next = (struct blk *)(unsigned long)n;
 			if (zero) {
 				unsigned *w = (unsigned *)((char *)b + HDR);
 				unsigned i, words = ((b->size & ~1u) - HDR) / 4;
@@ -108,10 +109,18 @@ static void *mem_alloc(unsigned n, int zero)
 	return 0;
 }
 
-static unsigned mem_size(void *p)
+/* Usable bytes in the block (capacity), not the requested size. */
+static unsigned mem_cap(void *p)
 {
 	struct blk *b = (struct blk *)((char *)p - HDR);
 	return (b->size & ~1u) - HDR;
+}
+
+/* Size the caller asked for. */
+static unsigned mem_size(void *p)
+{
+	struct blk *b = (struct blk *)((char *)p - HDR);
+	return (unsigned)(unsigned long)b->next;
 }
 
 static void mem_free(void *p)
@@ -162,9 +171,12 @@ STD void *HeapReAlloc(void *h, unsigned long flags, void *p, unsigned long n)
 	(void)h;
 	if (!p)
 		return 0;
-	old = mem_size(p);
-	if (n <= old)
+	old = mem_cap(p);
+	if (n <= old) {
+		struct blk *b = (struct blk *)((char *)p - HDR);
+		b->next = (struct blk *)(unsigned long)n;
 		return p;
+	}
 	q = mem_alloc(n, flags & HEAP_ZERO_MEMORY);
 	if (!q)
 		return 0;
