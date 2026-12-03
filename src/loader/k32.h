@@ -16,6 +16,7 @@ struct k32_entry {
 /* Per-area tables, each ended by { 0, 0 }; one file per area. */
 extern const struct k32_entry k32_misc_table[];
 extern const struct k32_entry k32_mem_table[];
+extern const struct k32_entry k32_str_table[];
 
 /* Resolve a KERNEL32 import by (dll, name); NULL if unknown. */
 void *k32_lookup(const char *dll, const char *name);
