@@ -7,6 +7,7 @@
 #include "dpmi.h"
 #include "util.h"
 #include "pe.h"
+#include "trace.h"
 
 unsigned loader_psp;
 
@@ -38,6 +39,7 @@ void __stdcall start(unsigned psp)
 	unsigned entry;
 
 	loader_psp = psp;
+	trace_init();
 	dos_puts("C OK\r\n");
 
 	h = dos_open("LOADER.BIN");

@@ -4,6 +4,8 @@
  * Windows 98 signatures; all functions are stdcall. */
 #include "k32.h"
 #include "util.h"
+#include "dos.h"
+#include "trace.h"
 #include "input.h"
 
 #define STD __attribute__((stdcall))
@@ -793,7 +795,16 @@ STD int MessageBoxA(void *hwnd, const char *text, const char *caption, unsigned 
 {
 	void *h = GetStdHandle((unsigned long)-11);
 	unsigned long w;
+	static unsigned count;
 	(void)hwnd; (void)type;
+	count++;
+	if (count > 3) {
+		/* headless artefact: the box is dismissed at once and games retry */
+		if (trace_on)
+			dos_exit(7);
+		return 1;
+	}
+	trace_flush();
 	if (!text) text = "";
 	if (!caption) caption = "";
 	WriteFile(h, "[MessageBox] ", 13, &w, 0);

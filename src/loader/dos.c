@@ -3,6 +3,7 @@
  * pointing at flat linear buffers. Every register the asm touches is
  * declared an output or clobber, plus "memory" and "cc". */
 #include "dos.h"
+#include "trace.h"
 #include "util.h"
 #include "irq.h"
 #include "input.h"
@@ -80,6 +81,7 @@ void dos_puts(const char *s)
 
 void dos_exit(int code)
 {
+	trace_flush();
 	input_stop();
 	irq_stop();
 	vbe_shutdown();

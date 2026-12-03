@@ -4,6 +4,7 @@
 #include "k32.h"
 #include "pe.h"
 #include "dos.h"
+#include "trace.h"
 
 void *GetStdHandle(unsigned long n)
 {
@@ -82,7 +83,7 @@ static const struct k32_entry k32_base_table[] = {
 	{ 0, 0 }
 };
 
-void *k32_lookup(const char *dll, const char *name)
+static void *lookup_raw(const char *dll, const char *name)
 {
 	const struct k32_entry *tabs[] = { k32_base_table, k32_misc_table, k32_mem_table, k32_str_table,
 		k32_file_table, k32_mod_table, k32_time_table, k32_thread_table };
@@ -112,6 +113,11 @@ void *k32_lookup(const char *dll, const char *name)
 		}
 	}
 	return 0;
+}
+
+void *k32_lookup(const char *dll, const char *name)
+{
+	return trace_hook(name, lookup_raw(dll, name));
 }
 
 int k32_is_builtin(const char *dll)
