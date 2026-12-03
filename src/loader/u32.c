@@ -261,6 +261,18 @@ STD long SendMessageA(void *hwnd, unsigned msg, unsigned wp, long lp)
 
 STD long DispatchMessageA(const struct msg *m)
 {
+	if (trace_on && m->message >= 0x100 && m->message <= 0x102) {
+		trace_flush();
+		dos_puts("DISP hwnd ");
+		put_hex((unsigned)m->hwnd);
+		dos_puts(" msg ");
+		put_hex(m->message);
+		dos_puts(" wp ");
+		put_hex(m->wparam);
+		dos_puts(" proc ");
+		put_hex((unsigned)(W(m->hwnd) ? W(m->hwnd)->proc : 0));
+		dos_puts("\r\n");
+	}
 	return SendMessageA(m->hwnd, m->message, m->wparam, m->lparam);
 }
 
@@ -773,6 +785,16 @@ STD short GetKeyState(int vk)
 	in_poll();
 	if (vk < 0 || vk > 255)
 		return 0;
+	if (trace_on) {	/* log each distinct key polled, once */
+		static unsigned char seen[256];
+		if (!seen[vk]) {
+			seen[vk] = 1;
+			trace_flush();
+			dos_puts("GKS vk ");
+			put_hex(vk);
+			dos_puts("\r\n");
+		}
+	}
 	k = input_keys[vk];
 	return (short)(((k & 0x80) << 8) | (k & 1));
 }
@@ -786,10 +808,45 @@ STD int GetKeyboardState(unsigned char *st)
 	return 1;
 }
 
+/* US layout; no dead keys. Key-up (scan bit 7) and non-character keys give 0. */
 STD int ToAscii(unsigned vk, unsigned scan, const unsigned char *st, unsigned short *out, unsigned flags)
 {
-	(void)vk; (void)scan; (void)st; (void)out; (void)flags;
-	return 0;
+	static const char sh_digit[] = ")!@#$%^&*(";
+	int shift = st && (st[0x10] & 0x80), ch = 0;
+	(void)flags;
+	if (!out || (scan & 0x80))
+		return 0;
+	if (vk >= 'A' && vk <= 'Z') {
+		int caps = st && (st[0x14] & 1);
+		ch = (shift ^ caps) ? (int)vk : (int)vk + 32;
+		if (st && (st[0x11] & 0x80))
+			ch = vk - 'A' + 1;
+	} else if (vk >= '0' && vk <= '9')
+		ch = shift ? sh_digit[vk - '0'] : (int)vk;
+	else if (vk >= 0x60 && vk <= 0x69)	/* numpad digits */
+		ch = '0' + vk - 0x60;
+	else switch (vk) {
+	case 0x08: ch = 8; break;
+	case 0x09: ch = 9; break;
+	case 0x0d: ch = 13; break;
+	case 0x1b: ch = 27; break;
+	case 0x20: ch = ' '; break;
+	case 0xba: ch = shift ? ':' : ';'; break;
+	case 0xbb: ch = shift ? '+' : '='; break;
+	case 0xbc: ch = shift ? '<' : ','; break;
+	case 0xbd: ch = shift ? '_' : '-'; break;
+	case 0xbe: ch = shift ? '>' : '.'; break;
+	case 0xbf: ch = shift ? '?' : '/'; break;
+	case 0xc0: ch = shift ? '~' : '`'; break;
+	case 0xdb: ch = shift ? '{' : '['; break;
+	case 0xdc: ch = shift ? '|' : '\\'; break;
+	case 0xdd: ch = shift ? '}' : ']'; break;
+	case 0xde: ch = shift ? '"' : '\''; break;
+	}
+	if (!ch)
+		return 0;
+	*out = (unsigned short)ch;
+	return 1;
 }
 
 /* ---- clipboard ---- */
