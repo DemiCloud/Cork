@@ -9,6 +9,7 @@
 #include "dos.h"
 #include "dpmi.h"
 #include "util.h"
+#include "irq.h"
 
 #define STD __attribute__((stdcall))
 #define THUNK 24
@@ -75,6 +76,8 @@ void trace_flush(void)
 		dos_puts(" x");
 		put_dec(pend_n);
 	}
+	dos_puts(" @");
+	put_dec(irq_ticks);
 	dos_puts("\r\n");
 	pend = 0;
 	pend_n = 0;

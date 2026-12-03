@@ -6,8 +6,8 @@
  *    discarded but buffers complete at the real playback rate (computed from
  *    rate * channels * bits / 8, not from the caller's nAvgBytesPerSec). PCM
  *    only. Completion callbacks (WOM_DONE) run on the timer helper thread;
- *    OPEN/CLOSE run on the caller. CALLBACK_EVENT is accepted but nothing is
- *    signalled (KERNEL32 has no events yet); CALLBACK_THREAD posts a message
+ *    OPEN/CLOSE run on the caller. CALLBACK_EVENT signals the event on
+ *    OPEN, DONE and CLOSE; CALLBACK_THREAD posts a message
  *    with hwnd 0 to the one shared USER32 queue. Pitch/playback rate are only
  *    stored. MIDI and MCI behave like a machine without such devices
  *    (open calls fail with MMSYSERR_NODRIVER, handle calls with
@@ -26,6 +26,7 @@
 #include "util.h"
 
 #define STD __attribute__((stdcall))
+STD int SetEvent(void *);
 
 enum {
 	MMSYSERR_NOERROR = 0, MMSYSERR_BADERRNUM = 9, MMSYSERR_NODRIVER = 6,
@@ -334,7 +335,10 @@ static void wave_notify(struct wdev *d, unsigned msg, struct whdr *h)
 	case CB_THREAD:
 		u32_post(0, msg, (unsigned)d, (long)h);
 		break;
-	default:	/* CALLBACK_NULL, CALLBACK_EVENT (nothing to signal) */
+	case CB_EVENT:
+		SetEvent((void *)d->cb);	/* every notification, as Windows does */
+		break;
+	default:	/* CALLBACK_NULL */
 		break;
 	}
 }

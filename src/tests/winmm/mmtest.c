@@ -8,6 +8,9 @@ typedef void *HANDLE;
 API(HANDLE) GetStdHandle(unsigned long);
 API(int) WriteFile(HANDLE, const void *, unsigned long, unsigned long *, void *);
 API(void) ExitProcess(unsigned);
+API(HANDLE) CreateEventA(void *, int, int, const char *);
+API(int) ResetEvent(HANDLE);
+API(unsigned long) WaitForSingleObject(HANDLE, unsigned long);
 
 typedef void (__stdcall *TIMECB)(unsigned, unsigned, unsigned, unsigned, unsigned);
 API(unsigned) timeGetTime(void);
@@ -489,6 +492,25 @@ static int t_wmsg(void)
 		return 0;
 	if (waveOutOpen(&h, 0, &f, 0x99, 0, 0x50000) != 0 || waveOutClose(h) != 0)
 		return 0;
+	/* event callback: signalled on open, buffer done and close */
+	{
+		HANDLE ev = CreateEventA(0, 1, 0, 0);
+		if (!ev || waveOutOpen(&h, 0, &f, (unsigned)ev, 0, 0x50000) != 0)
+			return 0;
+		if (WaitForSingleObject(ev, 0) != 0)	/* WOM_OPEN */
+			return 0;
+		ResetEvent(ev);
+		waveOutPrepareHeader(h, &a, 32);
+		waveOutWrite(h, &a, 32);
+		if (WaitForSingleObject(ev, 0) == 0 && !(a.flags & 1))	/* not before it plays */
+			return 0;
+		if (WaitForSingleObject(ev, 2000) != 0 || !(a.flags & 1))
+			return 0;
+		ResetEvent(ev);
+		waveOutUnprepareHeader(h, &a, 32);
+		if (waveOutClose(h) != 0 || WaitForSingleObject(ev, 0) != 0)
+			return 0;
+	}
 	return waveOutOpen(&h, 0, &f, 0, 0, 0x30000) == 11;
 }
 
