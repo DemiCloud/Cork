@@ -241,6 +241,8 @@ STD int CloseHandle(void *h)
 {
 	struct dosregs r;
 	int e;
+	if ((unsigned)h >= 0x1000 && k32_close_sync(h))
+		return 1;
 	if ((int)h < 0)
 		return failed(ERR_INVALID_HANDLE);
 	r.ax = 0x3e00;

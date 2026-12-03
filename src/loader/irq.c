@@ -1,0 +1,247 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+/* RTC periodic interrupt hooked through DPMI 0204h/0205h. The handler runs
+ * on the host's interrupt stack with the interrupted code's selectors, so it
+ * loads the flat data selector from a CS-relative variable. */
+#include "irq.h"
+
+volatile unsigned irq_ticks;
+
+static unsigned short old_cs;
+static unsigned old_eip;
+static unsigned char saved_a, saved_b, saved_pic1, saved_pic2;
+static int started;
+static unsigned short old_x_cs;
+static unsigned old_x_eip;
+
+/* Read through %cs: in the handler, so they live next to the code. */
+unsigned short irq_dsel;
+unsigned short irq_csel;
+/* Loader image range [irq_klo, irq_khi): never preempted inside it. */
+unsigned irq_klo, irq_khi;
+/* Set once a second thread exists; irq_want: a preemption is overdue. */
+volatile unsigned irq_active, irq_want;
+
+/*
+ * Preemption without switching stacks in the handler (it runs on the host's
+ * interrupt stack): every 16th tick the handler sets TF in the interrupted
+ * EFLAGS.  After one more instruction the CPU raises exception 01 in the
+ * thread's own context; the exception handler then builds an iret frame on
+ * the thread's stack and redirects the thread into sw_entry.  Only guest
+ * code is preempted; loader code (allocator, DOS calls) is atomic.
+ */
+void irq_handler(void);
+__asm__(
+	".text\n"
+	".globl _irq_handler\n"
+	"_irq_handler:\n\t"
+	"pushal\n\t"
+	"push %ds\n\t"
+	"push %es\n\t"
+	"movw %cs:_irq_dsel, %ax\n\t"
+	"movw %ax, %ds\n\t"
+	"movw %ax, %es\n\t"
+	"movb $0x0c, %al\n\t"	/* acknowledge: read register C */
+	"outb %al, $0x70\n\t"
+	"inb $0x71, %al\n\t"
+	"incl _irq_ticks\n\t"
+	"cmpl $0, _irq_active\n\t"
+	"je 1f\n\t"
+	"cmpl $0, _irq_want\n\t"
+	"jne 2f\n\t"
+	"testb $15, _irq_ticks\n\t"
+	"jne 1f\n"
+	"2:\torb $1, 49(%esp)\n"	/* TF in the interrupted EFLAGS */
+	"1:\tmovb $0x20, %al\n\t"	/* EOI to slave then master */
+	"outb %al, $0xa0\n\t"
+	"outb %al, $0x20\n\t"
+	"pop %es\n\t"
+	"pop %ds\n\t"
+	"popal\n\t"
+	"iretl\n"
+);
+
+/* Exception 01 handler.  Frame above pushal+ds: ret eip,cs; error code;
+ * then eip(48) cs(52) eflags(56) esp(60) ss(64). */
+void irq_exc01(void);
+__asm__(
+	".text\n"
+	".globl _irq_exc01\n"
+	"_irq_exc01:\n\t"
+	"pushal\n\t"
+	"push %ds\n\t"
+	"movw %cs:_irq_dsel, %ax\n\t"
+	"movw %ax, %ds\n\t"
+	"andb $0xfe, 57(%esp)\n\t"	/* clear TF */
+	"cmpl $0, _irq_active\n\t"
+	"je 9f\n\t"
+	"movw 52(%esp), %ax\n\t"
+	"cmpw _irq_csel, %ax\n\t"
+	"jne 8f\n\t"
+	"movl 48(%esp), %eax\n\t"
+	"cmpl _irq_klo, %eax\n\t"
+	"jb 7f\n\t"
+	"cmpl _irq_khi, %eax\n\t"
+	"jb 8f\n"
+	"7:\tmovl 60(%esp), %ecx\n\t"
+	"subl $12, %ecx\n\t"
+	"movl 48(%esp), %eax\n\t"
+	"movl %eax, (%ecx)\n\t"
+	"movl 52(%esp), %eax\n\t"
+	"movl %eax, 4(%ecx)\n\t"
+	"movl 56(%esp), %eax\n\t"
+	"movl %eax, 8(%ecx)\n\t"
+	"movl %ecx, 60(%esp)\n\t"
+	"movl $_sw_entry, 48(%esp)\n\t"
+	"movl $0, _irq_want\n\t"
+	"jmp 9f\n"
+	"8:\tmovl $1, _irq_want\n"
+	"9:\tpop %ds\n\t"
+	"popal\n\t"
+	"lret\n"
+);
+
+/* Runs on the thread's stack with an iret frame (eip, cs, eflags) on top:
+ * saves the context into sched_cur, lets sched_pick choose, resumes it. */
+void sw_entry(void);
+__asm__(
+	".text\n"
+	".globl _sw_entry\n"
+	"_sw_entry:\n\t"
+	"pushal\n\t"
+	"cld\n\t"
+	"movl _sched_cur, %eax\n\t"
+	"movl %esp, (%eax)\n\t"
+	"fnsave 4(%eax)\n\t"
+	"call _sched_pick\n\t"
+	"frstor 4(%eax)\n\t"
+	"movl (%eax), %esp\n\t"
+	"popal\n\t"
+	"iretl\n"
+);
+
+static unsigned char cmos_read(unsigned char reg)
+{
+	unsigned char v;
+	__asm__ volatile ("outb %1, $0x70\n\tinb $0x71, %0"
+			  : "=a"(v) : "a"(reg) : "memory");
+	return v;
+}
+
+static void cmos_write(unsigned char reg, unsigned char v)
+{
+	__asm__ volatile ("outb %%al, $0x70\n\tmovb %1, %%al\n\toutb %%al, $0x71"
+			  : : "a"(reg), "q"(v) : "memory");
+}
+
+static unsigned char inb(unsigned short p)
+{
+	unsigned char v;
+	__asm__ volatile ("inb %1, %0" : "=a"(v) : "Nd"(p));
+	return v;
+}
+
+static void outb(unsigned short p, unsigned char v)
+{
+	__asm__ volatile ("outb %0, %1" : : "a"(v), "Nd"(p));
+}
+
+static int get_vector(unsigned char n, unsigned short *cs, unsigned *eip)
+{
+	unsigned ax, cx, dx;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x31\n\tsetc %3"
+		: "=&a"(ax), "=c"(cx), "=d"(dx), "=m"(cf)
+		: "0"(0x0204), "b"((unsigned)n)
+		: "memory", "cc"
+	);
+	*cs = (unsigned short)cx;
+	*eip = dx;
+	return cf;
+}
+
+static int set_vector(unsigned char n, unsigned short cs, unsigned eip)
+{
+	unsigned ax;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x31\n\tsetc %1"
+		: "=&a"(ax), "=m"(cf)
+		: "0"(0x0205), "b"((unsigned)n), "c"((unsigned)cs), "d"(eip)
+		: "memory", "cc"
+	);
+	return cf;
+}
+
+static int exc_vector(unsigned char which, unsigned char n, unsigned short *cs, unsigned *eip)
+{
+	/* which: 2 = get (0202h), 3 = set (0203h) */
+	unsigned ax, cx = *cs, dx = *eip;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x31\n\tsetc %3"
+		: "=&a"(ax), "+c"(cx), "+d"(dx), "=m"(cf)
+		: "0"(0x0200u | which), "b"((unsigned)n)
+		: "memory", "cc"
+	);
+	if (which == 2) {
+		*cs = (unsigned short)cx;
+		*eip = dx;
+	}
+	return cf;
+}
+
+int irq_start(void)
+{
+	unsigned short cs, ds;
+	if (started)
+		return 0;
+	__asm__ volatile ("movw %%cs, %0\n\tmovw %%ds, %1" : "=r"(cs), "=r"(ds));
+	irq_dsel = ds;
+	irq_csel = cs;
+	{
+		/* PE headers of the loader itself: SizeOfImage. */
+		const unsigned char *b = (const unsigned char *)0x60000000u;
+		unsigned nt = *(const unsigned *)(b + 0x3c);
+		irq_klo = 0x60000000u;
+		irq_khi = irq_klo + *(const unsigned *)(b + nt + 0x50);
+	}
+	if (get_vector(0x70, &old_cs, &old_eip))
+		return -1;
+	if (exc_vector(2, 1, &old_x_cs, &old_x_eip))
+		return -1;
+	{
+		unsigned short xcs = cs;
+		unsigned xeip = (unsigned)irq_exc01;
+		if (exc_vector(3, 1, &xcs, &xeip))
+			return -1;
+	}
+	if (set_vector(0x70, cs, (unsigned)irq_handler))
+		return -1;
+	saved_a = cmos_read(0x0a);
+	saved_b = cmos_read(0x0b);
+	saved_pic1 = inb(0x21);
+	saved_pic2 = inb(0xa1);
+	irq_ticks = 0;
+	cmos_write(0x0a, (unsigned char)((saved_a & 0xf0) | 6));	/* 1024 Hz */
+	cmos_write(0x0b, (unsigned char)(saved_b | 0x40));	/* periodic enable */
+	outb(0xa1, (unsigned char)(saved_pic2 & ~0x01));
+	outb(0x21, (unsigned char)(saved_pic1 & ~0x04));
+	(void)cmos_read(0x0c);
+	started = 1;
+	return 0;
+}
+
+void irq_stop(void)
+{
+	if (!started)
+		return;
+	started = 0;
+	cmos_write(0x0b, saved_b);
+	cmos_write(0x0a, saved_a);
+	(void)cmos_read(0x0c);
+	outb(0xa1, saved_pic2);
+	outb(0x21, saved_pic1);
+	set_vector(0x70, old_cs, old_eip);
+	exc_vector(3, 1, &old_x_cs, &old_x_eip);
+}

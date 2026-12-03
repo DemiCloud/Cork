@@ -29,6 +29,15 @@ API(int) lstrlenA(const char *);
 API(int) lstrcmpiA(const char *, const char *);
 API(unsigned) GetACP(void);
 API(unsigned) GetOEMCP(void);
+API(HANDLE) CreateThread(void *, unsigned long, unsigned long (__stdcall *)(void *), void *, unsigned long, unsigned long *);
+API(unsigned long) ResumeThread(HANDLE);
+API(unsigned long) SuspendThread(HANDLE);
+API(int) SetThreadPriority(HANDLE, int);
+API(HANDLE) CreateMutexA(void *, int, const char *);
+API(void) InitializeCriticalSection(void *);
+API(void) EnterCriticalSection(void *);
+API(void) LeaveCriticalSection(void *);
+API(void) DeleteCriticalSection(void *);
 API(HANDLE) CreateFileA(const char *, unsigned long, unsigned long, void *, unsigned long, unsigned long, HANDLE);
 API(int) ReadFile(HANDLE, void *, unsigned long, unsigned long *, void *);
 API(int) CloseHandle(HANDLE);
@@ -953,6 +962,135 @@ static int t_process(void)
 	return UnhandledExceptionFilter(0) == 1;
 }
 
+
+static volatile unsigned cnt[3], stopf, shared;
+static volatile double fsum[2];
+static unsigned cs[6];
+
+static unsigned long __stdcall spin_worker(void *p)
+{
+	unsigned i = (unsigned)p;
+	while (!stopf)
+		cnt[i]++;
+	return 0;
+}
+
+static unsigned long __stdcall cs_worker(void *p)
+{
+	int i;
+	(void)p;
+	for (i = 0; i < 20000; i++) {
+		unsigned v;
+		EnterCriticalSection(cs);
+		EnterCriticalSection(cs);
+		v = shared;
+		if ((i & 127) == 0) {
+			unsigned k = 0;
+			while (k < 3000)
+				k++;
+		}
+		shared = v + 1;
+		LeaveCriticalSection(cs);
+		LeaveCriticalSection(cs);
+	}
+	cnt[2]++;
+	return 0;
+}
+
+static unsigned long __stdcall fpu_worker(void *p)
+{
+	double x = 0;
+	unsigned i, id = (unsigned)p;
+	for (i = 0; i < 400000; i++)
+		x += 0.5;
+	fsum[id] = x;
+	cnt[2]++;
+	return 0;
+}
+
+static int t_thread(void)
+{
+	unsigned long tid;
+	HANDLE a, b, m1, m2;
+	unsigned t0;
+	double y = 0;
+	unsigned i;
+
+	/* preemption: workers run while main spins without calling anything */
+	stopf = 0;
+	cnt[0] = cnt[1] = 0;
+	a = CreateThread(0, 0, spin_worker, (void *)0, 0, &tid);
+	b = CreateThread(0, 0, spin_worker, (void *)1, 0, 0);
+	if (!a || !b || !tid)
+		return 0;
+	for (t0 = 0; t0 < 400000000u && (cnt[0] < 1000 || cnt[1] < 1000); t0++)
+		;
+	stopf = 1;
+	if (cnt[0] < 1000 || cnt[1] < 1000)
+		return 0;
+	/* suspend/resume */
+	stopf = 0;
+	cnt[0] = 0;
+	a = CreateThread(0, 0, spin_worker, (void *)0, 4, 0);
+	if (!a)
+		return 0;
+	for (t0 = 0; t0 < 3000000u; t0++)
+		;
+	if (cnt[0] != 0)
+		return 0;
+	if (ResumeThread(a) != 1)
+		return 0;
+	for (t0 = 0; t0 < 400000000u && cnt[0] < 1000; t0++)
+		;
+	if (cnt[0] < 1000)
+		return 0;
+	if (SuspendThread(a) != 0)
+		return 0;
+	t0 = cnt[0];
+	for (i = 0; i < 3000000u; i++)
+		;
+	if (cnt[0] - t0 > 100000000u)
+		return 0;
+	if (ResumeThread(a) != 1 || !SetThreadPriority(a, 1))
+		return 0;
+	stopf = 1;
+	/* critical sections serialise a read-modify-write across threads */
+	InitializeCriticalSection(cs);
+	shared = 0;
+	cnt[2] = 0;
+	a = CreateThread(0, 0, cs_worker, 0, 0, 0);
+	b = CreateThread(0, 0, cs_worker, 0, 0, 0);
+	if (!a || !b)
+		return 0;
+	cs_worker(0);
+	while (cnt[2] < 3)
+		;
+	if (shared != 60000)
+		return 0;
+	DeleteCriticalSection(cs);
+	/* each thread keeps its own FPU state */
+	cnt[2] = 0;
+	a = CreateThread(0, 0, fpu_worker, (void *)0, 0, 0);
+	b = CreateThread(0, 0, fpu_worker, (void *)1, 0, 0);
+	if (!a || !b)
+		return 0;
+	for (i = 0; i < 400000; i++)
+		y += 0.25;
+	while (cnt[2] < 2)
+		;
+	if (fsum[0] != 200000.0 || fsum[1] != 200000.0 || y != 100000.0)
+		return 0;
+	/* mutex */
+	SetLastError(0);
+	m1 = CreateMutexA(0, 0, "K32TEST_MUTEX");
+	if (!m1 || GetLastError() == 183)
+		return 0;
+	m2 = CreateMutexA(0, 0, "K32TEST_MUTEX");
+	if (m2 != m1 || GetLastError() != 183)
+		return 0;
+	return CloseHandle(m1) != 0;
+}
+
 void __stdcall start(void)
 {
 	report("heap", t_heap());
@@ -983,6 +1121,7 @@ void __stdcall start(void)
 	report("ini", t_ini());
 	report("time", t_time());
 	report("process", t_process());
+	report("thread", t_thread());
 	if (!failed)
 		out("K32 ALL OK\r\n");
 	ExitProcess(failed);

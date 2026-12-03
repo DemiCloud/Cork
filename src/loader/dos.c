@@ -4,6 +4,7 @@
  * declared an output or clobber, plus "memory" and "cc". */
 #include "dos.h"
 #include "util.h"
+#include "irq.h"
 
 int dos_open(const char *path)
 {
@@ -77,6 +78,7 @@ void dos_puts(const char *s)
 
 void dos_exit(int code)
 {
+	irq_stop();
 	__asm__ volatile (
 		"int $0x21"
 		:

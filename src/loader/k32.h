@@ -21,6 +21,7 @@ extern const struct k32_entry k32_str_table[];
 extern const struct k32_entry k32_file_table[];
 extern const struct k32_entry k32_mod_table[];
 extern const struct k32_entry k32_time_table[];
+extern const struct k32_entry k32_thread_table[];
 
 void *HeapAlloc(void *h, unsigned long flags, unsigned long n) __attribute__((stdcall));
 int HeapFree(void *h, unsigned long flags, void *p) __attribute__((stdcall));
@@ -32,6 +33,9 @@ void *CreateFileA(const char *name, unsigned long access, unsigned long share,
 int ReadFile(void *h, void *buf, unsigned long n, unsigned long *got,
 	     void *ovl) __attribute__((stdcall));
 int CloseHandle(void *h) __attribute__((stdcall));
+
+/* CloseHandle hook: nonzero if h is a thread or mutex handle. */
+int k32_close_sync(void *h);
 
 /* Resolve a KERNEL32 import by (dll, name); NULL if unknown. */
 void *k32_lookup(const char *dll, const char *name);
