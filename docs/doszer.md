@@ -72,10 +72,10 @@ These stay in doszer:
 
 ## What dospe.dosz declares
 
-- `RUNTIME.TOML`: `name = "dospe"`, `provides = ["win95", "dospe"]`,
-  `license = "LGPL-2.1-or-later"`. `win95` lets doszer accept games whose PE
-  header asks for 4.0; the custom `dospe` tag marks it as a subset. It does
-  not claim `win98` or `win31`.
+- `RUNTIME.TOML`: `name = "dospe"`, `provides = ["win98", "win95", "dospe"]`,
+  `license = "LGPL-2.1-or-later"`. dospe targets Windows 98 behaviour (`win98`
+  implies `win95`), so doszer accepts games whose PE header asks for 4.0 or
+  4.10. The custom `dospe` tag marks it as a subset. It does not claim `win31`.
 - Archive per spec section 8: sorted entries, 1980-01-01 timestamps, no
   directory entries or extra fields, `DOSZ.TOML` padded to 4096 bytes.
   `tools/mkdosz.py` writes it, so equal inputs give an identical file.
