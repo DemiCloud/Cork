@@ -111,6 +111,26 @@ static int dos_attr(char *p, int *err)
 	return (int)(r.cx & 0xff);
 }
 
+/* DOSBox reports 2 for a file in a missing directory; Windows says 3. */
+static int path_err(const char *p, int e)
+{
+	char d[MAXP];
+	unsigned n = strlen(p), rl = root_len(p);
+	int dummy;
+	if (e != ERR_FILE_NOT_FOUND)
+		return e;
+	while (n > rl && p[n - 1] != '\\')
+		n--;
+	if (n <= rl)
+		return e;
+	memcpy(d, p, n);
+	d[n] = 0;
+	strip_trailing(d);
+	if (dos_attr(d, &dummy) < 0)
+		return ERR_PATH_NOT_FOUND;
+	return e;
+}
+
 /* ---- CreateFile and handle I/O ---- */
 
 STD void *CreateFileA(const char *name, unsigned long access, unsigned long share,
@@ -124,7 +144,7 @@ STD void *CreateFileA(const char *name, unsigned long access, unsigned long shar
 	(void)sa;
 	(void)tmpl;
 	if (norm(name, p)) {
-		failed(ERR_INVALID_PARAMETER);
+		failed(ERR_PATH_NOT_FOUND);	/* Wine: NULL/empty name */
 		return INVALID_HANDLE;
 	}
 	if ((access & GENERIC_READ) && (access & GENERIC_WRITE))
@@ -199,7 +219,7 @@ STD void *CreateFileA(const char *name, unsigned long access, unsigned long shar
 		return INVALID_HANDLE;
 	}
 	if (e) {
-		failed(e);
+		failed(path_err(p, e));
 		return INVALID_HANDLE;
 	}
 	SetLastError(existed ? ERR_ALREADY_EXISTS : 0);
@@ -342,7 +362,7 @@ STD unsigned long GetFileAttributesA(const char *name)
 	strip_trailing(p);
 	a = dos_attr(p, &e);
 	if (a < 0) {
-		failed(e);
+		failed(path_err(p, e));
 		return 0xFFFFFFFFul;
 	}
 	SetLastError(0);
@@ -702,7 +722,7 @@ STD void *FindFirstFileA(const char *name, struct find_data *fd)
 	r.dx = (unsigned)p;
 	e = dos_call(&r);
 	if (e) {
-		failed(e == ERR_NO_MORE_FILES ? ERR_FILE_NOT_FOUND : e);
+		failed(e == ERR_NO_MORE_FILES ? path_err(p, ERR_FILE_NOT_FOUND) : e);
 		return INVALID_HANDLE;
 	}
 	memcpy(finds[i].dta, dta_buf, 43);

@@ -540,6 +540,21 @@ static int t_file_names(void)
 	SetLastError(0);
 	if (GetFileAttributesA("NOSUCH.TMP") != 0xFFFFFFFFul || GetLastError() != 2)
 		return 0;
+	SetLastError(0);
+	if (GetFileAttributesA("NOSUCHD\\X.TMP") != 0xFFFFFFFFul || GetLastError() != 3)
+		return 0;
+	SetLastError(0);
+	if (CreateFileA("NOSUCHD\\X.TMP", GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0) != INVALID_HANDLE_VALUE
+	    || GetLastError() != 3)
+		return 0;
+	SetLastError(0);
+	if (CreateFileA("NOSUCH.TMP", GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0) != INVALID_HANDLE_VALUE
+	    || GetLastError() != 2)
+		return 0;
+	SetLastError(0);
+	if (CreateFileA("", GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0) != INVALID_HANDLE_VALUE
+	    || GetLastError() != 3)
+		return 0;
 	if (!(GetFileAttributesA("C:\\") & 0x10))
 		return 0;
 	if (!MoveFileA(F1, F2))
@@ -590,6 +605,9 @@ static int t_find(void)
 		return 0;
 	SetLastError(0);
 	if (FindFirstFileA("NOSUCH.*", &fd) != INVALID_HANDLE_VALUE || GetLastError() != 2)
+		return 0;
+	SetLastError(0);
+	if (FindFirstFileA("NOSUCHD\\*.*", &fd) != INVALID_HANDLE_VALUE || GetLastError() != 3)
 		return 0;
 	h = FindFirstFileA("C:\\LOADER.BIN", &fd);
 	if (h == INVALID_HANDLE_VALUE || lstrcmpiA(fd.name, "LOADER.BIN") != 0)
