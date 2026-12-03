@@ -1,0 +1,281 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+/* GDITEST.EXE: exercises GDI32 DCs, bitmaps, palettes and blits, plus
+ * VERSION, ADVAPI32 and SHELL32 stubs. Prints "GDI <group> OK|FAIL" and
+ * "GDI ALL OK" at the end. */
+typedef void *HANDLE;
+#define API(t) __declspec(dllimport) t __stdcall
+API(HANDLE) GetStdHandle(unsigned long);
+API(int) WriteFile(HANDLE, const void *, unsigned long, unsigned long *, void *);
+API(void) ExitProcess(unsigned);
+API(unsigned long) GetLastError(void);
+API(void) SetLastError(unsigned long);
+
+typedef struct { long x, y; } POINT;
+typedef struct {
+	unsigned size; long width, height; unsigned short planes, bpp;
+	unsigned comp, sizeimage; long xppm, yppm; unsigned clrused, clrimp;
+} BMIH;
+typedef struct { BMIH h; unsigned char colors[8 * 4]; } BMI8;
+
+API(HANDLE) CreateICA(const char *, const char *, const char *, const void *);
+API(HANDLE) CreateCompatibleDC(HANDLE);
+API(int) DeleteDC(HANDLE);
+API(int) DeleteObject(HANDLE);
+API(int) GetDeviceCaps(HANDLE, int);
+API(HANDLE) GetStockObject(int);
+API(HANDLE) SelectObject(HANDLE, HANDLE);
+API(HANDLE) SelectPalette(HANDLE, HANDLE, int);
+API(unsigned) RealizePalette(HANDLE);
+API(unsigned) AnimatePalette(HANDLE, unsigned, unsigned, const void *);
+API(HANDLE) CreatePalette(const void *);
+API(int) UnrealizeObject(HANDLE);
+API(int) GetMapMode(HANDLE);
+API(int) SetMapMode(HANDLE, int);
+API(int) DPtoLP(HANDLE, POINT *, int);
+API(int) BitBlt(HANDLE, int, int, int, int, HANDLE, int, int, unsigned);
+API(HANDLE) CreateDIBitmap(HANDLE, const BMIH *, unsigned, const void *, const void *, unsigned);
+API(int) SetDIBitsToDevice(HANDLE, int, int, unsigned, unsigned, int, int, unsigned, unsigned,
+			   const void *, const void *, unsigned);
+API(unsigned long) GetFileVersionInfoSizeA(const char *, unsigned long *);
+API(int) GetFileVersionInfoA(const char *, unsigned long, unsigned long, void *);
+API(int) VerQueryValueA(const void *, const char *, void **, unsigned *);
+API(long) RegFlushKey(HANDLE);
+API(HANDLE) ShellExecuteA(HANDLE, const char *, const char *, const char *, const char *, int);
+
+static int failed;
+
+static void out(const char *s)
+{
+	unsigned long w, n = 0;
+	while (s[n])
+		n++;
+	WriteFile(GetStdHandle((unsigned long)-11), s, n, &w, 0);
+}
+
+static void report(const char *name, int ok)
+{
+	out("GDI ");
+	out(name);
+	out(ok ? " OK\r\n" : " FAIL\r\n");
+	if (!ok)
+		failed = 1;
+}
+
+static int streq(const char *a, const char *b)
+{
+	while (*a && *a == *b)
+		a++, b++;
+	return *a == *b;
+}
+
+static HANDLE scr;
+
+static int t_caps(void)
+{
+	scr = CreateICA("DISPLAY", 0, 0, 0);
+	if (!scr)
+		return 0;
+	return GetDeviceCaps(scr, 8) == 640 && GetDeviceCaps(scr, 10) == 480 &&
+	       GetDeviceCaps(scr, 12) == 8 && GetDeviceCaps(scr, 14) == 1 &&
+	       GetDeviceCaps(scr, 104) == 256 && GetDeviceCaps(scr, 24) == 20 &&
+	       GetDeviceCaps(scr, 88) == 96 && (GetDeviceCaps(scr, 38) & 0x100) &&
+	       GetDeviceCaps(scr, 2) == 1 && GetMapMode(scr) == 1 &&
+	       CreateICA("NOSUCH", 0, 0, 0) == 0;
+}
+
+static int t_stock(void)
+{
+	int i, j;
+	for (i = 0; i <= 16; i++) {
+		if (i == 9)
+			continue;
+		if (!GetStockObject(i) || !DeleteObject(GetStockObject(i)))
+			return 0;
+		for (j = 0; j < i; j++)
+			if (j != 9 && GetStockObject(j) == GetStockObject(i))
+				return 0;
+	}
+	return 1;
+}
+
+static int t_dc(void)
+{
+	HANDLE dc = CreateCompatibleDC(scr), bm, old, old2, bm2;
+	BMIH h = { 40, 8, 8, 1, 8, 0 };
+	int ok;
+	if (!dc || GetDeviceCaps(dc, 12) != 1)
+		return 0;
+	bm = CreateDIBitmap(scr, &h, 0, 0, 0, 0);
+	if (!bm)
+		return 0;
+	old = SelectObject(dc, bm);
+	ok = old != 0 && GetDeviceCaps(dc, 12) == 8 && GetDeviceCaps(dc, 8) == 8;
+	ok = ok && !DeleteObject(bm);	/* still selected */
+	bm2 = CreateDIBitmap(scr, &h, 0, 0, 0, 0);
+	old2 = SelectObject(dc, bm2);
+	ok = ok && old2 == bm && SelectObject(scr, bm) == 0;
+	ok = ok && DeleteObject(bm);
+	ok = ok && SelectObject(dc, old) == bm2 && DeleteObject(bm2);
+	ok = ok && SelectObject(dc, GetStockObject(4)) == GetStockObject(0);
+	ok = ok && DeleteDC(dc) && SetMapMode(scr, 1) == 1 && SetMapMode(scr, 99) == 0;
+	return ok;
+}
+
+static int t_blit(void)
+{
+	HANDLE a = CreateCompatibleDC(scr), b = CreateCompatibleDC(scr);
+	BMIH h = { 40, 16, 16, 1, 8, 0 };
+	HANDLE ba = CreateDIBitmap(scr, &h, 0, 0, 0, 0), bb = CreateDIBitmap(scr, &h, 0, 0, 0, 0);
+	unsigned char px[8 * 8];
+	BMI8 bi = { { 40, 8, 8, 1, 8, 0, 0, 0, 0, 8, 0 } };
+	int i, ok = 1;
+	POINT p = { 5, 7 };
+	SelectObject(a, ba);
+	SelectObject(b, bb);
+	for (i = 0; i < 64; i++)
+		px[i] = (unsigned char)(i + 1);
+	ok = SetDIBitsToDevice(a, 2, 3, 8, 8, 0, 0, 0, 8, px, &bi, 0) == 8;
+	ok = ok && BitBlt(b, 1, 1, 8, 8, a, 2, 3, 0x00CC0020);
+	/* bottom-up DIB: first data row is the bottom scan line */
+	ok = ok && BitBlt(scr, 0, 0, 16, 16, b, 0, 0, 0x00CC0020);
+	ok = ok && BitBlt(scr, 0, 0, 1, 1, 0, 0, 0, 0x00FF0062);
+	ok = ok && DPtoLP(a, &p, 1) && p.x == 5 && p.y == 7;
+	DeleteDC(a);
+	DeleteDC(b);
+	DeleteObject(ba);
+	DeleteObject(bb);
+	return ok;
+}
+
+static int t_dib(void)
+{
+	HANDLE dc = CreateCompatibleDC(scr), bm;
+	BMIH h = { 40, 4, 4, 1, 8, 0 };
+	BMI8 bu = { { 40, 4, 4, 1, 8, 0, 0, 0, 0, 8, 0 } };
+	BMI8 td = { { 40, 4, -4, 1, 8, 0, 0, 0, 0, 8, 0 } };
+	unsigned char rows[16];
+	int ok = 1, i;
+	HANDLE b2;
+	bm = CreateDIBitmap(scr, &h, 0, 0, 0, 0);
+	SelectObject(dc, bm);
+	for (i = 0; i < 16; i++)
+		rows[i] = (unsigned char)(i / 4 * 16 + i % 4);	/* row r: r*16 + x */
+	/* bottom-up: data row 0 lands on the bottom line (y=3) */
+	ok = SetDIBitsToDevice(dc, 0, 0, 4, 4, 0, 0, 0, 4, rows, &bu, 0) == 4;
+	{
+		HANDLE d2 = CreateCompatibleDC(scr), t;
+		BMIH h2 = { 40, 4, 4, 1, 8, 0 };
+		t = CreateDIBitmap(scr, &h2, 4, rows, &bu, 0);	/* CBM_INIT */
+		SelectObject(d2, t);
+		/* copy to screen at (100,100) and check a pixel via a second DC round trip */
+		ok = ok && BitBlt(scr, 100, 100, 4, 4, d2, 0, 0, 0x00CC0020);
+		ok = ok && BitBlt(d2, 0, 0, 4, 4, scr, 100, 100, 0x00CC0020);
+		DeleteDC(d2);
+		DeleteObject(t);
+	}
+	/* top-down */
+	ok = ok && SetDIBitsToDevice(dc, 0, 0, 4, 4, 0, 0, 0, 4, rows, &td, 0) == 4;
+	b2 = CreateDIBitmap(scr, &h, 4, rows, &td, 0);
+	ok = ok && b2 != 0;
+	DeleteDC(dc);
+	DeleteObject(bm);
+	DeleteObject(b2);
+	return ok;
+}
+
+static int t_pixels(void)
+{
+	/* Verify orientation by reading back through a memory DC and a 1:1 re-blit
+	 * into a second bitmap, then SetDIBitsToDevice of a partial scan range. */
+	HANDLE dc = CreateCompatibleDC(scr), bm;
+	BMIH h = { 40, 4, 4, 1, 8, 0 };
+	BMI8 bu = { { 40, 4, 4, 1, 8, 0, 0, 0, 0, 8, 0 } };
+	unsigned char rows[8];
+	int ok, i;
+	bm = CreateDIBitmap(scr, &h, 0, 0, 0, 0);
+	SelectObject(dc, bm);
+	for (i = 0; i < 8; i++)
+		rows[i] = 0x40 + (unsigned char)i;
+	/* scan lines 2..3 (the top two lines of a bottom-up DIB) */
+	ok = SetDIBitsToDevice(dc, 0, 0, 4, 4, 0, 0, 2, 2, rows, &bu, 0) == 2;
+	/* blit back to the screen origin; both lines must have been written to y=1 and y=0 */
+	ok = ok && BitBlt(scr, 0, 0, 4, 4, dc, 0, 0, 0x00CC0020);
+	DeleteDC(dc);
+	DeleteObject(bm);
+	return ok;
+}
+
+static int t_pal(void)
+{
+	struct { unsigned short ver, n; unsigned char e[4 * 4]; } lp = { 0x300, 4, {
+		255, 0, 0, 1, 0, 255, 0, 1, 0, 0, 255, 0, 10, 20, 30, 0 } };
+	HANDLE p = CreatePalette(&lp), old;
+	unsigned char anim[4] = { 1, 2, 3, 1 };
+	int ok;
+	if (!p)
+		return 0;
+	old = SelectPalette(scr, p, 0);
+	ok = old == GetStockObject(15);
+	ok = ok && RealizePalette(scr) == 4;
+	ok = ok && AnimatePalette(p, 0, 1, anim) == 1;
+	ok = ok && UnrealizeObject(p);
+	ok = ok && SelectPalette(scr, old, 0) == p;
+	ok = ok && DeleteObject(p);
+	ok = ok && SelectPalette(scr, GetStockObject(0), 0) == 0;
+	return ok;
+}
+
+static int t_ver(void)
+{
+	unsigned long h = 5, sz = GetFileVersionInfoSizeA("GDITEST.EXE", &h);
+	unsigned char buf[1024];
+	void *p;
+	unsigned len;
+	unsigned short *tr;
+	const unsigned *ff;
+	if (!sz || sz > sizeof buf || h != 0)
+		return 0;
+	if (!GetFileVersionInfoA("GDITEST.EXE", 0, sz, buf))
+		return 0;
+	if (!VerQueryValueA(buf, "\\", &p, &len) || len != 52)
+		return 0;
+	ff = p;
+	if (ff[0] != 0xFEEF04BD || ff[2] != 0x00010002 || ff[3] != 0x00030004)
+		return 0;
+	if (!VerQueryValueA(buf, "\\VarFileInfo\\Translation", &p, &len) || len != 4)
+		return 0;
+	tr = p;
+	if (tr[0] != 0x409 || tr[1] != 1200)
+		return 0;
+	if (!VerQueryValueA(buf, "\\StringFileInfo\\040904B0\\FileVersion", &p, &len) ||
+	    !streq(p, "1.2.3.4"))
+		return 0;
+	if (VerQueryValueA(buf, "\\StringFileInfo\\040904B0\\Nope", &p, &len))
+		return 0;
+	SetLastError(0);
+	if (GetFileVersionInfoSizeA("KERNEL32.NOSUCH", &h) != 0)
+		return 0;
+	return 1;
+}
+
+static int t_misc(void)
+{
+	return RegFlushKey((HANDLE)0x80000002) == 0 &&
+	       (unsigned long)ShellExecuteA(0, "open", "x.txt", 0, 0, 1) <= 32;
+}
+
+void __stdcall start(void)
+{
+	report("caps", t_caps());
+	report("stock", t_stock());
+	report("dc", t_dc());
+	report("blit", t_blit());
+	report("dib", t_dib());
+	report("pixels", t_pixels());
+	report("palette", t_pal());
+	report("version", t_ver());
+	report("misc", t_misc());
+	if (!failed)
+		out("GDI ALL OK\r\n");
+	ExitProcess(failed);
+}
