@@ -14,8 +14,8 @@
  *    MMSYSERR_INVALHANDLE).
  *  - timeGetTime derives from the BIOS tick counter (0040:006C, 18.2065 Hz)
  *    refined with the PIT channel 0 count, giving about 1 ms resolution under
- *    DOSBox. KERNEL32 has no GetTickCount yet; when it gets one it should
- *    use the same clock.
+ *    DOSBox. KERNEL32 GetTickCount (k32_thread.c) calls it, so both use
+ *    the same clock.
  *  - timeSetEvent supports TIME_CALLBACK_FUNCTION only, 16 timers. Callbacks
  *    run on a helper thread created at the first timeSetEvent (or playing
  *    wave buffer) that busy-polls (yielding) and exits when no timers remain

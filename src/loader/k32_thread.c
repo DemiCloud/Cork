@@ -4,16 +4,26 @@
  * is atomic.  Blocking calls yield explicitly. */
 #include "k32.h"
 #include "irq.h"
+#include "util.h"
 
 #define STD __attribute__((stdcall))
 
 #define MAX_THREADS 16
-#define MAX_MUTEXES 16
+#define MAX_OBJS 64
 #define CREATE_SUSPENDED 4
 #define MIN_STACK (64 * 1024)
 #define DEF_STACK (256 * 1024)
 #define ERR_ALREADY_EXISTS 183
 #define ERR_NOT_ENOUGH_MEMORY 8
+#define ERR_INVALID_HANDLE 6
+#define ERR_INVALID_PARAMETER 87
+#define ERR_NOT_OWNER 288
+#define ERR_TOO_MANY_POSTS 298
+#define WAIT_FAILED 0xFFFFFFFFu
+#define WAIT_TIMEOUT 258u
+#define WAIT_ABANDONED 0x80u
+#define INFINITE 0xFFFFFFFFu
+#define MAX_WAIT 64
 
 enum { T_FREE, T_READY, T_DEAD };
 
@@ -28,14 +38,22 @@ struct thread {
 	void *stack;
 };
 
-struct mutex {
-	int used;
-	unsigned owner, count;
+enum { O_MUTEX = 1, O_EVENT, O_SEM };
+
+/* One table for mutexes, events and semaphores (they share a name space). */
+struct sobj {
+	int type;		/* 0 = free */
+	int refs;
+	unsigned owner;		/* mutex: owning thread id, 0 = free */
+	unsigned count;		/* mutex: recursion; semaphore: count */
+	unsigned max;		/* semaphore */
+	int manual, sig;	/* event */
+	int abandoned;		/* mutex: owner died */
 	char name[32];
 };
 
 static struct thread threads[MAX_THREADS];
-static struct mutex mutexes[MAX_MUTEXES];
+static struct sobj objs[MAX_OBJS];
 struct thread *sched_cur = &threads[0];
 
 void ExitThread(unsigned code) STD;
@@ -92,7 +110,15 @@ struct thread *sched_pick(void)
 
 void thr_finish(unsigned code)
 {
+	unsigned i;
+
 	(void)code;
+	for (i = 0; i < MAX_OBJS; i++)
+		if (objs[i].type == O_MUTEX && objs[i].owner == sched_cur->id) {
+			objs[i].owner = 0;
+			objs[i].count = 0;
+			objs[i].abandoned = 1;
+		}
 	sched_cur->state = T_DEAD;
 	for (;;)
 		yield();
@@ -206,56 +232,316 @@ STD int SetThreadPriority(void *h, int prio)
 	return 1;
 }
 
-STD void *CreateMutexA(void *attr, int owned, const char *name)
+static int is_obj(void *h)
 {
-	struct mutex *m = 0;
+	struct sobj *o = h;
+
+	return o >= objs && o < objs + MAX_OBJS && o->type;
+}
+
+static int name_eq(const char *a, const char *b)
+{
+	unsigned j;
+
+	for (j = 0; j < sizeof((struct sobj *)0)->name - 1 && a[j] && a[j] == b[j]; j++)
+		;
+	return a[j] == b[j];
+}
+
+/* Create or open a named object. *existed is set when the name was taken. */
+static struct sobj *obj_new(int type, const char *name, int *existed)
+{
+	struct sobj *m = 0;
 	unsigned i, j;
 
-	(void)attr;
 	thr_init();
-	for (i = 0; i < MAX_MUTEXES; i++) {
-		struct mutex *c = &mutexes[i];
-		if (!c->used) {
+	*existed = 0;
+	for (i = 0; i < MAX_OBJS; i++) {
+		struct sobj *c = &objs[i];
+		if (!c->type) {
 			if (!m)
 				m = c;
-			continue;
-		}
-		if (name && c->name[0]) {
-			for (j = 0; j < sizeof c->name - 1 && name[j] && name[j] == c->name[j]; j++)
-				;
-			if (name[j] == c->name[j]) {
-				SetLastError(ERR_ALREADY_EXISTS);
-				return c;
+		} else if (name && c->name[0] && name_eq(name, c->name)) {
+			if (c->type != type) {
+				SetLastError(ERR_INVALID_HANDLE);
+				return 0;
 			}
+			c->refs++;
+			*existed = 1;
+			return c;
 		}
 	}
 	if (!m) {
 		SetLastError(ERR_NOT_ENOUGH_MEMORY);
 		return 0;
 	}
-	m->used = 1;
-	m->owner = owned ? sched_cur->id : 0;
-	m->count = owned ? 1 : 0;
-	m->name[0] = 0;
-	if (name) {
+	memset(m, 0, sizeof *m);
+	m->type = type;
+	m->refs = 1;
+	if (name)
 		for (j = 0; j < sizeof m->name - 1 && name[j]; j++)
 			m->name[j] = name[j];
-		m->name[j] = 0;
-	}
-	SetLastError(0);
 	return m;
 }
 
-/* Called by CloseHandle: nonzero if h was a thread or mutex handle. */
+STD void *CreateMutexA(void *attr, int owned, const char *name)
+{
+	struct sobj *m;
+	int ex;
+
+	(void)attr;
+	m = obj_new(O_MUTEX, name, &ex);
+	if (!m)
+		return 0;
+	if (!ex && owned) {
+		m->owner = sched_cur->id;
+		m->count = 1;
+	}
+	SetLastError(ex ? ERR_ALREADY_EXISTS : 0);
+	return m;
+}
+
+STD void *CreateEventA(void *attr, int manual, int initial, const char *name)
+{
+	struct sobj *m;
+	int ex;
+
+	(void)attr;
+	m = obj_new(O_EVENT, name, &ex);
+	if (!m)
+		return 0;
+	if (!ex) {
+		m->manual = manual != 0;
+		m->sig = initial != 0;
+	}
+	SetLastError(ex ? ERR_ALREADY_EXISTS : 0);
+	return m;
+}
+
+STD void *CreateSemaphoreA(void *attr, long initial, long max, const char *name)
+{
+	struct sobj *m;
+	int ex;
+
+	(void)attr;
+	if (max <= 0 || initial < 0 || initial > max) {
+		SetLastError(ERR_INVALID_PARAMETER);
+		return 0;
+	}
+	m = obj_new(O_SEM, name, &ex);
+	if (!m)
+		return 0;
+	if (!ex) {
+		m->count = (unsigned)initial;
+		m->max = (unsigned)max;
+	}
+	SetLastError(ex ? ERR_ALREADY_EXISTS : 0);
+	return m;
+}
+
+STD int SetEvent(void *h)
+{
+	struct sobj *o = h;
+
+	if (!is_obj(h) || o->type != O_EVENT) {
+		SetLastError(ERR_INVALID_HANDLE);
+		return 0;
+	}
+	o->sig = 1;
+	return 1;
+}
+
+STD int ResetEvent(void *h)
+{
+	struct sobj *o = h;
+
+	if (!is_obj(h) || o->type != O_EVENT) {
+		SetLastError(ERR_INVALID_HANDLE);
+		return 0;
+	}
+	o->sig = 0;
+	return 1;
+}
+
+/* Wakes waiters, then resets: they poll, so one yield round suffices. */
+STD int PulseEvent(void *h)
+{
+	if (!SetEvent(h))
+		return 0;
+	if (irq_active)
+		thr_yield();
+	return ResetEvent(h);
+}
+
+STD int ReleaseMutex(void *h)
+{
+	struct sobj *o = h;
+
+	if (!is_obj(h) || o->type != O_MUTEX) {
+		SetLastError(ERR_INVALID_HANDLE);
+		return 0;
+	}
+	thr_init();
+	if (o->owner != sched_cur->id || o->count == 0) {
+		SetLastError(ERR_NOT_OWNER);
+		return 0;
+	}
+	if (--o->count == 0)
+		o->owner = 0;
+	return 1;
+}
+
+STD int ReleaseSemaphore(void *h, long n, long *prev)
+{
+	struct sobj *o = h;
+
+	if (!is_obj(h) || o->type != O_SEM) {
+		SetLastError(ERR_INVALID_HANDLE);
+		return 0;
+	}
+	if (n <= 0) {
+		SetLastError(ERR_INVALID_PARAMETER);
+		return 0;
+	}
+	if (n > (long)(o->max - o->count)) {
+		SetLastError(ERR_TOO_MANY_POSTS);
+		return 0;
+	}
+	if (prev)
+		*prev = (long)o->count;
+	o->count += (unsigned)n;
+	return 1;
+}
+
+/* Called by CloseHandle: nonzero if h was a thread or sync object handle. */
 int k32_close_sync(void *h)
 {
-	struct mutex *m = h;
+	struct sobj *m = h;
 
-	if (m >= mutexes && m < mutexes + MAX_MUTEXES) {
-		m->used = 0;
+	if (is_obj(h)) {
+		if (--m->refs <= 0)
+			m->type = 0;
 		return 1;
 	}
 	return is_thread(h);
+}
+
+/* Wait satisfied now?  take: consume it (mutex ownership, auto-reset,
+ * semaphore count).  Returns 1 satisfied, 0 not, -1 bad handle; *ab is set
+ * for an abandoned mutex. */
+static int sig_state(void *h, int take, int *ab)
+{
+	struct sobj *o = h;
+	struct thread *t = h;
+
+	if (is_thread(h))
+		return t->state != T_READY;
+	if (!is_obj(h))
+		return -1;
+	switch (o->type) {
+	case O_MUTEX:
+		if (o->count && o->owner != sched_cur->id)
+			return 0;
+		if (take) {
+			o->owner = sched_cur->id;
+			o->count++;
+			if (o->abandoned) {
+				o->abandoned = 0;
+				*ab = 1;
+			}
+		}
+		return 1;
+	case O_EVENT:
+		if (!o->sig)
+			return 0;
+		if (take && !o->manual)
+			o->sig = 0;
+		return 1;
+	default:
+		if (!o->count)
+			return 0;
+		if (take)
+			o->count--;
+		return 1;
+	}
+}
+
+extern STD unsigned timeGetTime(void);
+
+static void wait_yield(void)
+{
+	if (irq_active)
+		thr_yield();
+}
+
+STD unsigned WaitForMultipleObjects(unsigned n, void *const *hs, int all, unsigned ms)
+{
+	unsigned start, i;
+
+	thr_init();
+	if (n == 0 || n > MAX_WAIT || !hs) {
+		SetLastError(ERR_INVALID_PARAMETER);
+		return WAIT_FAILED;
+	}
+	start = timeGetTime();
+	for (;;) {
+		int ab = 0;
+
+		if (all) {
+			int ok = 1;
+			for (i = 0; i < n; i++) {
+				int r = sig_state(hs[i], 0, &ab);
+				if (r < 0) {
+					SetLastError(ERR_INVALID_HANDLE);
+					return WAIT_FAILED;
+				}
+				if (!r)
+					ok = 0;
+			}
+			if (ok) {
+				for (i = 0; i < n; i++)
+					sig_state(hs[i], 1, &ab);
+				return ab ? WAIT_ABANDONED : 0;
+			}
+		} else {
+			for (i = 0; i < n; i++) {
+				int r = sig_state(hs[i], 1, &ab);
+				if (r < 0) {
+					SetLastError(ERR_INVALID_HANDLE);
+					return WAIT_FAILED;
+				}
+				if (r)
+					return (ab ? WAIT_ABANDONED : 0) + i;
+			}
+		}
+		if (ms != INFINITE && timeGetTime() - start >= ms)
+			return WAIT_TIMEOUT;
+		wait_yield();
+	}
+}
+
+STD unsigned WaitForSingleObject(void *h, unsigned ms)
+{
+	return WaitForMultipleObjects(1, &h, 0, ms);
+}
+
+STD void Sleep(unsigned ms)
+{
+	unsigned start;
+
+	thr_init();
+	if (ms == 0) {
+		wait_yield();
+		return;
+	}
+	start = timeGetTime();
+	while (ms == INFINITE || timeGetTime() - start < ms)
+		wait_yield();
+}
+
+STD unsigned GetTickCount(void)
+{
+	return timeGetTime();
 }
 
 /* CRITICAL_SECTION: only the first two dwords are used (owner id, count). */
@@ -308,6 +594,17 @@ const struct k32_entry k32_thread_table[] = {
 	{ "SuspendThread", (void *)SuspendThread },
 	{ "SetThreadPriority", (void *)SetThreadPriority },
 	{ "CreateMutexA", (void *)CreateMutexA },
+	{ "CreateEventA", (void *)CreateEventA },
+	{ "CreateSemaphoreA", (void *)CreateSemaphoreA },
+	{ "SetEvent", (void *)SetEvent },
+	{ "ResetEvent", (void *)ResetEvent },
+	{ "PulseEvent", (void *)PulseEvent },
+	{ "ReleaseMutex", (void *)ReleaseMutex },
+	{ "ReleaseSemaphore", (void *)ReleaseSemaphore },
+	{ "WaitForSingleObject", (void *)WaitForSingleObject },
+	{ "WaitForMultipleObjects", (void *)WaitForMultipleObjects },
+	{ "Sleep", (void *)Sleep },
+	{ "GetTickCount", (void *)GetTickCount },
 	{ "InitializeCriticalSection", (void *)InitializeCriticalSection },
 	{ "EnterCriticalSection", (void *)EnterCriticalSection },
 	{ "LeaveCriticalSection", (void *)LeaveCriticalSection },

@@ -34,6 +34,16 @@ API(unsigned long) ResumeThread(HANDLE);
 API(unsigned long) SuspendThread(HANDLE);
 API(int) SetThreadPriority(HANDLE, int);
 API(HANDLE) CreateMutexA(void *, int, const char *);
+API(HANDLE) CreateEventA(void *, int, int, const char *);
+API(HANDLE) CreateSemaphoreA(void *, long, long, const char *);
+API(int) SetEvent(HANDLE);
+API(int) ResetEvent(HANDLE);
+API(int) ReleaseMutex(HANDLE);
+API(int) ReleaseSemaphore(HANDLE, long, long *);
+API(unsigned long) WaitForSingleObject(HANDLE, unsigned long);
+API(unsigned long) WaitForMultipleObjects(unsigned long, const HANDLE *, int, unsigned long);
+API(void) Sleep(unsigned long);
+API(unsigned long) GetTickCount(void);
 API(void) InitializeCriticalSection(void *);
 API(void) EnterCriticalSection(void *);
 API(void) LeaveCriticalSection(void *);
@@ -1091,6 +1101,144 @@ static int t_thread(void)
 	return CloseHandle(m1) != 0;
 }
 
+static HANDLE g_ev[3];
+
+static unsigned long __stdcall sync_worker(void *p)
+{
+	unsigned long i, mode = (unsigned long)p;
+
+	if (mode == 0) {		/* set event 0 after a delay */
+		Sleep(30);
+		SetEvent(g_ev[0]);
+	} else if (mode == 1) {		/* take the mutex in ev[2], die holding it */
+		WaitForSingleObject(g_ev[2], 5000);
+		SetEvent(g_ev[0]);
+		WaitForSingleObject(g_ev[1], 5000);	/* set by main */
+	} else if (mode == 2) {		/* blocked on a semaphore, then count */
+		if (WaitForSingleObject(g_ev[2], 5000) == 0)
+			cnt[2]++;
+	}
+	for (i = 0; i < 1000; i++)
+		;
+	return 7;
+}
+
+#define TMO 258ul
+
+static int t_sync(void)
+{
+	HANDLE ev, ae, sem, mx, th, h2[2];
+	unsigned long t0, t1, tid;
+	long prev;
+
+	/* manual-reset event */
+	ev = CreateEventA(0, 1, 0, 0);
+	if (!ev || WaitForSingleObject(ev, 0) != TMO)
+		return 0;
+	if (!SetEvent(ev) || WaitForSingleObject(ev, 0) != 0 || WaitForSingleObject(ev, 0) != 0)
+		return 0;
+	if (!ResetEvent(ev) || WaitForSingleObject(ev, 0) != TMO)
+		return 0;
+	/* auto-reset event, initially set */
+	ae = CreateEventA(0, 0, 1, 0);
+	if (!ae || WaitForSingleObject(ae, 0) != 0 || WaitForSingleObject(ae, 0) != TMO)
+		return 0;
+	/* named event reports 183 on the second create */
+	SetLastError(0);
+	h2[0] = CreateEventA(0, 1, 0, "K32TEST_EVENT");
+	if (!h2[0] || GetLastError() == 183)
+		return 0;
+	h2[1] = CreateEventA(0, 1, 0, "K32TEST_EVENT");
+	if (!h2[1] || GetLastError() != 183)
+		return 0;
+	CloseHandle(h2[1]);
+	CloseHandle(h2[0]);
+	/* semaphore */
+	sem = CreateSemaphoreA(0, 1, 2, 0);
+	if (!sem || WaitForSingleObject(sem, 0) != 0 || WaitForSingleObject(sem, 0) != TMO)
+		return 0;
+	prev = -1;
+	if (!ReleaseSemaphore(sem, 2, &prev) || prev != 0)
+		return 0;
+	SetLastError(0);
+	if (ReleaseSemaphore(sem, 1, 0) || GetLastError() != 298)
+		return 0;
+	if (WaitForSingleObject(sem, 0) != 0 || WaitForSingleObject(sem, 0) != 0 ||
+	    WaitForSingleObject(sem, 0) != TMO)
+		return 0;
+	/* mutex: recursive, not-owner error */
+	mx = CreateMutexA(0, 1, 0);
+	if (!mx || WaitForSingleObject(mx, 0) != 0)
+		return 0;
+	if (!ReleaseMutex(mx) || !ReleaseMutex(mx))
+		return 0;
+	SetLastError(0);
+	if (ReleaseMutex(mx) || GetLastError() != 288)
+		return 0;
+	/* invalid handle */
+	SetLastError(0);
+	if (WaitForSingleObject((HANDLE)0, 0) != 0xFFFFFFFFul || GetLastError() != 6)
+		return 0;
+	/* multiple: any returns the index, all needs every one */
+	h2[0] = ev;
+	h2[1] = ae;
+	SetEvent(ae);
+	if (WaitForMultipleObjects(2, h2, 0, 0) != 1)
+		return 0;
+	if (WaitForMultipleObjects(2, h2, 1, 0) != TMO)
+		return 0;
+	SetEvent(ev);
+	SetEvent(ae);
+	if (WaitForMultipleObjects(2, h2, 1, 0) != 0 || WaitForSingleObject(ae, 0) != TMO)
+		return 0;
+	ResetEvent(ev);
+	/* Sleep takes about the requested time */
+	t0 = GetTickCount();
+	Sleep(100);
+	t1 = GetTickCount() - t0;
+	if (t1 < 90 || t1 > 600)
+		return 0;
+	/* a thread sets an event while main blocks in the wait */
+	g_ev[0] = ev;
+	th = CreateThread(0, 0, sync_worker, (void *)0, 0, &tid);
+	if (!th || WaitForSingleObject(ev, 5000) != 0)
+		return 0;
+	if (WaitForSingleObject(th, 5000) != 0)	/* thread handle signals at exit */
+		return 0;
+	CloseHandle(th);
+	ResetEvent(ev);
+	/* mutex held by another thread: timeout; when that thread dies, abandoned */
+	g_ev[1] = ae;
+	ResetEvent(ae);
+	g_ev[2] = CreateMutexA(0, 0, 0);
+	th = CreateThread(0, 0, sync_worker, (void *)1, 0, 0);
+	if (!th || WaitForSingleObject(ev, 5000) != 0)	/* worker owns the mutex now */
+		return 0;
+	if (WaitForSingleObject(g_ev[2], 20) != TMO)
+		return 0;
+	SetEvent(ae);
+	if (WaitForSingleObject(th, 5000) != 0)
+		return 0;
+	if (WaitForSingleObject(g_ev[2], 0) != 0x80)
+		return 0;
+	ReleaseMutex(g_ev[2]);
+	CloseHandle(g_ev[2]);
+	/* two threads blocked on one semaphore each get one release */
+	cnt[2] = 0;
+	g_ev[2] = CreateSemaphoreA(0, 0, 4, 0);
+	th = CreateThread(0, 0, sync_worker, (void *)2, 0, 0);
+	h2[0] = CreateThread(0, 0, sync_worker, (void *)2, 0, 0);
+	if (!th || !h2[0])
+		return 0;
+	Sleep(20);
+	if (cnt[2] != 0)
+		return 0;
+	ReleaseSemaphore(g_ev[2], 2, 0);
+	if (WaitForSingleObject(th, 5000) != 0 || WaitForSingleObject(h2[0], 5000) != 0)
+		return 0;
+	return cnt[2] == 2;
+}
+
 void __stdcall start(void)
 {
 	report("heap", t_heap());
@@ -1122,6 +1270,7 @@ void __stdcall start(void)
 	report("time", t_time());
 	report("process", t_process());
 	report("thread", t_thread());
+	report("sync", t_sync());
 	if (!failed)
 		out("K32 ALL OK\r\n");
 	ExitProcess(failed);
