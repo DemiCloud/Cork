@@ -10,6 +10,7 @@ void dos_close(int h);
 void dos_write(const char *s, unsigned n);
 void dos_puts(const char *s);
 void dos_exit(int code);
+void dos_report_mem(const char *when);
 
 /* Generic INT 21h: all four registers in and out (results masked to 16
  * bits). Returns 0 on success, else the DOS error code (nonzero). */

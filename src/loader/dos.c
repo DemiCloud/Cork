@@ -6,6 +6,7 @@
 #include "trace.h"
 #include "util.h"
 #include "irq.h"
+#include "dpmi.h"
 #include "input.h"
 #include "vbe.h"
 
@@ -79,6 +80,19 @@ void dos_puts(const char *s)
 	dos_write(s, strlen(s));
 }
 
+/* Tracing: DPMI free memory, printed at start and exit. */
+void dos_report_mem(const char *when)
+{
+	unsigned pg = 0, big = dpmi_largest_free(&pg);
+	dos_puts("DPMI ");
+	dos_puts(when);
+	dos_puts(" largest free ");
+	put_dec(big);
+	dos_puts(" pages ");
+	put_dec(pg);
+	dos_puts("\r\n");
+}
+
 void dos_exit(int code)
 {
 	int restored;
@@ -87,6 +101,7 @@ void dos_exit(int code)
 	if (trace_on) {
 		unsigned t0 = irq_ticks;
 		prof_dump();
+		dos_report_mem("exit");
 		dos_puts("EXIT ");
 		put_dec((unsigned)code);
 		dos_puts("\r\n");

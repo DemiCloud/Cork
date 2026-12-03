@@ -42,6 +42,8 @@ void __stdcall start(unsigned psp)
 
 	loader_psp = psp;
 	trace_init();
+	if (trace_on)
+		dos_report_mem("start");
 	dos_puts("C OK\r\n");
 
 	h = dos_open("LOADER.BIN");

@@ -237,7 +237,41 @@ static STD unsigned long w_SearchPathA(const char *path, const char *file, const
 	return v;
 }
 
+extern void *HeapCreate(unsigned long, unsigned long, unsigned long) STD;
+extern void *HeapAlloc(void *, unsigned long, unsigned long) STD;
+extern void *GlobalAlloc(unsigned, unsigned long) STD;
+
+static STD void *w_HeapCreate(unsigned long o, unsigned long i, unsigned long m)
+{
+	void *v = HeapCreate(o, i, m);
+	dbegin("HeapCreate"); dhex(o); dos_puts(" init="); dhex(i);
+	dos_puts(" max="); dhex(m); dend((unsigned)v);
+	return v;
+}
+
+/* Only large allocations are worth a line. */
+static STD void *w_HeapAlloc(void *h, unsigned long f, unsigned long n)
+{
+	void *v = HeapAlloc(h, f, n);
+	if (n >= 0x10000) {
+		dbegin("HeapAlloc"); dhex(n); dend((unsigned)v);
+	}
+	return v;
+}
+
+static STD void *w_GlobalAlloc(unsigned f, unsigned long n)
+{
+	void *v = GlobalAlloc(f, n);
+	if (n >= 0x10000) {
+		dbegin("GlobalAlloc"); dhex(n); dend((unsigned)v);
+	}
+	return v;
+}
+
 static const struct { const char *name; void *fn; } wrappers[] = {
+	{ "HeapCreate", (void *)w_HeapCreate },
+	{ "HeapAlloc", (void *)w_HeapAlloc },
+	{ "GlobalAlloc", (void *)w_GlobalAlloc },
 	{ "GetDriveTypeA", (void *)w_GetDriveTypeA },
 	{ "GetVolumeInformationA", (void *)w_GetVolumeInformationA },
 	{ "CreateFileA", (void *)w_CreateFileA },

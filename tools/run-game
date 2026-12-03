@@ -6,6 +6,7 @@
 # PRE_BAT='cmd' env: one DOS command to run before the game (diagnostics).
 # INP=file env: stage it as DOSPE.INP, scripted mouse lines "MS X Y BUTTONS".
 # EXTRA=dir env: copy its contents over the C: root (e.g. saved games from an earlier run).
+# MEM=KB env: mem_size in DOS.YML (DOSBox Pure default 16384 leaves a game ~4 MB).
 # TRACE=1 env: create DOSPE.TRC so the loader logs every import call (T name [xN]).
 # Needs: make -C src/stub shell, ../doszer. Work files go under OUT.
 set -e
@@ -20,7 +21,7 @@ mkdir -p "$out"; w="$out/game.dosz"; t="$out/tmp"
 rm -rf "$w" "$t"; mkdir -p "$t"; cp "$src" "$w"
 unzip -q -p "$w" DOSZ.TOML | tr -d '\0' > "$t/orig.toml"
 python3 -I - "$t/orig.toml" "$t/DOSZ.TOML" <<'P'
-import re,sys
+import os,re,sys
 out=[];sect='';skip=False
 for l in open(sys.argv[1],encoding='utf-8').read().split('\n'):
     m=re.match(r'\s*\[+([^\]]*)\]+',l)
@@ -31,6 +32,8 @@ for l in open(sys.argv[1],encoding='utf-8').read().split('\n'):
     if re.match(r'\s*\[boot\]',l): out.append("shell = 'dospe/dospe'")
 txt='\n'.join(out)
 if '[boot]' not in txt: txt+="\n[boot]\nshell = 'dospe/dospe'\n"
+if os.environ.get('MEM') and '[machine]' not in txt:
+    txt+="\n[machine]\nmem_size = %s\n" % os.environ['MEM']
 open(sys.argv[2],'w').write(txt)
 P
 printf 'S*dospe/dospe' > "$t/AUTOBOOT.DBP"
@@ -42,6 +45,10 @@ cp "$root/src/loader/build/LOADER.BIN" "$t/LOADER.BIN"   # stub opens it from cw
   [ -n "$INP" ] && cp "$INP" "stage/$dir/DOSPE.INP"
   [ -n "$EXTRA" ] && cp -r "$EXTRA"/. stage/
   cp AUTOBOOT.DBP DOSZ.TOML AUTOEXEC.BAT stage/
+  if [ -n "$MEM" ]; then
+    unzip -q -p "$w" DOS.YML | tr -d '\0' | grep -v '^mem_size' > stage/DOS.YML
+    printf 'mem_size: %s\n' "$MEM" >> stage/DOS.YML
+  fi
   cd stage && zip -q -r "$w" . )
 rm -rf "$out/shots" "$out/saves"; mkdir -p "$out/shots"
 (cd "$doszer" && DOSZER_PROBE_SYSTEM="$sys" DOSZER_PROBE_CONTENT="$w" DOSZER_PROBE_OUT="$out/shots" \

@@ -76,3 +76,26 @@ void *dpmi_map_phys(unsigned phys, unsigned size)
 	);
 	return cf ? 0 : (void *)(((bx & 0xffffu) << 16) | (cx & 0xffffu));
 }
+
+/* AX=0500h: largest free block and free linear/physical pages (0 on error). */
+unsigned dpmi_largest_free(unsigned *free_pages)
+{
+	unsigned info[12];
+	unsigned ax;
+	unsigned char cf;
+	int i;
+	for (i = 0; i < 12; i++)
+		info[i] = 0xffffffffu;
+	__asm__ volatile (
+		"int $0x31\n\t"
+		"setc %1"
+		: "=a"(ax), "=m"(cf)
+		: "0"(0x0500), "D"(info)
+		: "memory", "cc"
+	);
+	if (cf)
+		return 0;
+	if (free_pages)
+		*free_pages = info[5];	/* free pages of memory (linear space) */
+	return info[0];
+}

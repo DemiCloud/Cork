@@ -5,6 +5,8 @@
 
 void *dpmi_alloc(unsigned size);
 void *dpmi_alloc_at(unsigned addr, unsigned size);
+/* Largest free block in bytes (AX=0500h); *free_pages gets free linear pages. */
+unsigned dpmi_largest_free(unsigned *free_pages);
 
 /* Real-mode call structure of INT 31h AX=0300h (offsets: EDI 0, ESI 4, EBP 8,
  * EBX 16, EDX 20, ECX 24, EAX 28, flags 32, ES 34, DS 36). */
