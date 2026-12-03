@@ -18,8 +18,10 @@ subset that game imports: KERNEL32, USER32, GDI32, WINMM, DDRAW and DSOUND
 first. It draws to one fullscreen VESA surface and plays sound through the
 SB16.
 
-It ships as a doszer runtime: a shell in the system directory holding the
-loader and its DLLs. A game's archive names the shell, and its
+It ships as one ready-to-use file, `dospe.dosz` (`make` builds
+`dist/dospe.dosz`; a tagged GitHub release attaches it). Drop it in the
+system (bios) directory. It is a doszer runtime (a shell) providing
+`win95` and `dospe`; see `src/stub/runtime/RUNTIME.TOML`. A game's archive names the shell, and its
 `WINDOWS.BAT` runs `LOADER.EXE GAME.EXE`. See `docs/doszer.md`.
 
 ## Why

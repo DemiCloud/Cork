@@ -16,10 +16,10 @@
   nothing of doszer at run time.
 
 doszer (`../doszer`, the reference implementation of the DOSZ Manifest
-Specification) builds `.dosz` archives for DOSBox Pure. This project would be
+Specification) builds `.dosz` archives for DOSBox Pure. This project is
 one of its **runtimes**.
 
-## doszer's runtimes, as agreed (2026-11-30, not yet implemented)
+## doszer's runtimes, as agreed (2026-11-30; spec section 13)
 
 - Runtimes: built-in DOS (implicit), shell (a Windows 3.x archive), OS image
   (Windows 9x VHD or IMG).
@@ -69,3 +69,14 @@ These stay in doszer:
 - Probing whether DOSBox Pure works with `C_DBP_ENABLE_IDE_ATA` turned on
   (the only route to ReactOS or Linux runtimes; any change must come from
   upstream, which is the user's call to raise).
+
+## What dospe.dosz declares
+
+- `RUNTIME.TOML`: `name = "dospe"`, `provides = ["win95", "dospe"]`,
+  `license = "LGPL-2.1-or-later"`. `win95` lets doszer accept games whose PE
+  header asks for 4.0; the custom `dospe` tag marks it as a subset. It does
+  not claim `win98` or `win31`.
+- Archive per spec section 8: sorted entries, 1980-01-01 timestamps, no
+  directory entries or extra fields, `DOSZ.TOML` padded to 4096 bytes.
+  `tools/mkdosz.py` writes it, so equal inputs give an identical file.
+- No `WINDOWS.BAT` or `AUTOEXEC.BAT`: the game's archive supplies them.

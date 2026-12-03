@@ -1,0 +1,3 @@
+name = "dospe"
+provides = ["win95", "dospe"]
+license = "LGPL-2.1-or-later"
