@@ -13,7 +13,7 @@
 #define STD __attribute__((stdcall))
 #define THUNK 24
 #define POOL 65536
-#define MAXLINES 40000
+#define MAXLINES 150000
 
 int trace_on;
 void trace_log(const char *name);
@@ -22,6 +22,24 @@ static const char *pend;	/* collapsed name awaiting output */
 static unsigned pend_n;
 static unsigned lines;
 static int busy;
+
+/* Per-name call counts (by name pointer). A name seen more than HOTMAX
+ * times is only logged every HOTEVERY calls, as "T name #N". */
+#define HOTMAX 100
+#define HOTEVERY 200000
+#define HOTSLOTS 512
+static const char *hot_name[HOTSLOTS];
+static unsigned hot_cnt[HOTSLOTS];
+
+static unsigned hot_count(const char *name)
+{
+	unsigned i = ((unsigned)name >> 2) * 2654435761u >> 23;
+	while (hot_name[i % HOTSLOTS] && hot_name[i % HOTSLOTS] != name)
+		i++;
+	i %= HOTSLOTS;
+	hot_name[i] = name;
+	return ++hot_cnt[i];
+}
 
 void trace_init(void)
 {
@@ -67,6 +85,21 @@ void trace_log(const char *name)
 	if (busy)
 		return;
 	busy = 1;
+	if (pend != name) {
+		unsigned n = hot_count(name);
+		if (n > HOTMAX) {
+			if (n % HOTEVERY == 0) {
+				trace_flush();
+				dos_puts("T ");
+				dos_puts(name);
+				dos_puts(" #");
+				put_dec(n);
+				dos_puts("\r\n");
+			}
+			busy = 0;
+			return;
+		}
+	}
 	if (pend == name) {
 		pend_n++;
 	} else {

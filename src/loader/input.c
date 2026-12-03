@@ -4,6 +4,8 @@
  * state and window messages happens in input_poll, called from built-ins. */
 #include "input.h"
 #include "util.h"
+#include "dos.h"
+#include "irq.h"
 
 int u32_post(void *hwnd, unsigned msg, unsigned wp, long lp);
 void *u32_key_target(void);
@@ -294,6 +296,48 @@ void input_inject(unsigned sc)
 	decode(sc);
 }
 
+/* ---- scripted mouse (dev harness) ----
+ * If DOSPE.INP exists in the current directory, its lines "MS X Y B" (decimal;
+ * MS = milliseconds since start, B = button mask) replace the INT 33h state
+ * once irq_ticks reaches MS. Headless probes cannot move a mouse. */
+#define INPMAX 64
+static struct { unsigned ms, x, y, b; } inp[INPMAX];
+static unsigned inp_n, inp_i;
+static int inp_ok;
+
+static void inp_load(void)
+{
+	static char buf[2048];
+	unsigned n = 0, i = 0, v[4], k = 0, have = 0;
+	int h = dos_open("DOSPE.INP");
+	inp_ok = 1;
+	if (h < 0)
+		return;
+	n = (unsigned)dos_read(h, buf, sizeof buf - 1);
+	dos_close(h);
+	if ((int)n < 0)
+		return;
+	for (i = 0; i <= n; i++) {
+		char c = i < n ? buf[i] : '\n';
+		if (c >= '0' && c <= '9') {
+			if (k < 4) { v[k] = (have ? v[k] : 0) * 10 + (unsigned)(c - '0'); have = 1; }
+		} else {
+			if (have) k++;
+			have = 0;
+			if (c == '\n') {
+				if (k == 4 && inp_n < INPMAX) {
+					inp[inp_n].ms = v[0]; inp[inp_n].x = v[1];
+					inp[inp_n].y = v[2]; inp[inp_n].b = v[3];
+					inp_n++;
+				}
+				k = 0;
+			}
+		}
+	}
+	if (inp_n)
+		mouse_ok = 1;
+}
+
 /* ---- mouse ---- */
 static void mouse_poll(void)
 {
@@ -303,9 +347,19 @@ static void mouse_poll(void)
 	static const unsigned dn[3] = { WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN };
 	static const unsigned upm[3] = { WM_LBUTTONUP, WM_RBUTTONUP, WM_MBUTTONUP };
 	static const unsigned mkf[3] = { 1, 2, 0x10 };
+	if (!inp_ok)
+		inp_load();
 	if (!mouse_ok)
 		return;
-	int33(&ax, &bx, &cx, &dx);
+	if (inp_n) {
+		static unsigned sx, sy, sb;
+		while (inp_i < inp_n && inp[inp_i].ms <= irq_ticks) {
+			sx = inp[inp_i].x; sy = inp[inp_i].y; sb = inp[inp_i].b;
+			inp_i++;
+		}
+		bx = sb; cx = sx; dx = sy;
+	} else
+		int33(&ax, &bx, &cx, &dx);
 	b = bx & 7;
 	x = (long)(cx & 0xffff);
 	y = (long)(dx & 0xffff);
