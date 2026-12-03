@@ -77,6 +77,7 @@ API(int) VirtualFree(void *, unsigned long, unsigned long);
 API(void) GetSystemInfo(void *);
 API(int) GetLocaleInfoA(unsigned long, unsigned long, char *, int);
 API(int) SystemTimeToFileTime(const void *, unsigned long *);
+API(int) FileTimeToSystemTime(const unsigned long *, unsigned short *);
 API(HANDLE) CreateFileMappingA(HANDLE, void *, unsigned long, unsigned long, unsigned long, const char *);
 API(void *) MapViewOfFile(HANDLE, unsigned long, unsigned long, unsigned long, unsigned long);
 API(int) UnmapViewOfFile(void *);
@@ -1033,6 +1034,15 @@ static int t_ext(void)
 		return 0;
 	if (!SystemTimeToFileTime(st, ft) || ft[1] != 0x019DB1DEul || ft[0] != 0xD53E8000ul)
 		return 0;
+	{
+		unsigned short rt[8];
+		int i;
+		if (!FileTimeToSystemTime(ft, rt))
+			return 0;
+		for (i = 0; i < 8; i++)
+			if (rt[i] != st[i])
+				return 0;
+	}
 	m = CreateFileMappingA((HANDLE)-1, 0, 4, 0, 8192, 0);
 	if (!m)
 		return 0;

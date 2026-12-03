@@ -1490,8 +1490,10 @@ STD int GetDIBits(void *hdc, void *hbm, unsigned start, unsigned nlines, void *b
 }
 
 #define E(n) { #n, (void *)n }
+STD unsigned GdiSetBatchLimit(unsigned n) { (void)n; return 1; }
+
 const struct k32_entry gdi_table[] = {
-	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
+	E(GdiSetBatchLimit),	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
 	E(CreatePalette), E(DeleteDC), E(DeleteObject), E(DospeVbePaletteEntry),
 	E(DospeVbeReadPixel), E(DospeVbeStatus), E(DPtoLP), E(GetDeviceCaps),
 	E(GetMapMode), E(GetStockObject), E(RealizePalette), E(SelectObject),

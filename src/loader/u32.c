@@ -1074,6 +1074,28 @@ __attribute__((cdecl)) int wsprintfA(char *out, const char *fmt, ...)
 	return n;
 }
 
+STD int wvsprintfA(char *out, const char *fmt, void *args)
+{
+	return fmt_v(out, fmt, (__builtin_va_list)args);
+}
+
+STD void *GetLastActivePopup(void *hwnd) { return hwnd; }
+STD unsigned RegisterClassExA(const unsigned *wcex) { return RegisterClassA(wcex + 1); }
+STD unsigned WaitForInputIdle(void *proc, unsigned ms) { (void)proc; (void)ms; return 0; }
+
+/* Icons and cursors only; bitmaps (and LR_LOADFROMFILE) are not supported. */
+STD void *LoadImageA(void *hinst, const char *name, unsigned type, int cx, int cy, unsigned flags)
+{
+	(void)cx; (void)cy;
+	if (flags & 0x10)
+		return 0;
+	if (type == 1)
+		return LoadIconA(hinst, name);
+	if (type == 2)
+		return LoadCursorA(hinst, name);
+	return 0;
+}
+
 /* ---- window queries ---- */
 STD int IsWindow(void *hwnd) { return hwnd == DESKTOP || W(hwnd) != 0; }
 STD void *GetDesktopWindow(void) { return DESKTOP; }
@@ -1572,7 +1594,8 @@ const struct k32_entry u32_table[] = {
 	E(GetWindowTextA), E(SetWindowTextA), E(GetWindowTextLengthA), E(GetWindowThreadProcessId),
 	E(IntersectRect), E(IsDialogMessageA), E(IsWindow), E(IsWindowEnabled), E(IsWindowVisible),
 	E(LoadStringA), E(OffsetRect), E(PostMessageA), E(PostQuitMessage), E(PtInRect),
-	E(SetActiveWindow), E(SetRect), E(wsprintfA),
+	E(SetActiveWindow), E(wvsprintfA), E(GetLastActivePopup), E(RegisterClassExA),
+	E(WaitForInputIdle), E(LoadImageA), E(SetRect), E(wsprintfA),
 	E(AdjustWindowRect), E(BeginPaint), E(BringWindowToTop), E(CharToOemBuffA),
 	E(ClientToScreen), E(CloseClipboard), E(CreateCursor), E(CreateWindowExA),
 	E(DefWindowProcA), E(DestroyCursor), E(DestroyWindow), E(DialogBoxParamA),

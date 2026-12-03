@@ -5,6 +5,8 @@
 #include "k32.h"
 #include "irq.h"
 #include "util.h"
+#include "dos.h"
+#include "trace.h"
 
 #define STD __attribute__((stdcall))
 
@@ -533,6 +535,11 @@ STD void Sleep(unsigned ms)
 	unsigned start;
 
 	thr_init();
+	if (trace_on && ms > 1) {
+		dos_puts("Sleep ms=");
+		put_dec(ms);
+		dos_puts("\r\n");
+	}
 	if (ms == 0) {
 		wait_yield();
 		return;

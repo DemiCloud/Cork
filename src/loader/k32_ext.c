@@ -3,6 +3,8 @@
  * info, system info, temp names, interlocked ops, MulDiv, process stubs. */
 #include "k32.h"
 #include "util.h"
+#include "dos.h"
+#include "trace.h"
 
 #define STD __attribute__((stdcall))
 #define INVALID_HANDLE ((void *)-1)
@@ -15,7 +17,8 @@ STD unsigned long GetEnvironmentVariableA(const char *name, char *buf, unsigned 
 
 struct fmap {
 	int used;	/* slot in use */
-	int open;	/* handle not yet closed */
+	int open;	/* handles not yet closed */
+	char name[64];	/* named mappings are shared by every creator */
 	int views;
 	unsigned char *data;
 	unsigned long size;
@@ -44,7 +47,7 @@ STD unsigned long GetFileSize(void *h, unsigned long *hi)
 
 static void map_release(struct fmap *m)
 {
-	if (!m->open && m->views == 0) {
+	if (m->open <= 0 && m->views == 0) {
 		HeapFree(0, 0, m->data);
 		m->used = 0;
 	}
@@ -54,9 +57,9 @@ int k32_map_close(void *h)
 {
 	struct fmap *m = h;
 
-	if (m < maps || m >= maps + 16 || !m->used || !m->open)
+	if (m < maps || m >= maps + 16 || !m->used || m->open <= 0)
 		return 0;
-	m->open = 0;
+	m->open--;
 	map_release(m);
 	return 1;
 }
@@ -67,10 +70,18 @@ STD void *CreateFileMappingA(void *file, void *sa, unsigned long prot, unsigned 
 	struct fmap *m;
 	unsigned long fsz = 0, size = lo, got, pos, i;
 
-	(void)sa; (void)prot; (void)name;
+	(void)sa; (void)prot;
 	if (hi) {
 		SetLastError(8);
 		return 0;
+	}
+	if (name && *name) {
+		for (m = maps; m < maps + 16; m++)
+			if (m->used && m->open > 0 && strcmp(m->name, name) == 0) {
+				m->open++;
+				SetLastError(0xB7);	/* ERROR_ALREADY_EXISTS */
+				return m;
+			}
 	}
 	for (m = maps; m < maps + 16 && m->used; m++)
 		;
@@ -113,6 +124,13 @@ STD void *CreateFileMappingA(void *file, void *sa, unsigned long prot, unsigned 
 	m->open = 1;
 	m->views = 0;
 	m->size = size;
+	m->name[0] = 0;
+	if (name && strlen(name) < sizeof m->name) {
+		unsigned long k;
+		for (k = 0; (m->name[k] = name[k]) != 0; k++)
+			;
+	}
+	SetLastError(0);
 	return m;
 }
 
@@ -122,7 +140,7 @@ STD void *MapViewOfFile(void *h, unsigned long access, unsigned long hi, unsigne
 	struct fmap *m = h;
 
 	(void)access; (void)len;
-	if (m < maps || m >= maps + 16 || !m->used || !m->open || hi || lo >= m->size) {
+	if (m < maps || m >= maps + 16 || !m->used || m->open <= 0 || hi || lo >= m->size) {
 		SetLastError(6);
 		return 0;
 	}
@@ -207,11 +225,48 @@ STD int VirtualUnlock(void *p, unsigned long n)
 
 /* ---- process, system, misc ---- */
 
+extern void loader_restart(void) __attribute__((noreturn));
+const char *pe_module_path(unsigned base);
+unsigned pe_main_base(void);
+
+/* Nonzero when app names a program other than the running one. */
+static int cmd_is_other(const char *app)
+{
+	const char *me = pe_module_path(pe_main_base()), *a, *b;
+	if (!me)
+		return 1;
+	for (a = app, b = app; *a; a++)
+		if (*a == '\\' || *a == '/')
+			b = a + 1;
+	app = b;
+	for (a = me, b = me; *a; a++)
+		if (*a == '\\' || *a == '/')
+			b = a + 1;
+	for (; *app && *b; app++, b++)
+		if ((*app | 32) != (*b | 32))
+			return 1;
+	return *app != *b;
+}
+
 STD int CreateProcessA(const char *app, char *cmd, void *pa, void *ta, int inherit,
 		       unsigned long flags, void *env, const char *dir, void *si, void *pi)
 {
-	(void)app; (void)cmd; (void)pa; (void)ta; (void)inherit; (void)flags;
-	(void)env; (void)dir; (void)si; (void)pi;
+	if (trace_on) {
+		dos_puts("CreateProcessA app=");
+		dos_puts(app ? app : "(null)");
+		dos_puts(" cmd=");
+		dos_puts(cmd ? cmd : "(null)");
+		dos_puts("\r\n");
+	}
+	(void)pa; (void)ta; (void)inherit; (void)flags;
+	(void)env; (void)dir; (void)si;
+	if (app && !cmd_is_other(app)) {
+		/* One process only: a program starting a copy of itself (Diablo
+		 * does, to get a clean address space) becomes that copy. */
+		if (pi)
+			((unsigned long *)pi)[0] = ((unsigned long *)pi)[1] = 0x1000;
+		loader_restart();
+	}
 	SetLastError(2);
 	return 0;
 }
@@ -494,7 +549,204 @@ STD unsigned GetTempFileNameA(const char *path, const char *prefix, unsigned uni
 	return 0;
 }
 
+/* ---- second Diablo round: small environment and file helpers ---- */
+
+STD void *CreateFileA(const char *name, unsigned long access, unsigned long share,
+		      void *sa, unsigned long disp, unsigned long flags, void *tmpl);
+STD int ReadFile(void *h, void *buf, unsigned long n, unsigned long *got, void *ovl);
+STD int CloseHandle(void *h);
+STD unsigned long GetFileAttributesA(const char *name);
+
+STD char *lstrcpynA(char *dst, const char *src, int n)
+{
+	int i;
+	if (n <= 0)
+		return dst;
+	for (i = 0; i < n - 1 && src[i]; i++)
+		dst[i] = src[i];
+	dst[i] = 0;
+	return dst;
+}
+
+STD void *GetCurrentThread(void) { return (void *)-2; }
+
+STD unsigned long VirtualQuery(const void *addr, unsigned long *mbi, unsigned long len)
+{
+	unsigned long base = (unsigned long)addr & ~0xFFFul;
+	if (len < 28)
+		return 0;
+	mbi[0] = base;		/* BaseAddress */
+	mbi[1] = base;		/* AllocationBase */
+	mbi[2] = 4;		/* AllocationProtect: PAGE_READWRITE */
+	mbi[3] = 0x1000;	/* RegionSize */
+	mbi[4] = 0x1000;	/* State: MEM_COMMIT */
+	mbi[5] = 4;		/* Protect */
+	mbi[6] = 0x20000;	/* Type: MEM_PRIVATE */
+	return 28;
+}
+
+static unsigned long put_str(char *buf, unsigned long size, const char *s)
+{
+	unsigned long n = strlen(s);
+	if (size < n + 1)
+		return 0;
+	memcpy(buf, s, n + 1);
+	return n;
+}
+
+STD unsigned GetWindowsDirectoryA(char *buf, unsigned size)
+{
+	unsigned long n = strlen("C:\\WINDOWS");
+	if (size < n + 1)
+		return (unsigned)n + 1;
+	return (unsigned)put_str(buf, size, "C:\\WINDOWS");
+}
+
+STD int GetComputerNameA(char *buf, unsigned long *size)
+{
+	unsigned long n = put_str(buf, *size, "DOSPE");
+	if (!n) {
+		*size = 6;
+		SetLastError(111);	/* ERROR_BUFFER_OVERFLOW */
+		return 0;
+	}
+	*size = n;
+	return 1;
+}
+
+STD unsigned long GetLogicalDriveStringsA(unsigned long n, char *buf)
+{
+	if (n < 5)
+		return 5;
+	memcpy(buf, "C:\\\0\0", 5);
+	return 4;
+}
+
+STD int SetFileAttributesA(const char *name, unsigned long attr)
+{
+	(void)attr;
+	return GetFileAttributesA(name) != 0xFFFFFFFFul;
+}
+
+STD int CopyFileA(const char *src, const char *dst, int fail_exists)
+{
+	static char buf[4096];
+	void *in, *out;
+	unsigned long got, wrote;
+	in = CreateFileA(src, 0x80000000ul, 1, 0, 3, 0, 0);
+	if (in == INVALID_HANDLE)
+		return 0;
+	out = CreateFileA(dst, 0x40000000ul, 0, 0, fail_exists ? 1 : 2, 0, 0);
+	if (out == INVALID_HANDLE) {
+		CloseHandle(in);
+		return 0;
+	}
+	while (ReadFile(in, buf, sizeof buf, &got, 0) && got) {
+		if (!WriteFile(out, buf, got, &wrote, 0) || wrote != got)
+			break;
+	}
+	CloseHandle(in);
+	CloseHandle(out);
+	return 1;
+}
+
+/* OFSTRUCT: BYTE cBytes, fFixedDisk; WORD nErrCode; WORD res[2]; char szPathName[128] */
+STD int OpenFile(const char *name, unsigned char *of, unsigned style)
+{
+	void *h;
+	unsigned long access = 0x80000000ul, disp = 3;
+	unsigned n = strlen(name);
+	of[0] = 136;
+	of[1] = 1;
+	of[2] = of[3] = 0;
+	if (n > 127)
+		n = 127;
+	memcpy(of + 8, name, n);
+	of[8 + n] = 0;
+	if (style & 0x4000) {		/* OF_EXIST */
+		if (GetFileAttributesA(name) == 0xFFFFFFFFul) {
+			of[2] = 2;
+			return -1;
+		}
+		return 1;
+	}
+	if (style & 0x1000) {		/* OF_CREATE */
+		access = 0xC0000000ul;
+		disp = 2;
+	} else if (style & 3) {		/* OF_WRITE / OF_READWRITE */
+		access = (style & 2) ? 0xC0000000ul : 0x40000000ul;
+	}
+	h = CreateFileA(name, access, 1, 0, disp, 0, 0);
+	if (h == INVALID_HANDLE) {
+		of[2] = 2;
+		return -1;
+	}
+	return (int)h;
+}
+
+STD int FileTimeToLocalFileTime(const unsigned long *in, unsigned long *out)
+{
+	out[0] = in[0];		/* the clock is UTC */
+	out[1] = in[1];
+	return 1;
+}
+
+/* 64-bit / 32-bit divide without libgcc: *hi:*lo /= d, returns the remainder. */
+static unsigned div64(unsigned *hi, unsigned *lo, unsigned d)
+{
+	unsigned qh = *hi / d, r = *hi % d, ql;
+	__asm__ ("divl %4" : "=a"(ql), "=d"(r) : "a"(*lo), "d"(r), "r"(d));
+	*hi = qh;
+	*lo = ql;
+	return r;
+}
+
+STD int FileTimeToSystemTime(const unsigned long *ft, unsigned short *st)
+{
+	unsigned hi = ft[1], lo = ft[0], r, ms, rem, days;
+	r = div64(&hi, &lo, 10000);	/* ms since 1601 */
+	(void)r;
+	ms = div64(&hi, &lo, 1000);	/* seconds */
+	rem = div64(&hi, &lo, 86400);	/* days in lo */
+	days = lo;
+	unsigned y = 1601, m;
+	static const unsigned char mdays[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+	st[2] = (unsigned short)((days + 1) % 7);	/* 1601-01-01 was a Monday */
+	for (;;) {
+		unsigned yl = ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) ? 366 : 365;
+		if (days < yl)
+			break;
+		days -= yl;
+		y++;
+	}
+	for (m = 0; m < 12; m++) {
+		unsigned d = mdays[m] + (m == 1 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0));
+		if (days < d)
+			break;
+		days -= d;
+	}
+	st[0] = (unsigned short)y;
+	st[1] = (unsigned short)(m + 1);
+	st[3] = (unsigned short)(days + 1);
+	st[4] = (unsigned short)(rem / 3600);
+	st[5] = (unsigned short)(rem % 3600 / 60);
+	st[6] = (unsigned short)(rem % 60);
+	st[7] = (unsigned short)ms;
+	return 1;
+}
+
 const struct k32_entry k32_ext_table[] = {
+	{ "lstrcpynA", (void *)lstrcpynA },
+	{ "GetCurrentThread", (void *)GetCurrentThread },
+	{ "VirtualQuery", (void *)VirtualQuery },
+	{ "GetWindowsDirectoryA", (void *)GetWindowsDirectoryA },
+	{ "GetComputerNameA", (void *)GetComputerNameA },
+	{ "GetLogicalDriveStringsA", (void *)GetLogicalDriveStringsA },
+	{ "SetFileAttributesA", (void *)SetFileAttributesA },
+	{ "CopyFileA", (void *)CopyFileA },
+	{ "OpenFile", (void *)OpenFile },
+	{ "FileTimeToLocalFileTime", (void *)FileTimeToLocalFileTime },
+	{ "FileTimeToSystemTime", (void *)FileTimeToSystemTime },
 	{ "GetFileSize", (void *)GetFileSize },
 	{ "CreateFileMappingA", (void *)CreateFileMappingA },
 	{ "MapViewOfFile", (void *)MapViewOfFile },

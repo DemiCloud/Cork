@@ -5,6 +5,7 @@
 #include "dos.h"
 #include "pe.h"
 #include "util.h"
+#include "trace.h"
 
 #define STD __attribute__((stdcall))
 
@@ -93,6 +94,8 @@ STD void *LoadLibraryA(const char *name)
 {
 	unsigned b;
 	if (!name || !*name) {
+		if (trace_on)
+			dos_puts("LoadLibraryA (empty)\r\n");
 		SetLastError(126);
 		return 0;
 	}
@@ -101,6 +104,11 @@ STD void *LoadLibraryA(const char *name)
 	b = pe_load_library(name);
 	if (!b)
 		SetLastError(126);
+	if (trace_on) {
+		dos_puts("LoadLibraryA ");
+		dos_puts(name);
+		dos_puts(b ? " ok\r\n" : " FAILED\r\n");
+	}
 	return (void *)b;
 }
 

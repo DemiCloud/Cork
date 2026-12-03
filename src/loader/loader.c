@@ -8,6 +8,7 @@
 #include "util.h"
 #include "pe.h"
 #include "trace.h"
+#include "irq.h"
 
 #define STACK_SIZE (1024 * 1024)
 
@@ -30,6 +31,27 @@ static const char *exe_arg(unsigned psp, char *buf, unsigned size)
 	return n ? buf : 0;
 }
 
+static unsigned main_entry, main_sp;
+
+void run_main(void) __attribute__((noinline, used));
+void run_main(void)
+{
+	((void (*)(void))main_entry)();
+	pe_process_detach();
+	dos_exit(0);
+}
+
+/* Starts the program again from its entry point on a fresh stack (the
+ * image is not reloaded). Used when it launches a copy of itself. */
+void loader_restart(void)
+{
+	if (trace_on)
+		dos_puts("restart main\r\n");
+	__asm__ volatile ("movl %0, %%esp\n\tcall _run_main" : : "m"(main_sp));
+	for (;;)
+		;
+}
+
 void __stdcall start(unsigned psp)
 {
 	char name[64];
@@ -42,8 +64,10 @@ void __stdcall start(unsigned psp)
 
 	loader_psp = psp;
 	trace_init();
-	if (trace_on)
+	if (trace_on) {
 		dos_report_mem("start");
+		irq_start();	/* RTC for the profiler and watchdog */
+	}
 	dos_puts("C OK\r\n");
 
 	h = dos_open("LOADER.BIN");
@@ -70,9 +94,11 @@ void __stdcall start(unsigned psp)
 		/* The stub stack is the top of the 64K .COM segment; a Windows
 		 * main thread gets 1 MB. Run the entry on a bigger one. */
 		unsigned char *stk = (unsigned char *)dpmi_alloc(STACK_SIZE);
+		main_entry = entry;
 		if (stk != 0) {
 			static unsigned newsp;
 			newsp = (unsigned)stk + STACK_SIZE - 16;
+			main_sp = newsp;
 			__asm__ volatile (
 				"movl %%esp, %%ebx\n\t"
 				"movl %1, %%esp\n\t"

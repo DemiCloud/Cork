@@ -7,6 +7,7 @@
 int irq_start(void);
 int irq_running(void);
 extern unsigned prof_on;
+extern unsigned wd_limit;
 void prof_dump(void);	/* top EIP buckets to stdout */
 
 /* Disable the periodic interrupt and restore the old vector. Idempotent. */

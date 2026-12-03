@@ -19,7 +19,23 @@ STD void *FindExecutableA(const char *file, const char *dir, char *result)
 	return (void *)31;
 }
 
-const struct k32_entry shl_table[] = {
+/* No shell folders on DOS: fail so callers fall back to their own paths. */
+STD long SHGetSpecialFolderLocation(void *hwnd, int csidl, void **pidl)
+{
+	(void)hwnd; (void)csidl;
+	*pidl = 0;
+	return (long)0x80004005;	/* E_FAIL */
+}
+
+STD int SHGetPathFromIDListA(void *pidl, char *path)
+{
+	(void)pidl;
+	path[0] = 0;
+	return 0;
+}
+
+const struct k32_entry shl_table[] = { { "SHGetSpecialFolderLocation", (void *)SHGetSpecialFolderLocation },
+	{ "SHGetPathFromIDListA", (void *)SHGetPathFromIDListA },
 	{ "ShellExecuteA", (void *)ShellExecuteA },
 	{ "FindExecutableA", (void *)FindExecutableA },
 	{ 0, 0 }

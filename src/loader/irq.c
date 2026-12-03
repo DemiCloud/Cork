@@ -4,6 +4,7 @@
  * loads the flat data selector from a CS-relative variable. */
 #include "irq.h"
 #include "dos.h"
+#include "trace.h"
 #include "util.h"
 
 volatile unsigned irq_ticks;
@@ -68,6 +69,21 @@ void prof_dump(void)
 	}
 }
 
+/* Trace-mode watchdog: at tick wd_limit the interrupted guest is redirected
+ * into wd_exit, which reports where it was and exits. */
+unsigned wd_limit, wd_eip;
+void wd_tramp(void);
+void wd_exit(void)
+{
+	trace_flush();
+	dos_puts("WDOG eip=");
+	put_hex(wd_eip);
+	dos_puts("\r\n");
+	prof_dump();
+	dos_exit(9);
+}
+__asm__(".text\n.globl _wd_tramp\n_wd_tramp:\n\tcall _wd_exit\n");
+
 /* Set once a second thread exists; irq_want: a preemption is overdue. */
 volatile unsigned irq_active, irq_want;
 
@@ -100,11 +116,20 @@ __asm__(
 	"cmpw %ax, 44(%esp)\n\t"
 	"jne 11f\n\t"
 	"movl 40(%esp), %edx\n\t"
+	"movl $40, %ebx\n\t"
 	"jmp 12f\n"
 	"11:\tcmpw %ax, 56(%esp)\n\t"
 	"jne 10f\n\t"
-	"movl 52(%esp), %edx\n"
-	"12:\tmovl %edx, %ecx\n\t"
+	"movl 52(%esp), %edx\n\t"
+	"movl $52, %ebx\n"
+	"12:\tcmpl $0, _wd_limit\n\t"	/* watchdog: abort a hung guest */
+	"je 14f\n\t"
+	"movl _irq_ticks, %ecx\n\t"
+	"cmpl _wd_limit, %ecx\n\t"
+	"jne 14f\n\t"
+	"movl %edx, _wd_eip\n\t"
+	"movl $_wd_tramp, (%esp,%ebx)\n"
+	"14:\tmovl %edx, %ecx\n\t"
 	"subl _irq_klo, %ecx\n\t"
 	"cmpl $0x100000, %ecx\n\t"
 	"jae 13f\n\t"

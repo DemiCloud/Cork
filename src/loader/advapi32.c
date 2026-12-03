@@ -429,7 +429,20 @@ STD long RegFlushKey(void *key)
 	return ERR_OK;
 }
 
+STD int GetUserNameA(char *buf, unsigned long *size)
+{
+	if (*size < 7) {
+		*size = 7;
+		SetLastError(122);	/* ERROR_INSUFFICIENT_BUFFER */
+		return 0;
+	}
+	memcpy(buf, "Player", 7);
+	*size = 7;
+	return 1;
+}
+
 const struct k32_entry adv_table[] = {
+	{ "GetUserNameA", (void *)GetUserNameA },
 	{ "RegOpenKeyExA", (void *)RegOpenKeyExA },
 	{ "RegOpenKeyA", (void *)RegOpenKeyA },
 	{ "RegCreateKeyExA", (void *)RegCreateKeyExA },
