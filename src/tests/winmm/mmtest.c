@@ -572,6 +572,7 @@ void __stdcall start(void)
 	report("period", t_period());
 	report("periodic", t_periodic());
 	report("oneshot", t_oneshot());
+	report("time2", t_time());	/* RTC-driven clock after the timers started it */
 	report("wcaps", t_wcaps());
 	report("wopen", t_wopen());
 	report("wplay", t_wplay());

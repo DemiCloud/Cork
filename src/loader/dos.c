@@ -81,10 +81,23 @@ void dos_puts(const char *s)
 
 void dos_exit(int code)
 {
+	int restored;
 	trace_flush();
+	restored = vbe_shutdown();
+	if (trace_on) {
+		unsigned t0 = irq_ticks;
+		prof_dump();
+		dos_puts("EXIT ");
+		put_dec((unsigned)code);
+		dos_puts("\r\n");
+		if (restored)
+			dos_puts("VBE restored\r\n");
+		/* Linger ~2 s so a headless probe can capture the final screen. */
+		while (irq_running() && irq_ticks - t0 < 2048)
+			;
+	}
 	input_stop();
 	irq_stop();
-	vbe_shutdown();
 	__asm__ volatile (
 		"int $0x21"
 		:

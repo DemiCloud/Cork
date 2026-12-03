@@ -5,6 +5,9 @@
 
 /* Hook INT 70h and enable the RTC periodic interrupt (1024 Hz). 0 on success. */
 int irq_start(void);
+int irq_running(void);
+extern unsigned prof_on;
+void prof_dump(void);	/* top EIP buckets to stdout */
 
 /* Disable the periodic interrupt and restore the old vector. Idempotent. */
 void irq_stop(void);

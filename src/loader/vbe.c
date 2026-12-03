@@ -4,6 +4,10 @@
 #include "vbe.h"
 #include "dpmi.h"
 #include "gdi32.h"
+#include "trace.h"
+#include "dos.h"
+#include "irq.h"
+#include "util.h"
 
 #define SCR_W 640
 #define SCR_H 480
@@ -109,10 +113,28 @@ int vbe_present_init(void)
 	return 1;
 }
 
+/* Tracing only: present calls per second of RTC ticks, as "FPS n". */
+static void fps_tick(void)
+{
+	static unsigned count, last, secs;
+	count++;
+	if (irq_ticks - last >= 1024) {
+		dos_puts("FPS ");
+		put_dec(count);
+		dos_puts(" @");
+		put_dec(irq_ticks);
+		dos_puts("\r\n");
+		count = 0;
+		last = irq_ticks;
+		if (++secs % 20 == 0)
+			prof_dump();	/* interval profile; buckets reset */
+	}
+}
+
 void vbe_present(int x, int y, int w, int h)
 {
 	const unsigned char *src;
-	int r, c;
+	int r;
 	if (!vbe_present_init())
 		return;
 	src = gdi_screen_buffer(0, 0);
@@ -122,12 +144,17 @@ void vbe_present(int x, int y, int w, int h)
 	if (y < 0) { h += y; y = 0; }
 	if (x + w > SCR_W) w = SCR_W - x;
 	if (y + h > SCR_H) h = SCR_H - y;
-	for (r = y; r < y + h; r++) {
-		const unsigned char *s = src + r * SCR_W + x;
-		unsigned char *d = lfb + r * lfb_pitch + x;
-		for (c = 0; c < w; c++)
-			d[c] = s[c];
+	if (w > 0) {
+		for (r = y; r < y + h; r++) {
+			const unsigned char *s = src + r * SCR_W + x;
+			unsigned char *d = lfb + r * lfb_pitch + x;
+			unsigned n4 = (unsigned)w >> 2, n1 = (unsigned)w & 3;
+			__asm__ volatile ("rep movsl" : "+S"(s), "+D"(d), "+c"(n4) : : "memory");
+			__asm__ volatile ("rep movsb" : "+S"(s), "+D"(d), "+c"(n1) : : "memory");
+		}
 	}
+	if (trace_on)
+		fps_tick();
 }
 
 void vbe_palette(void)
@@ -145,18 +172,19 @@ void vbe_palette(void)
 	}
 }
 
-void vbe_shutdown(void)
+int vbe_shutdown(void)
 {
 	struct dpmi_rmregs r;
 	unsigned i;
 	unsigned char *p = (unsigned char *)&r;
 	if (!mode_set)
-		return;
+		return 0;
 	mode_set = 0;
 	for (i = 0; i < sizeof r; i++)
 		p[i] = 0;
 	r.eax = 0x0003;
 	dpmi_rm_int(0x10, &r);
+	return 1;
 }
 
 int vbe_status(unsigned *w, unsigned *h, unsigned *pitch)

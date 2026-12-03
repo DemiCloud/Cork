@@ -66,3 +66,14 @@ int strcmp(const char *a, const char *b)
 	}
 	return (unsigned char)*a - (unsigned char)*b;
 }
+
+void put_dec(unsigned v)
+{
+	char b[12];
+	int i = 12;
+	do {
+		b[--i] = (char)('0' + v % 10);
+		v /= 10;
+	} while (v);
+	dos_write(b + i, (unsigned)(12 - i));
+}

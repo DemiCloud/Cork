@@ -3,6 +3,8 @@
  * on the host's interrupt stack with the interrupted code's selectors, so it
  * loads the flat data selector from a CS-relative variable. */
 #include "irq.h"
+#include "dos.h"
+#include "util.h"
 
 volatile unsigned irq_ticks;
 
@@ -18,6 +20,54 @@ unsigned short irq_dsel;
 unsigned short irq_csel;
 /* Loader image range [irq_klo, irq_khi): never preempted inside it. */
 unsigned irq_klo, irq_khi;
+
+/* EIP sampling (tracing only): 64-byte buckets of the loader image, and
+ * 1 MB regions elsewhere (guest code, DLLs). */
+unsigned prof_on;
+unsigned prof_loader[16384];
+unsigned prof_out[4096];
+
+void prof_dump(void)
+{
+	int k, i;
+	unsigned total = 0;
+	for (i = 0; i < 16384; i++)
+		total += prof_loader[i];
+	for (i = 0; i < 4096; i++)
+		total += prof_out[i];
+	dos_puts("PROF samples ");
+	put_dec(total);
+	dos_puts("\r\n");
+	for (k = 0; k < 10; k++) {
+		unsigned best = 0;
+		int bi = -1;
+		for (i = 0; i < 16384; i++)
+			if (prof_loader[i] > best) { best = prof_loader[i]; bi = i; }
+		if (bi < 0)
+			break;
+		dos_puts("PROF loader ");
+		put_hex(irq_klo + ((unsigned)bi << 6));
+		dos_puts(" ");
+		put_dec(best);
+		dos_puts("\r\n");
+		prof_loader[bi] = 0;
+	}
+	for (k = 0; k < 6; k++) {
+		unsigned best = 0;
+		int bi = -1;
+		for (i = 0; i < 4096; i++)
+			if (prof_out[i] > best) { best = prof_out[i]; bi = i; }
+		if (bi < 0)
+			break;
+		dos_puts("PROF region ");
+		put_hex((unsigned)bi << 20);
+		dos_puts(" ");
+		put_dec(best);
+		dos_puts("\r\n");
+		prof_out[bi] = 0;
+	}
+}
+
 /* Set once a second thread exists; irq_want: a preemption is overdue. */
 volatile unsigned irq_active, irq_want;
 
@@ -44,6 +94,27 @@ __asm__(
 	"outb %al, $0x70\n\t"
 	"inb $0x71, %al\n\t"
 	"incl _irq_ticks\n\t"
+	"cmpl $0, _prof_on\n\t"	/* tracing: sample the interrupted eip */
+	"je 10f\n\t"
+	"movw _irq_csel, %ax\n\t"
+	"cmpw %ax, 44(%esp)\n\t"
+	"jne 11f\n\t"
+	"movl 40(%esp), %edx\n\t"
+	"jmp 12f\n"
+	"11:\tcmpw %ax, 56(%esp)\n\t"
+	"jne 10f\n\t"
+	"movl 52(%esp), %edx\n"
+	"12:\tmovl %edx, %ecx\n\t"
+	"subl _irq_klo, %ecx\n\t"
+	"cmpl $0x100000, %ecx\n\t"
+	"jae 13f\n\t"
+	"shrl $6, %ecx\n\t"
+	"incl _prof_loader(,%ecx,4)\n\t"
+	"jmp 10f\n"
+	"13:\tshrl $20, %edx\n\t"
+	"andl $0xfff, %edx\n\t"
+	"incl _prof_out(,%edx,4)\n"
+	"10:\t"
 	"cmpl $0, _irq_active\n\t"
 	"je 1f\n\t"
 	"cmpl $0, _irq_want\n\t"
@@ -224,6 +295,11 @@ static int exc_vector(unsigned char which, unsigned char n, unsigned short *cs, 
 		*eip = dx;
 	}
 	return cf;
+}
+
+int irq_running(void)
+{
+	return started;
 }
 
 int irq_start(void)

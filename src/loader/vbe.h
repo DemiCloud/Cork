@@ -7,7 +7,7 @@
 int vbe_present_init(void);			/* lazy, idempotent; 1 if up */
 void vbe_present(int x, int y, int w, int h);	/* copy a rect to the LFB */
 void vbe_palette(void);				/* program the DAC (all 256) */
-void vbe_shutdown(void);			/* back to text mode 3; safe anytime */
+int vbe_shutdown(void);			/* back to text mode 3 (1 if it was set); safe anytime */
 
 /* Test hooks: -1 / 0 when VBE is not up. */
 int vbe_status(unsigned *w, unsigned *h, unsigned *pitch);

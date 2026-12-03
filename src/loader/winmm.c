@@ -23,6 +23,7 @@
  *    the clock resolution above; the resolution argument is ignored.
  */
 #include "k32.h"
+#include "irq.h"
 #include "util.h"
 
 #define STD __attribute__((stdcall))
@@ -57,8 +58,18 @@ static unsigned char inb40(unsigned short port)
 
 STD unsigned timeGetTime(void)
 {
-	static unsigned last;
+	static unsigned last, base_ms, base_ticks;
+	static int based;
 	unsigned t, t2, count, el, ms;
+	/* Once the RTC tick (1024 Hz) runs, advance from it: reading the PIT
+	 * costs port I/O and games spin on this call. Re-based on first use so
+	 * the clock stays continuous. */
+	if (based && irq_running()) {
+		ms = base_ms + (irq_ticks - base_ticks) * 125 / 128;
+		if ((int)(ms - last) < 0 && last - ms < 1000)
+			ms = last;
+		goto done;
+	}
 	/* BIOS tick count refined with the PIT channel 0 down-counter (reload
 	 * 65536, the BIOS default). Re-read until no tick fires between the
 	 * reads. DOSBox models mode 3 as one full down-ramp per tick
@@ -80,6 +91,12 @@ STD unsigned timeGetTime(void)
 	/* A file read always takes at least a millisecond on real hardware, but
 	 * is instantaneous in emulated time; games divide by the elapsed time
 	 * of a read (Antara: bytes * 1000 / ms), so never report zero across one. */
+	if (irq_running()) {
+		based = 1;
+		base_ms = ms;
+		base_ticks = irq_ticks;
+	}
+done:
 	if (k32_io_pending) {
 		k32_io_pending = 0;
 		if (ms == last)

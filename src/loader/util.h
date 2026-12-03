@@ -11,5 +11,6 @@ int memcmp(const void *a, const void *b, unsigned n);
 unsigned strlen(const char *s);
 int strcmp(const char *a, const char *b);
 void put_hex(unsigned v);
+void put_dec(unsigned v);
 
 #endif

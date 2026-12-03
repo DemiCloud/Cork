@@ -46,24 +46,15 @@ void trace_init(void)
 {
 #ifdef DOSPE_TRACE
 	trace_on = 1;
+	prof_on = 1;
 #else
 	int h = dos_open("DOSPE.TRC");
 	if (h >= 0) {
 		dos_close(h);
 		trace_on = 1;
+		prof_on = 1;
 	}
 #endif
-}
-
-static void put_dec(unsigned v)
-{
-	char b[12];
-	int i = 12;
-	do {
-		b[--i] = (char)('0' + v % 10);
-		v /= 10;
-	} while (v);
-	dos_write(b + i, (unsigned)(12 - i));
 }
 
 void trace_flush(void)
