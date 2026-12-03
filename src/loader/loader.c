@@ -8,8 +8,27 @@
 #include "util.h"
 #include "pe.h"
 
-void __stdcall start(void)
+/* First blank-delimited word of the PSP command tail (PSP:80h), upper-cased
+ * into buf. Returns 0 if the tail is empty. */
+static const char *exe_arg(unsigned psp, char *buf, unsigned size)
 {
+	const unsigned char *t = (const unsigned char *)psp;
+	unsigned len = t[0x80], i = 0, n = 0;
+
+	while (i < len && (t[0x81 + i] == ' ' || t[0x81 + i] == '\t'))
+		i++;
+	while (i < len && t[0x81 + i] > ' ' && n + 1 < size) {
+		char c = (char)t[0x81 + i++];
+		buf[n++] = (c >= 'a' && c <= 'z') ? c - 32 : c;
+	}
+	buf[n] = 0;
+	return n ? buf : 0;
+}
+
+void __stdcall start(unsigned psp)
+{
+	char name[64];
+	const char *exe;
 	unsigned char magic[4];
 	unsigned char *p;
 	int h;
@@ -36,7 +55,8 @@ void __stdcall start(void)
 		}
 	}
 
-	entry = pe_load("HELLO.EXE");
+	exe = exe_arg(psp, name, sizeof name);
+	entry = pe_load(exe ? exe : "HELLO.EXE");
 	if (entry != 0)
 		((void (*)(void))entry)();
 	dos_exit(0);

@@ -26,7 +26,8 @@ test: $(OUT)/DPMI.COM
 	$(MAKE) -C ../tests/hello
 	rm -rf $(OUT)/c $(OUT)/t && mkdir -p $(OUT)/t
 	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(HELLO) $(OUT)/t/
-	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\nDPMI.COM > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
+	mv $(OUT)/t/HELLO.EXE $(OUT)/t/GREET.EXE
+	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\nDPMI.COM greet.exe > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
 	$(PROBE) $(OUT)/t $(OUT)/probe 900 > /dev/null
 	@echo "--- C:\\OUT.TXT"; cat $(OUT)/probe/c/OUT.TXT 2>/dev/null || echo "(missing)"
 	@grep -q "$(EXPECT)" $(OUT)/probe/c/OUT.TXT

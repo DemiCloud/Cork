@@ -187,6 +187,7 @@ pm32:
 	mov $0x3e00, %eax          /* close */
 	int $0x21
 	mov hdr+8(%esi), %eax
+	push %esi                  /* argument: linear address of the PSP */
 	call *%eax                 /* the loader exits through INT 21h 4Ch itself */
 	mov $0x4c00, %eax
 	int $0x21

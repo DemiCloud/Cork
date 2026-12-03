@@ -2,7 +2,7 @@
 # LOADER.EXE: a 32-bit PE image the DPMI stub (src/stub) loads and calls.
 OUT := build
 CFLAGS := -target x86-windows-gnu -mcpu=pentium_mmx -O2 -ffreestanding -fno-stack-protector -nostdlib
-LDFLAGS := -Wl,--image-base=0x60000000 -Wl,--entry=start@0 -Wl,--subsystem,console,--major-subsystem-version,4,--minor-subsystem-version,0
+LDFLAGS := -Wl,--image-base=0x60000000 -Wl,--entry=start@4 -Wl,--subsystem,console,--major-subsystem-version,4,--minor-subsystem-version,0
 
 all: $(OUT)/LOADER.BIN
 
