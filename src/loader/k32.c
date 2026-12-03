@@ -2,6 +2,7 @@
 /* Minimal KERNEL32 implementations for the loader's bound imports.
  * WriteFile goes straight to INT 21h AH=40h on the caller's handle. */
 #include "k32.h"
+#include "pe.h"
 #include "dos.h"
 
 void *GetStdHandle(unsigned long n)
@@ -53,6 +54,7 @@ int WriteFile(void *h, const void *buf, unsigned long n,
 
 void ExitProcess(unsigned code)
 {
+	pe_process_detach();
 	dos_exit(code & 0xFF);
 }
 

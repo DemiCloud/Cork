@@ -17,6 +17,9 @@ void *pe_proc_address(unsigned base, const char *name, unsigned ordinal);
 unsigned pe_load_library(const char *name);	/* refcount++, loads if needed; 0 on failure */
 int pe_free_library(unsigned base);		/* refcount--, DLL_PROCESS_DETACH at 0 */
 
+/* DLL_PROCESS_DETACH for all loaded DLLs, newest first (call before exit). */
+void pe_process_detach(void);
+
 /* PSP linear address and its command tail (set by the loader entry). */
 extern unsigned loader_psp;
 

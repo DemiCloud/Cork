@@ -39,6 +39,8 @@ struct module {
 	unsigned entry;		/* RVA of the entry point */
 	unsigned refs;
 	int is_dll;
+	int attached;		/* DllMain(ATTACH) succeeded, DETACH pending */
+	unsigned seq;		/* attach order */
 };
 
 #define MAX_MODULES 192
@@ -63,15 +65,48 @@ static struct module *find_module(const char *name)
 {
 	unsigned i;
 	for (i = 0; i < nmodules; i++)
-		if (ci_eq(modules[i].name, name))
+		if (modules[i].name[0] && ci_eq(modules[i].name, name))
 			return &modules[i];
 	return 0;
 }
 
 static unsigned load_module(const char *path, int is_dll);
+static unsigned load_image(const char *path, int is_dll);
+static struct module *lookup_dll(const char *name);
+static void *export_lookup_d(const struct module *m, const char *name, unsigned ordinal, int depth);
+
+/* Resolve a forwarder string "DLL.func" or "DLL.#ordinal". */
+static void *forward(const char *f, int depth)
+{
+	char dll[40];
+	unsigned n = 0, ord = 0;
+	struct module *m;
+	if (depth > 8)
+		return 0;
+	while (f[n] && f[n] != '.' && n < sizeof dll - 5) {
+		dll[n] = f[n];
+		n++;
+	}
+	if (f[n] != '.')
+		return 0;
+	memcpy(dll + n, ".DLL", 5);
+	f += n + 1;
+	if (f[0] == '#') {
+		const char *p;
+		for (p = f + 1; *p >= '0' && *p <= '9'; p++)
+			ord = ord * 10 + (unsigned)(*p - '0');
+	}
+	if (k32_is_builtin(dll))
+		return f[0] == '#' ? 0 : k32_lookup(dll, f);
+	m = lookup_dll(dll);
+	if (!m)
+		return 0;
+	return f[0] == '#' ? export_lookup_d(m, 0, ord, depth + 1)
+			   : export_lookup_d(m, f, 0, depth + 1);
+}
 
 /* Resolve a name or ordinal import against the export table of `m`. */
-static void *export_lookup(const struct module *m, const char *name, unsigned ordinal)
+static void *export_lookup_d(const struct module *m, const char *name, unsigned ordinal, int depth)
 {
 	const unsigned char *d;
 	unsigned obase, nfuncs, nnames, i, idx, rva;
@@ -103,8 +138,13 @@ found:
 	if (rva == 0)
 		return 0;
 	if (rva >= m->exp_rva && rva < m->exp_rva + m->exp_size)
-		return 0; /* forwarder: unsupported */
+		return forward((const char *)(m->base + rva), depth);
 	return (void *)(m->base + rva);
+}
+
+static void *export_lookup(const struct module *m, const char *name, unsigned ordinal)
+{
+	return export_lookup_d(m, name, ordinal, 0);
 }
 
 static void missing(const char *dll, const char *name, unsigned ordinal)
@@ -197,37 +237,153 @@ void *pe_proc_address(unsigned base, const char *name, unsigned ordinal)
 
 typedef int (__attribute__((stdcall)) *dllmain_t)(unsigned, unsigned, void *);
 
-unsigned pe_load_library(const char *name)
+static unsigned attach_seq;
+
+static int attach(struct module *m)
+{
+	if (!m->is_dll || !m->entry)
+		return 1;
+	if (!((dllmain_t)(m->base + m->entry))(m->base, 1, 0))
+		return 0;
+	m->attached = 1;
+	m->seq = ++attach_seq;
+	return 1;
+}
+
+static void detach(struct module *m, void *reserved)
+{
+	if (!m->attached)
+		return;
+	m->attached = 0;
+	((dllmain_t)(m->base + m->entry))(m->base, 0, reserved);
+}
+
+/* DLL_PROCESS_DETACH for every attached DLL, newest attach first. */
+void pe_process_detach(void)
+{
+	for (;;) {
+		struct module *best = 0;
+		unsigned i;
+		for (i = 0; i < nmodules; i++)
+			if (modules[i].attached && (!best || modules[i].seq > best->seq))
+				best = &modules[i];
+		if (!best)
+			return;
+		detach(best, (void *)1);
+	}
+}
+
+unsigned long GetEnvironmentVariableA(const char *, char *, unsigned long) __attribute__((stdcall));
+
+static int probe(const char *p)
+{
+	int h = dos_open(p);
+	if (h < 0)
+		return 0;
+	dos_close(h);
+	return 1;
+}
+
+static int join(char *out, unsigned size, const char *dir, unsigned dlen, const char *n)
+{
+	unsigned nl = strlen(n), sep = 0;
+	if (dlen && dir[dlen - 1] != '\\' && dir[dlen - 1] != '/' && dir[dlen - 1] != ':')
+		sep = 1;
+	if (dlen + sep + nl + 1 > size)
+		return 0;
+	memcpy(out, dir, dlen);
+	if (sep)
+		out[dlen] = '\\';
+	memcpy(out + dlen + sep, n, nl + 1);
+	return 1;
+}
+
+/* Find a DLL file: a name with a directory is used as is; otherwise try the
+ * current directory, the EXE's directory, then each PATH directory. */
+static int find_dll(const char *name, char *out, unsigned size)
 {
 	char n[32];
+	static char env[512];
+	const char *p;
+	unsigned len = strlen(name);
+	if (!mod_name(name, n, sizeof n))
+		return 0;
+	if (base_name(name) != name) {
+		if (len + 5 > size)
+			return 0;
+		memcpy(out, name, len + 1);
+		if (strcmp(base_name(name), n) != 0)
+			memcpy(out + len, ".DLL", 5);
+		return probe(out);
+	}
+	if (probe(n)) {
+		memcpy(out, n, strlen(n) + 1);
+		return 1;
+	}
+	if (nmodules > 0) {
+		const char *ep = modules[0].path, *b = base_name(ep);
+		if (b != ep && join(out, size, ep, (unsigned)(b - ep), n) && probe(out))
+			return 1;
+	}
+	if (GetEnvironmentVariableA("PATH", env, sizeof env) > 0 && env[0]) {
+		p = env;
+		while (*p) {
+			const char *e = p;
+			while (*e && *e != ';')
+				e++;
+			if (e > p && join(out, size, p, (unsigned)(e - p), n) && probe(out))
+				return 1;
+			p = *e ? e + 1 : e;
+		}
+	}
+	return 0;
+}
+
+/* Take a reference on a DLL, loading it if needed. */
+static struct module *acquire(const char *name)
+{
+	char n[32], path[80];
 	struct module *m;
-	unsigned r;
 	if (!mod_name(name, n, sizeof n))
 		return 0;
 	m = find_module(n);
 	if (m) {
-		if (m->refs++ == 0 && m->is_dll && m->entry &&
-		    !((dllmain_t)(m->base + m->entry))(m->base, 1, 0)) {
+		if (m->refs++ == 0 && !attach(m)) {
 			m->refs = 0;
 			return 0;
 		}
-		return m->base;
+		return m;
 	}
-	{
-		char path[80];
-		unsigned len = strlen(name);
-		if (len + 5 > sizeof path)
-			return 0;
-		memcpy(path, name, len + 1);
-		if (strcmp(base_name(name), n) != 0)
-			memcpy(path + len, ".DLL", 5);
-		quiet = 1;
-		r = load_module(path, 1);
-		quiet = 0;
-	}
-	if (r == 0)
+	if (!find_dll(name, path, sizeof path))
 		return 0;
-	m = find_module(n);
+	if (load_module(path, 1) == 0)
+		return 0;
+	return find_module(n);
+}
+
+static struct module *lookup_dll(const char *name)
+{
+	char n[32];
+	struct module *m;
+	int q = quiet;
+	if (mod_name(name, n, sizeof n)) {
+		m = find_module(n);
+		if (m && m->refs)
+			return m;
+	}
+	quiet = 1;
+	m = acquire(name);
+	quiet = q;
+	return m;
+}
+
+unsigned pe_load_library(const char *name)
+{
+	struct module *m;
+	int q = quiet;
+	quiet = 1;
+	m = acquire(name);
+	quiet = q;
 	return m ? m->base : 0;
 }
 
@@ -236,12 +392,28 @@ int pe_free_library(unsigned base)
 	struct module *m = find_by_base(base);
 	if (!m || m->refs == 0)
 		return 0;
-	if (--m->refs == 0 && m->is_dll && m->entry)
-		((dllmain_t)(m->base + m->entry))(m->base, 0, 0);
+	if (--m->refs == 0 && m->is_dll)
+		detach(m, 0);
 	return 1;
 }
 
+/* Failed loads leave no table entry behind. */
 static unsigned load_module(const char *path, int is_dll)
+{
+	unsigned n0 = nmodules;
+	unsigned r = load_image(path, is_dll);
+	if (r == 0 && nmodules > n0) {
+		struct module *m = &modules[n0];
+		m->name[0] = 0;
+		m->refs = 0;
+		m->base = 0;
+		m->attached = 0;
+		m->exp_rva = 0;
+	}
+	return r;
+}
+
+static unsigned load_image(const char *path, int is_dll)
 {
 	struct module *mod;
 	unsigned exp_rva, exp_size;
@@ -346,6 +518,8 @@ static unsigned load_module(const char *path, int is_dll)
 		mod->entry = entry;
 		mod->refs = 1;
 		mod->is_dll = is_dll;
+		mod->attached = 0;
+		mod->seq = 0;
 	}
 	mod->base = base;
 	mod->exp_rva = exp_rva;
@@ -458,15 +632,14 @@ static unsigned load_module(const char *path, int is_dll)
 			struct module *dm = 0;
 			int builtin = k32_is_builtin(dll);
 			if (!builtin) {
-				dm = find_module(dll);
+				dm = acquire(dll);
 				if (dm == 0) {
-					if (load_module(dll, 1) == 0) {
-						dos_puts("MISSING DLL ");
-						dos_puts(dll);
-						dos_puts("\r\n");
-						dos_exit(3);
-					}
-					dm = find_module(dll);
+					if (quiet)
+						return 0;
+					dos_puts("MISSING DLL ");
+					dos_puts(dll);
+					dos_puts("\r\n");
+					dos_exit(3);
 				}
 			}
 			for (;;) {
@@ -481,6 +654,8 @@ static unsigned load_module(const char *path, int is_dll)
 					fn = name ? k32_lookup(dll, name) : 0;
 				else
 					fn = export_lookup(dm, name, t & 0xFFFF);
+				if (fn == 0 && quiet)
+					return 0;
 				if (fn == 0)
 					missing(dll, name, t & 0xFFFF);
 				*(unsigned *)iat = (unsigned)fn;
@@ -491,11 +666,9 @@ static unsigned load_module(const char *path, int is_dll)
 		}
 	}
 
-	if (is_dll && entry != 0) {
-		if (!((dllmain_t)(base + entry))(base, 1, 0)) {
-			pe_err("DllMain failed");
-			return 0;
-		}
+	if (!attach(mod)) {
+		pe_err("DllMain failed");
+		return 0;
 	}
 	return base + entry;
 }

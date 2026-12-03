@@ -62,5 +62,6 @@ void __stdcall start(unsigned psp)
 	entry = pe_load(exe ? exe : "HELLO.EXE");
 	if (entry != 0)
 		((void (*)(void))entry)();
+	pe_process_detach();
 	dos_exit(0);
 }

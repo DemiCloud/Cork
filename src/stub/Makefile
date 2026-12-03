@@ -32,7 +32,8 @@ test: $(OUT)/DPMI.COM
 	$(MAKE) -C ../tests/winmm
 	rm -rf $(OUT)/c $(OUT)/t && mkdir -p $(OUT)/t
 	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(HELLO) $(OUT)/t/
-	cp ../tests/dll/build/GLIB.DLL ../tests/dll/build/DLLTEST.EXE $(OUT)/t/
+	cd ../tests/dll/build && cp GLIB.DLL GLIB2.DLL GLIB3.DLL GDYN.DLL GEXE.DLL DLLTEST.EXE ../../../stub/$(OUT)/t/
+	mkdir -p $(OUT)/t/SUB && cd ../tests/dll/build && cp GPATH.DLL GPATH2.DLL ../../../stub/$(OUT)/t/SUB/
 	cp ../tests/k32/build/K32TEST.EXE $(OUT)/t/
 	cp ../tests/u32/build/U32TEST.EXE $(OUT)/t/
 	cp ../tests/gdi32/build/GDITEST.EXE $(OUT)/t/

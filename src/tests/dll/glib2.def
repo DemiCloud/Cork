@@ -1,0 +1,8 @@
+LIBRARY GLIB2
+EXPORTS
+	G2Val = Val
+	Ord1 @1 NONAME
+	FwdAdd = GLIB.GlibAdd
+	FwdVal3 = GLIB3.G3Val
+	FwdTick = KERNEL32.GetVersion
+	FwdOrd = GLIB3.#1
