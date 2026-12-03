@@ -54,40 +54,45 @@ __asm__(
 	"cmpw %ax, 44(%esp)\n\t"	/* frame (eip, its own cs, flags) with the real */
 	"jne 5f\n\t"			/* eip, cs of the interrupted code above it */
 	"movl 40(%esp), %ecx\n\t"
+	"movl $40, %edx\n\t"		/* where the return eip lives */
 	"jmp 6f\n"
 	"5:\tcmpw %ax, 56(%esp)\n\t"
 	"jne 4f\n\t"
-	"movl 52(%esp), %ecx\n"
+	"movl 52(%esp), %ecx\n\t"
+	"movl $52, %edx\n"
 	"6:\tcmpl _irq_klo, %ecx\n\t"	/* only trap in guest code: a trap while */
 	"jb 3f\n\t"			/* loader code is inside a DOS call (host */
 	"cmpl _irq_khi, %ecx\n\t"	/* stubs running) faults in ring 0 */
 	"jae 3f\n"
 	"4:\tmovl $1, _irq_want\n\t"
 	"jmp 1f\n"
-	"3:\tmovb $0x20, %al\n\t"	/* EOI first, then look at what else is */
-	"outb %al, $0xa0\n\t"		/* pending: a trap taken while another */
-	"outb %al, $0x20\n\t"		/* IRQ is accepted lands in HDPMI's ring 0 */
-	"movb $0x0a, %al\n\t"		/* handler (exception 01 in ring 0, fatal) */
-	"outb %al, $0xa0\n\t"
-	"inb $0xa0, %al\n\t"
-	"movb %al, %cl\n\t"
-	"movb $0x0a, %al\n\t"
-	"outb %al, $0x20\n\t"
-	"inb $0x20, %al\n\t"
-	"orb %cl, %al\n\t"
-	"jne 8f\n\t"
-	"orb $1, 49(%esp)\n\t"	/* TF in the interrupted EFLAGS */
-	"jmp 9f\n"
-	"8:\tmovl $1, _irq_want\n\t"	/* retry on the next tick */
-	"jmp 9f\n"
+	"3:\tmovl %ecx, _irq_ret_eip\n\t"	/* redirect the return into irq_tramp */
+	"movl $_irq_tramp, (%esp,%edx)\n\t"
+	"movl $0, _irq_want\n"
 	"1:\tmovb $0x20, %al\n\t"	/* EOI to slave then master */
 	"outb %al, $0xa0\n\t"
-	"outb %al, $0x20\n"
-	"9:\t"
+	"outb %al, $0x20\n\t"
 	"pop %es\n\t"
 	"pop %ds\n\t"
 	"popal\n\t"
 	"iretl\n"
+);
+
+/* Return target of a preemption: runs in guest context (stack, flags and
+ * registers as interrupted), builds an iret frame and enters sw_entry.
+ * Lives inside the loader image, so it is never redirected again.  A trap
+ * flag would do the same, but HDPMI dies if the trap lands in its ring 0
+ * (exception 01 in ring 0) when a TF iret meets its int 30h stub. */
+unsigned irq_ret_eip;
+void irq_tramp(void);
+__asm__(
+	".text\n"
+	".globl _irq_tramp\n"
+	"_irq_tramp:\n\t"
+	"pushfl\n\t"
+	"pushl %cs\n\t"
+	"pushl _irq_ret_eip\n\t"
+	"jmp _sw_entry\n"
 );
 
 /* Exception 01 handler.  Frame above pushal+ds: ret eip,cs; error code;
