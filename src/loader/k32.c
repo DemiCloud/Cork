@@ -95,6 +95,7 @@ static void *lookup_raw(const char *dll, const char *name)
 			{ "VERSION.dll", ver_table }, { "ADVAPI32.dll", adv_table },
 			{ "SHELL32.dll", shl_table }, { "WINMM.dll", winmm_table },
 			{ "CRTDLL.dll", crtdll_table }, { "COMDLG32.dll", comdlg_table },
+			{ "DDRAW.dll", ddraw_table },
 		};
 		for (i = 0; i < sizeof other / sizeof other[0]; i++) {
 			if (!ci_eq(dll, other[i].dll))
@@ -127,5 +128,6 @@ int k32_is_builtin(const char *dll)
 	       ci_eq(dll, "GDI32.dll") || ci_eq(dll, "VERSION.dll") ||
 	       ci_eq(dll, "ADVAPI32.dll") || ci_eq(dll, "SHELL32.dll") ||
 	       ci_eq(dll, "WINMM.dll") ||
-	       ci_eq(dll, "CRTDLL.dll") || ci_eq(dll, "COMDLG32.dll");
+	       ci_eq(dll, "CRTDLL.dll") || ci_eq(dll, "COMDLG32.dll") ||
+	       ci_eq(dll, "DDRAW.dll");
 }

@@ -55,13 +55,45 @@ static int is_k32_name(const char *name)
 	return n == 12 && ci_cmp(b, "KERNEL32.DLL") == 0;
 }
 
+/* Fake handles for the other built-in DLLs: BFF80000 + 10000 * index. */
+static const char *const bnames[] = { "USER32", "GDI32", "VERSION", "ADVAPI32", "SHELL32",
+	"WINMM", "CRTDLL", "COMDLG32", "DDRAW" };
+#define BI_BASE 0xBFF80000u
+
+static void *builtin_handle(const char *name)
+{
+	const char *b = name, *p;
+	unsigned n, i;
+	for (p = name; *p; p++)
+		if (*p == '\\' || *p == '/' || *p == ':')
+			b = p + 1;
+	n = strlen(b);
+	if (n > 4 && ci_cmp(b + n - 4, ".DLL") == 0)
+		n -= 4;
+	for (i = 0; i < sizeof bnames / sizeof bnames[0]; i++)
+		if (strlen(bnames[i]) == n && ci_ncmp(b, bnames[i], n) == 0)
+			return (void *)(BI_BASE + i * 0x10000);
+	return 0;
+}
+
+static const char *builtin_name(void *h)
+{
+	unsigned v = (unsigned)h;
+	if (v < BI_BASE || (v & 0xFFFF) || (v - BI_BASE) / 0x10000 >= sizeof bnames / sizeof bnames[0])
+		return 0;
+	return bnames[(v - BI_BASE) / 0x10000];
+}
+
 STD void *GetModuleHandleA(const char *name)
 {
 	unsigned b;
+	void *bh;
 	if (!name)
 		return (void *)pe_main_base();
 	if (is_k32_name(name))
 		return K32_HANDLE;
+	if ((bh = builtin_handle(name)))
+		return bh;
 	b = pe_module_find(name);
 	if (!b)
 		SetLastError(126);
@@ -93,6 +125,7 @@ STD unsigned long GetModuleFileNameA(void *mod, char *buf, unsigned long size)
 STD void *LoadLibraryA(const char *name)
 {
 	unsigned b;
+	void *bh;
 	if (!name || !*name) {
 		if (trace_on)
 			dos_puts("LoadLibraryA (empty)\r\n");
@@ -101,6 +134,8 @@ STD void *LoadLibraryA(const char *name)
 	}
 	if (is_k32_name(name))
 		return K32_HANDLE;
+	if ((bh = builtin_handle(name)))
+		return bh;
 	b = pe_load_library(name);
 	if (!b)
 		SetLastError(126);
@@ -114,7 +149,7 @@ STD void *LoadLibraryA(const char *name)
 
 STD int FreeLibrary(void *mod)
 {
-	if (mod == K32_HANDLE)
+	if (mod == K32_HANDLE || builtin_name(mod))
 		return 1;
 	if (!pe_free_library((unsigned)mod)) {
 		SetLastError(6);
@@ -134,6 +169,14 @@ STD void *GetProcAddress(void *mod, const char *name)
 	if (mod == K32_HANDLE) {
 		if (ord >= 0x10000)
 			f = k32_lookup("KERNEL32.dll", name);
+	} else if (builtin_name(mod)) {
+		if (ord >= 0x10000) {
+			char dll[16];
+			unsigned n = strlen(builtin_name(mod));
+			memcpy(dll, builtin_name(mod), n);
+			memcpy(dll + n, ".dll", 5);
+			f = k32_lookup(dll, name);
+		}
 	} else if (ord < 0x10000) {
 		f = pe_proc_address((unsigned)mod, 0, ord);
 	} else {
