@@ -24,6 +24,7 @@ extern const struct k32_entry k32_time_table[];
 extern const struct k32_entry k32_thread_table[];
 /* USER32 built-ins (u32.c). */
 extern const struct k32_entry u32_table[];
+extern const struct k32_entry gdi_table[], ver_table[], adv_table[], shl_table[], winmm_table[];
 /* Queue a message / WM_QUIT for GetMessageA (u32.c). */
 int u32_post(void *hwnd, unsigned msg, unsigned wp, long lp);
 void u32_post_quit(void);

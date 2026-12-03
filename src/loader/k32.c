@@ -86,11 +86,20 @@ void *k32_lookup(const char *dll, const char *name)
 		k32_file_table, k32_mod_table, k32_time_table, k32_thread_table };
 	const struct k32_entry *e;
 	unsigned i;
-	if (ci_eq(dll, "USER32.dll")) {
-		for (e = u32_table; e->name; e++)
-			if (ci_eq(name, e->name))
-				return e->fn;
-		return 0;
+	{
+		static const struct { const char *dll; const struct k32_entry *tab; } other[] = {
+			{ "USER32.dll", u32_table }, { "GDI32.dll", gdi_table },
+			{ "VERSION.dll", ver_table }, { "ADVAPI32.dll", adv_table },
+			{ "SHELL32.dll", shl_table }, { "WINMM.dll", winmm_table },
+		};
+		for (i = 0; i < sizeof other / sizeof other[0]; i++) {
+			if (!ci_eq(dll, other[i].dll))
+				continue;
+			for (e = other[i].tab; e->name; e++)
+				if (ci_eq(name, e->name))
+					return e->fn;
+			return 0;
+		}
 	}
 	if (!ci_eq(dll, "KERNEL32.dll"))
 		return 0;
@@ -105,5 +114,8 @@ void *k32_lookup(const char *dll, const char *name)
 
 int k32_is_builtin(const char *dll)
 {
-	return ci_eq(dll, "KERNEL32.dll") || ci_eq(dll, "USER32.dll");
+	return ci_eq(dll, "KERNEL32.dll") || ci_eq(dll, "USER32.dll") ||
+	       ci_eq(dll, "GDI32.dll") || ci_eq(dll, "VERSION.dll") ||
+	       ci_eq(dll, "ADVAPI32.dll") || ci_eq(dll, "SHELL32.dll") ||
+	       ci_eq(dll, "WINMM.dll");
 }
