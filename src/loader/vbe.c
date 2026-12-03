@@ -1,0 +1,189 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+/* VBE presenter. INT 10h/4Fxx runs through DPMI real-mode calls (0300h)
+ * with a DOS-memory transfer buffer; the LFB is mapped with 0800h. */
+#include "vbe.h"
+#include "dpmi.h"
+#include "gdi32.h"
+
+#define SCR_W 640
+#define SCR_H 480
+
+static int state;	/* 0 untried, 1 up, -1 failed */
+static int mode_set;
+static unsigned char *lfb;
+static unsigned lfb_pitch;
+
+static void outb(unsigned short port, unsigned char v)
+{
+	__asm__ volatile ("outb %0, %1" : : "a"(v), "Nd"(port));
+}
+
+static unsigned char inb(unsigned short port)
+{
+	unsigned char v;
+	__asm__ volatile ("inb %1, %0" : "=a"(v) : "Nd"(port));
+	return v;
+}
+
+static unsigned short rd16(const unsigned char *p) { return p[0] | (p[1] << 8); }
+static unsigned rd32(const unsigned char *p) { return rd16(p) | ((unsigned)rd16(p + 2) << 16); }
+
+/* INT 10h with AX, BX, CX; buffer (segment buf) at ES:0. Returns AX or ~0. */
+static unsigned bios(unsigned ax, unsigned bx, unsigned cx, unsigned seg)
+{
+	struct dpmi_rmregs r;
+	unsigned i;
+	unsigned char *p = (unsigned char *)&r;
+	for (i = 0; i < sizeof r; i++)
+		p[i] = 0;
+	r.eax = ax;
+	r.ebx = bx;
+	r.ecx = cx;
+	r.es = (unsigned short)seg;
+	if (dpmi_rm_int(0x10, &r))
+		return ~0u;
+	return r.eax & 0xffffu;
+}
+
+/* Mode 640x480x8 packed, with LFB? Fills pitch/phys. */
+static int try_mode(unsigned mode, unsigned seg, unsigned char *buf, unsigned *pitch, unsigned *phys)
+{
+	unsigned i;
+	for (i = 0; i < 256; i++)
+		buf[i] = 0;
+	if (bios(0x4F01, 0, mode, seg) != 0x004F)
+		return 0;
+	if (!(buf[0] & 0x80) || rd16(buf + 0x12) != SCR_W || rd16(buf + 0x14) != SCR_H ||
+	    buf[0x19] != 8 || !rd32(buf + 0x28))
+		return 0;
+	*pitch = rd16(buf + 0x10);
+	*phys = rd32(buf + 0x28);
+	return 1;
+}
+
+int vbe_present_init(void)
+{
+	unsigned seg, pitch = 0, phys = 0, mode = 0, i;
+	unsigned char *buf;
+	if (state)
+		return state > 0;
+	state = -1;
+	seg = dpmi_dos_alloc(48);	/* 768 bytes: ModeInfo at +0, VbeInfo at +256 (512) */
+	if (!seg)
+		return 0;
+	buf = (unsigned char *)(seg << 4);
+	if (try_mode(0x101, seg, buf, &pitch, &phys)) {
+		mode = 0x101;
+	} else {
+		unsigned char *info = buf + 256;
+		unsigned list, n;
+		for (i = 0; i < 512; i++)
+			info[i] = 0;
+		info[0] = 'V'; info[1] = 'B'; info[2] = 'E'; info[3] = '2';
+		/* bios() sets DI = 0, so address the info block by segment: seg + 16. */
+		if (bios(0x4F00, 0, 0, seg + 16) != 0x004F || info[0] != 'V' || info[1] != 'E')
+			return 0;
+		list = rd16(info + 0x0E) + ((unsigned)rd16(info + 0x10) << 4);
+		for (n = 0; n < 256; n++) {
+			unsigned m = rd16((const unsigned char *)list + 2 * n);
+			if (m == 0xFFFF)
+				break;
+			if (try_mode(m, seg, buf, &pitch, &phys)) {
+				mode = m;
+				break;
+			}
+		}
+		if (!mode)
+			return 0;
+	}
+	lfb = dpmi_map_phys(phys, pitch * SCR_H);
+	if (!lfb)
+		return 0;
+	if (bios(0x4F02, mode | 0x4000, 0, seg) != 0x004F)
+		return 0;
+	mode_set = 1;
+	lfb_pitch = pitch;
+	state = 1;
+	vbe_palette();
+	vbe_present(0, 0, SCR_W, SCR_H);
+	return 1;
+}
+
+void vbe_present(int x, int y, int w, int h)
+{
+	const unsigned char *src;
+	int r, c;
+	if (!vbe_present_init())
+		return;
+	src = gdi_screen_buffer(0, 0);
+	if (!src)
+		return;
+	if (x < 0) { w += x; x = 0; }
+	if (y < 0) { h += y; y = 0; }
+	if (x + w > SCR_W) w = SCR_W - x;
+	if (y + h > SCR_H) h = SCR_H - y;
+	for (r = y; r < y + h; r++) {
+		const unsigned char *s = src + r * SCR_W + x;
+		unsigned char *d = lfb + r * lfb_pitch + x;
+		for (c = 0; c < w; c++)
+			d[c] = s[c];
+	}
+}
+
+void vbe_palette(void)
+{
+	const struct gdi_rgbquad *p;
+	unsigned i;
+	if (!vbe_present_init())
+		return;
+	p = gdi_screen_palette();
+	outb(0x3C8, 0);
+	for (i = 0; i < 256; i++) {
+		outb(0x3C9, p[i].r >> 2);
+		outb(0x3C9, p[i].g >> 2);
+		outb(0x3C9, p[i].b >> 2);
+	}
+}
+
+void vbe_shutdown(void)
+{
+	struct dpmi_rmregs r;
+	unsigned i;
+	unsigned char *p = (unsigned char *)&r;
+	if (!mode_set)
+		return;
+	mode_set = 0;
+	for (i = 0; i < sizeof r; i++)
+		p[i] = 0;
+	r.eax = 0x0003;
+	dpmi_rm_int(0x10, &r);
+}
+
+int vbe_status(unsigned *w, unsigned *h, unsigned *pitch)
+{
+	if (state <= 0)
+		return -1;
+	*w = SCR_W;
+	*h = SCR_H;
+	*pitch = lfb_pitch;
+	return 0;
+}
+
+int vbe_read_pixel(unsigned x, unsigned y)
+{
+	if (state <= 0 || x >= SCR_W || y >= SCR_H)
+		return -1;
+	return lfb[y * lfb_pitch + x];
+}
+
+int vbe_dac_read(unsigned i)
+{
+	unsigned r, g, b;
+	if (state <= 0 || i > 255)
+		return -1;
+	outb(0x3C7, (unsigned char)i);
+	r = inb(0x3C9);
+	g = inb(0x3C9);
+	b = inb(0x3C9);
+	return (int)(r | g << 8 | b << 16);
+}

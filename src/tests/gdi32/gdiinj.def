@@ -1,0 +1,5 @@
+LIBRARY GDI32.dll
+EXPORTS
+DospeVbeStatus@12
+DospeVbeReadPixel@8
+DospeVbePaletteEntry@4

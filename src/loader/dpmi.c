@@ -32,3 +32,47 @@ void *dpmi_alloc_at(unsigned addr, unsigned size)
 	);
 	return (cf || bx != addr) ? 0 : (void *)addr;
 }
+
+int dpmi_rm_int(unsigned char n, struct dpmi_rmregs *r)
+{
+	unsigned ax;
+	unsigned char cf;
+	r->ss = 0;
+	r->sp = 0;
+	__asm__ volatile (
+		"int $0x31\n\t"
+		"setc %1"
+		: "=&a"(ax), "=m"(cf)
+		: "0"(0x0300), "b"((unsigned)n), "c"(0), "D"(r)
+		: "si", "memory", "cc"
+	);
+	return cf;
+}
+
+unsigned dpmi_dos_alloc(unsigned paras)
+{
+	unsigned ax, dx;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x31\n\t"
+		"setc %2"
+		: "=a"(ax), "=d"(dx), "=m"(cf)
+		: "0"(0x0100), "b"(paras)
+		: "si", "di", "memory", "cc"
+	);
+	return cf ? 0 : (ax & 0xffffu);
+}
+
+void *dpmi_map_phys(unsigned phys, unsigned size)
+{
+	unsigned ax, bx, cx;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x31\n\t"
+		"setc %3"
+		: "=&a"(ax), "=b"(bx), "=c"(cx), "=m"(cf)
+		: "0"(0x0800), "1"(phys >> 16), "2"(phys & 0xffffu), "S"(size >> 16), "D"(size & 0xffffu)
+		: "memory", "cc"
+	);
+	return cf ? 0 : (void *)(((bx & 0xffffu) << 16) | (cx & 0xffffu));
+}

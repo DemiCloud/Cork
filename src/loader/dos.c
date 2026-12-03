@@ -6,6 +6,7 @@
 #include "util.h"
 #include "irq.h"
 #include "input.h"
+#include "vbe.h"
 
 int dos_open(const char *path)
 {
@@ -81,6 +82,7 @@ void dos_exit(int code)
 {
 	input_stop();
 	irq_stop();
+	vbe_shutdown();
 	__asm__ volatile (
 		"int $0x21"
 		:

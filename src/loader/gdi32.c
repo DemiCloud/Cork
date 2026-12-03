@@ -6,6 +6,7 @@
 #include "k32.h"
 #include "util.h"
 #include "gdi32.h"
+#include "vbe.h"
 
 #define STD __attribute__((stdcall))
 
@@ -428,6 +429,7 @@ STD unsigned RealizePalette(void *hdc)
 		scr_pal[i] = d->pal->e[i];
 		scr_pal[i].flags = 0;
 	}
+	vbe_palette();
 	return d->pal->n;
 }
 
@@ -446,6 +448,8 @@ STD unsigned AnimatePalette(void *hpal, unsigned start, unsigned n, const struct
 		if (screen_dc.pal == p || p == screen_dc.pal)
 			scr_pal[start + i] = e[i];
 	}
+	if (screen_dc.pal == p)
+		vbe_palette();
 	return n;
 }
 
@@ -517,7 +521,18 @@ STD int GetDeviceCaps(void *hdc, int idx)
 }
 
 /* ---- blits ---- */
+static int bitblt(void *hdd, int dx, int dy, int w, int h, void *hds, int sx, int sy, unsigned rop);
+
 STD int BitBlt(void *hdd, int dx, int dy, int w, int h, void *hds, int sx, int sy, unsigned rop)
+{
+	int ok = bitblt(hdd, dx, dy, w, h, hds, sx, sy, rop);
+	struct dc *dd = DCOF(hdd);
+	if (ok && dd && dd->bmp == &screen_bmp)
+		vbe_present(dx, dy, w, h);
+	return ok;
+}
+
+static int bitblt(void *hdd, int dx, int dy, int w, int h, void *hds, int sx, int sy, unsigned rop)
 {
 	struct dc *dd = DCOF(hdd), *sd = hds ? DCOF(hds) : 0;
 	struct bmp *db, *sb;
@@ -574,9 +589,24 @@ struct bmih {
 	unsigned comp, sizeimage; long xppm, yppm; unsigned clrused, clrimp;
 };
 
+static int setdibits(void *hdc, int dx, int dy, unsigned w, unsigned h, int sx, int sy,
+		     unsigned start, unsigned nscan, const void *bits,
+		     const struct bmih *bi, unsigned usage);
+
 STD int SetDIBitsToDevice(void *hdc, int dx, int dy, unsigned w, unsigned h, int sx, int sy,
 			  unsigned start, unsigned nscan, const void *bits,
 			  const struct bmih *bi, unsigned usage)
+{
+	int n = setdibits(hdc, dx, dy, w, h, sx, sy, start, nscan, bits, bi, usage);
+	struct dc *d = DCOF(hdc);
+	if (n > 0 && d && d->bmp == &screen_bmp)
+		vbe_present(dx, dy, (int)w, (int)h);
+	return n;
+}
+
+static int setdibits(void *hdc, int dx, int dy, unsigned w, unsigned h, int sx, int sy,
+		     unsigned start, unsigned nscan, const void *bits,
+		     const struct bmih *bi, unsigned usage)
 {
 	struct dc *d = DCOF(hdc);
 	struct bmp *db;
@@ -652,6 +682,22 @@ STD int SetDIBitsToDevice(void *hdc, int dx, int dy, unsigned w, unsigned h, int
 	return (int)nscan;
 }
 
+/* Non-Win32 test hooks: read back the VBE framebuffer and DAC. */
+STD int DospeVbeStatus(unsigned *w, unsigned *h, unsigned *pitch)
+{
+	return vbe_status(w, h, pitch);
+}
+
+STD int DospeVbeReadPixel(unsigned x, unsigned y)
+{
+	return vbe_read_pixel(x, y);
+}
+
+STD int DospeVbePaletteEntry(unsigned i)
+{
+	return vbe_dac_read(i);
+}
+
 STD void *CreateDIBitmap(void *hdc, const struct bmih *bi, unsigned flags, const void *bits,
 			 const struct bmih *bmi, unsigned usage)
 {
@@ -680,7 +726,8 @@ STD void *CreateDIBitmap(void *hdc, const struct bmih *bi, unsigned flags, const
 #define E(n) { #n, (void *)n }
 const struct k32_entry gdi_table[] = {
 	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
-	E(CreatePalette), E(DeleteDC), E(DeleteObject), E(DPtoLP), E(GetDeviceCaps),
+	E(CreatePalette), E(DeleteDC), E(DeleteObject), E(DospeVbePaletteEntry),
+	E(DospeVbeReadPixel), E(DospeVbeStatus), E(DPtoLP), E(GetDeviceCaps),
 	E(GetMapMode), E(GetStockObject), E(RealizePalette), E(SelectObject),
 	E(SelectPalette), E(SetDIBitsToDevice), E(SetMapMode), E(UnrealizeObject),
 	{ 0, 0 }

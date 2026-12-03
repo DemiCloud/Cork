@@ -6,4 +6,18 @@
 void *dpmi_alloc(unsigned size);
 void *dpmi_alloc_at(unsigned addr, unsigned size);
 
+/* Real-mode call structure of INT 31h AX=0300h (offsets: EDI 0, ESI 4, EBP 8,
+ * EBX 16, EDX 20, ECX 24, EAX 28, flags 32, ES 34, DS 36). */
+struct dpmi_rmregs {
+	unsigned edi, esi, ebp, res, ebx, edx, ecx, eax;
+	unsigned short flags, es, ds, fs, gs, ip, cs, sp, ss;
+};
+/* Simulate a real-mode INT n; 0 on success. */
+int dpmi_rm_int(unsigned char n, struct dpmi_rmregs *r);
+/* Allocate DOS memory (AX=0100h); returns the real-mode segment (linear
+ * address seg*16 under the flat base-0 selectors), or 0 on failure. */
+unsigned dpmi_dos_alloc(unsigned paras);
+/* Map physical memory to linear (AX=0800h); NULL on failure. */
+void *dpmi_map_phys(unsigned phys, unsigned size);
+
 #endif

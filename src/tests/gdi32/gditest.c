@@ -40,6 +40,9 @@ API(unsigned long) GetFileVersionInfoSizeA(const char *, unsigned long *);
 API(int) GetFileVersionInfoA(const char *, unsigned long, unsigned long, void *);
 API(int) VerQueryValueA(const void *, const char *, void **, unsigned *);
 API(long) RegFlushKey(HANDLE);
+API(int) DospeVbeStatus(unsigned *, unsigned *, unsigned *);	/* dospe test hooks */
+API(int) DospeVbeReadPixel(unsigned, unsigned);
+API(int) DospeVbePaletteEntry(unsigned);
 API(HANDLE) ShellExecuteA(HANDLE, const char *, const char *, const char *, const char *, int);
 
 static int failed;
@@ -225,6 +228,51 @@ static int t_pal(void)
 	return ok;
 }
 
+static int t_vbe(void)
+{
+	struct { unsigned short ver, n; unsigned char e[8 * 4]; } lp = { 0x300, 8 };
+	BMI8 bi = { { 40, 8, -8, 1, 8, 0, 0, 0, 0, 8, 0 } };	/* top-down */
+	unsigned char px[64];
+	unsigned w, h, pitch, i, x, y;
+	HANDLE p, old;
+	int ok;
+	for (i = 0; i < 8; i++) {
+		lp.e[4 * i] = (unsigned char)(i * 30 + 4);
+		lp.e[4 * i + 1] = (unsigned char)(200 - i * 20);
+		lp.e[4 * i + 2] = (unsigned char)(i * 10 + 1);
+		lp.e[4 * i + 3] = 0;
+	}
+	p = CreatePalette(&lp);
+	if (!p)
+		return 0;
+	old = SelectPalette(scr, p, 0);
+	ok = RealizePalette(scr) == 8;
+	for (i = 0; i < 64; i++)
+		px[i] = (unsigned char)(8 + i);
+	ok = ok && SetDIBitsToDevice(scr, 100, 50, 8, 8, 0, 0, 0, 8, px, &bi, 0) == 8;
+	SelectPalette(scr, old, 0);
+	DeleteObject(p);
+	if (!ok)
+		return 0;
+	if (DospeVbeStatus(&w, &h, &pitch) < 0) {
+		out("GDI vbe skipped (no VBE)\r\n");
+		return 1;
+	}
+	if (w != 640 || h != 480 || pitch < 640)
+		return 0;
+	for (y = 0; y < 8; y++)
+		for (x = 0; x < 8; x++)
+			if (DospeVbeReadPixel(100 + x, 50 + y) != (int)(8 + y * 8 + x))
+				return 0;
+	for (i = 0; i < 8; i++) {
+		int want = ((lp.e[4 * i] >> 2) | (lp.e[4 * i + 1] >> 2) << 8 |
+			    (lp.e[4 * i + 2] >> 2) << 16);
+		if (DospeVbePaletteEntry(i) != want)
+			return 0;
+	}
+	return 1;
+}
+
 static int t_ver(void)
 {
 	unsigned long h = 5, sz = GetFileVersionInfoSizeA("GDITEST.EXE", &h);
@@ -273,6 +321,7 @@ void __stdcall start(void)
 	report("dib", t_dib());
 	report("pixels", t_pixels());
 	report("palette", t_pal());
+	report("vbe", t_vbe());
 	report("version", t_ver());
 	report("misc", t_misc());
 	if (!failed)
