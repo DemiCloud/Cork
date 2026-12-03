@@ -7,6 +7,7 @@
 # INP=file env: stage it as DOSPE.INP, scripted mouse lines "MS X Y BUTTONS".
 # EXTRA=dir env: copy its contents over the C: root (e.g. saved games from an earlier run).
 # MEM=KB env: mem_size in DOS.YML (DOSBox Pure default 16384 leaves a game ~4 MB).
+# DOSDIR=PROGRA~1\\DIABLO env: DOS (8.3) directory to CD to when EXE_DOS_PATH has long names.
 # TRACE=1 env: create DOSPE.TRC so the loader logs every import call (T name [xN]).
 # PLAY=1 env: stop after building $OUT/game.dosz and $OUT/system (for manual play); no probe.
 # Needs: make -C src/stub shell, ../doszer. Work files go under OUT.
@@ -18,6 +19,7 @@ sys="$root/.scratch/system"
 [ -f "$sys/dospe/dospe.dosz" ] || make -C "$root/src/stub" shell >/dev/null
 dir=$(dirname "$exe"); base=$(basename "$exe")
 dosdir=$(printf '%s' "$dir" | tr '/' '\\'); [ "$dir" = . ] && dosdir=
+dosdir=${DOSDIR:-$dosdir}
 mkdir -p "$out"; w="$out/game.dosz"; t="$out/tmp"
 rm -rf "$w" "$t"; mkdir -p "$t"; cp "$src" "$w"
 unzip -q -p "$w" DOSZ.TOML | tr -d '\0' > "$t/orig.toml"
@@ -47,7 +49,7 @@ cp "$root/src/loader/build/LOADER.BIN" "$t/LOADER.BIN"   # stub opens it from cw
   [ -n "$EXTRA" ] && cp -r "$EXTRA"/. stage/
   cp AUTOBOOT.DBP DOSZ.TOML AUTOEXEC.BAT stage/
   if [ -n "$MEM" ]; then
-    unzip -q -p "$w" DOS.YML | tr -d '\0' | grep -v '^mem_size' > stage/DOS.YML
+    { unzip -q -p "$w" DOS.YML 2>/dev/null | tr -d '\0' | grep -v '^mem_size' || true; } > stage/DOS.YML
     printf 'mem_size: %s\n' "$MEM" >> stage/DOS.YML
   fi
   cd stage && zip -q -r "$w" . )

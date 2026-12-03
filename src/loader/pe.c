@@ -7,6 +7,7 @@
 #include "dpmi.h"
 #include "util.h"
 #include "k32.h"
+#include "trace.h"
 
 static int quiet;
 static unsigned main_base;
@@ -147,6 +148,8 @@ static void *export_lookup(const struct module *m, const char *name, unsigned or
 	return export_lookup_d(m, name, ordinal, 0);
 }
 
+static unsigned nmissing;
+
 static void missing(const char *dll, const char *name, unsigned ordinal)
 {
 	dos_puts("MISSING ");
@@ -159,12 +162,18 @@ static void missing(const char *dll, const char *name, unsigned ordinal)
 		put_hex(ordinal);
 	}
 	dos_puts("\r\n");
+	if (trace_on) {		/* diagnostics: list every missing import */
+		nmissing++;
+		return;
+	}
 	dos_exit(3);
 }
 
 unsigned pe_load(const char *path)
 {
 	unsigned r = load_module(path, 0);
+	if (nmissing)
+		dos_exit(3);
 	if (r != 0 && nmodules > 0)
 		main_base = modules[0].base;
 	return r;
@@ -639,7 +648,11 @@ static unsigned load_image(const char *path, int is_dll)
 					dos_puts("MISSING DLL ");
 					dos_puts(dll);
 					dos_puts("\r\n");
-					dos_exit(3);
+					if (!trace_on)
+						dos_exit(3);
+					nmissing++;	/* diagnostics: skip this DLL's imports */
+					desc += 20;
+					continue;
 				}
 			}
 			for (;;) {
