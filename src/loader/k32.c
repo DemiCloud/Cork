@@ -86,6 +86,12 @@ void *k32_lookup(const char *dll, const char *name)
 		k32_file_table, k32_mod_table, k32_time_table, k32_thread_table };
 	const struct k32_entry *e;
 	unsigned i;
+	if (ci_eq(dll, "USER32.dll")) {
+		for (e = u32_table; e->name; e++)
+			if (ci_eq(name, e->name))
+				return e->fn;
+		return 0;
+	}
 	if (!ci_eq(dll, "KERNEL32.dll"))
 		return 0;
 	for (i = 0; i < sizeof tabs / sizeof tabs[0]; i++) {
@@ -99,5 +105,5 @@ void *k32_lookup(const char *dll, const char *name)
 
 int k32_is_builtin(const char *dll)
 {
-	return ci_eq(dll, "KERNEL32.dll");
+	return ci_eq(dll, "KERNEL32.dll") || ci_eq(dll, "USER32.dll");
 }

@@ -22,6 +22,13 @@ extern const struct k32_entry k32_file_table[];
 extern const struct k32_entry k32_mod_table[];
 extern const struct k32_entry k32_time_table[];
 extern const struct k32_entry k32_thread_table[];
+/* USER32 built-ins (u32.c). */
+extern const struct k32_entry u32_table[];
+/* Queue a message / WM_QUIT for GetMessageA (u32.c). */
+int u32_post(void *hwnd, unsigned msg, unsigned wp, long lp);
+void u32_post_quit(void);
+/* Let another thread run (explicit switch). */
+void thr_yield(void);
 
 void *HeapAlloc(void *h, unsigned long flags, unsigned long n) __attribute__((stdcall));
 int HeapFree(void *h, unsigned long flags, void *p) __attribute__((stdcall));

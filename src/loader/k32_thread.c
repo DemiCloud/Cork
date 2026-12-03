@@ -50,9 +50,15 @@ __asm__(
 	"call _thr_finish\n"
 );
 
+void thr_yield(void);
 static void yield(void)
 {
 	__asm__ volatile ("pushfl\n\tpushl %%cs\n\tcall _sw_entry" ::: "memory", "cc");
+}
+
+void thr_yield(void)
+{
+	yield();
 }
 
 static void thr_init(void)

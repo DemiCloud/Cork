@@ -1,0 +1,285 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+/* U32TEST.EXE: exercises USER32 windows, messages, metrics and cursors.
+ * Prints "U32 <group> OK|FAIL" and "U32 ALL OK" at the end. */
+typedef void *HANDLE;
+#define API(t) __declspec(dllimport) t __stdcall
+API(HANDLE) GetStdHandle(unsigned long);
+API(int) WriteFile(HANDLE, const void *, unsigned long, unsigned long *, void *);
+API(void) ExitProcess(unsigned);
+API(unsigned long) GetLastError(void);
+
+typedef struct { long x, y; } POINT;
+typedef struct { long left, top, right, bottom; } RECT;
+typedef struct { HANDLE hwnd; unsigned message, wParam; long lParam; unsigned time; POINT pt; } MSG;
+typedef long (__stdcall *WNDPROC)(HANDLE, unsigned, unsigned, long);
+typedef struct {
+	unsigned style; WNDPROC proc; int cbCls, cbWnd; HANDLE inst, icon, cursor, brush;
+	const char *menu, *cls;
+} WNDCLASS;
+
+API(unsigned short) RegisterClassA(const WNDCLASS *);
+API(HANDLE) CreateWindowExA(unsigned, const char *, const char *, unsigned, int, int, int, int, HANDLE, HANDLE, HANDLE, void *);
+API(int) DestroyWindow(HANDLE);
+API(long) DefWindowProcA(HANDLE, unsigned, unsigned, long);
+API(long) SendMessageA(HANDLE, unsigned, unsigned, long);
+API(int) PeekMessageA(MSG *, HANDLE, unsigned, unsigned, unsigned);
+API(long) DispatchMessageA(const MSG *);
+API(int) TranslateMessage(const MSG *);
+API(int) ShowWindow(HANDLE, int);
+API(int) UpdateWindow(HANDLE);
+API(int) InvalidateRect(HANDLE, const RECT *, int);
+API(int) GetWindowRect(HANDLE, RECT *);
+API(int) GetClientRect(HANDLE, RECT *);
+API(int) ClientToScreen(HANDLE, POINT *);
+API(int) ScreenToClient(HANDLE, POINT *);
+API(int) AdjustWindowRect(RECT *, unsigned, int);
+API(int) MoveWindow(HANDLE, int, int, int, int, int);
+API(int) SetWindowPos(HANDLE, HANDLE, int, int, int, int, unsigned);
+API(HANDLE) FindWindowA(const char *, const char *);
+API(int) GetSystemMetrics(int);
+API(HANDLE) BeginPaint(HANDLE, void *);
+API(int) EndPaint(HANDLE, const void *);
+API(HANDLE) SetFocus(HANDLE);
+API(HANDLE) GetFocus(void);
+API(HANDLE) GetActiveWindow(void);
+API(HANDLE) SetCapture(HANDLE);
+API(int) ReleaseCapture(void);
+API(int) ShowCursor(int);
+API(HANDLE) SetCursor(HANDLE);
+API(HANDLE) LoadCursorA(HANDLE, const char *);
+API(int) GetCursorPos(POINT *);
+API(int) SetCursorPos(int, int);
+API(int) GetKeyboardState(unsigned char *);
+API(int) MessageBoxA(HANDLE, const char *, const char *, unsigned);
+API(long) DialogBoxParamA(HANDLE, const char *, HANDLE, void *, long);
+API(int) GetWindowPlacement(HANDLE, unsigned *);
+
+#define WS_OVERLAPPEDWINDOW 0x00CF0000u
+#define WS_POPUP 0x80000000u
+static int failed;
+static int n_create, n_paint, n_destroy, n_user, n_ncdestroy;
+
+static void out(const char *s)
+{
+	unsigned long w, n = 0;
+	while (s[n])
+		n++;
+	WriteFile(GetStdHandle((unsigned long)-11), s, n, &w, 0);
+}
+
+static void report(const char *name, int ok)
+{
+	out("U32 ");
+	out(name);
+	out(ok ? " OK\r\n" : " FAIL\r\n");
+	if (!ok)
+		failed = 1;
+}
+
+static long __stdcall wp(HANDLE h, unsigned msg, unsigned w, long l)
+{
+	switch (msg) {
+	case 1: n_create++; return 0;
+	case 2: n_destroy++; return 0;
+	case 0x82: n_ncdestroy++; return DefWindowProcA(h, msg, w, l);
+	case 0x0F: {
+		char ps[64];
+		n_paint++;
+		BeginPaint(h, ps);
+		EndPaint(h, ps);
+		return 0;
+	}
+	case 0x400: n_user++; return (long)w + l;
+	}
+	return DefWindowProcA(h, msg, w, l);
+}
+
+static long __stdcall wp_fail(HANDLE h, unsigned msg, unsigned w, long l)
+{
+	if (msg == 1)
+		return -1;
+	return DefWindowProcA(h, msg, w, l);
+}
+
+static const WNDCLASS cls = { 0, wp, 0, 0, 0, 0, 0, 0, 0, "U32Class" };
+
+static int t_class(void)
+{
+	WNDCLASS bad = cls;
+	WNDCLASS f = cls;
+	if (!RegisterClassA(&cls))
+		return 0;
+	if (RegisterClassA(&bad) != 0)
+		return 0;
+	f.proc = wp_fail;
+	f.cls = "U32Fail";
+	if (!RegisterClassA(&f))
+		return 0;
+	if (CreateWindowExA(0, "U32Fail", "x", 0, 0, 0, 10, 10, 0, 0, 0, 0) != 0)
+		return 0;
+	return CreateWindowExA(0, "NoSuchClass", "x", 0, 0, 0, 10, 10, 0, 0, 0, 0) == 0;
+}
+
+static HANDLE win;
+
+static int t_create(void)
+{
+	RECT r;
+	POINT p;
+	win = CreateWindowExA(0, "U32Class", "Title", WS_OVERLAPPEDWINDOW, 10, 20, 200, 100, 0, 0, 0, 0);
+	if (!win || (unsigned long)win < 0x1000 || n_create != 1)
+		return 0;
+	GetWindowRect(win, &r);
+	if (r.left != 10 || r.top != 20 || r.right != 210 || r.bottom != 120)
+		return 0;
+	GetClientRect(win, &r);
+	if (r.left || r.top || r.right >= 200 || r.right < 180 || r.bottom >= 100 || r.bottom < 60)
+		return 0;
+	p.x = 0; p.y = 0;
+	ClientToScreen(win, &p);
+	if (p.x <= 10 || p.y <= 20)
+		return 0;
+	ScreenToClient(win, &p);
+	if (p.x != 0 || p.y != 0)
+		return 0;
+	MoveWindow(win, 0, 0, 300, 200, 0);
+	GetWindowRect(win, &r);
+	if (r.right != 300 || r.bottom != 200)
+		return 0;
+	SetWindowPos(win, 0, 5, 6, 0, 0, 1 | 4);
+	GetWindowRect(win, &r);
+	if (r.left != 5 || r.top != 6 || r.right != 305)
+		return 0;
+	return 1;
+}
+
+static int t_adjust(void)
+{
+	RECT r = { 0, 0, 100, 100 };
+	AdjustWindowRect(&r, WS_POPUP, 0);
+	if (r.left != 0 || r.right != 100 || r.top != 0 || r.bottom != 100)
+		return 0;
+	AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, 0);
+	return r.left < 0 && r.top < r.left && r.right > 100 && r.bottom > 100;
+}
+
+static int t_metrics(void)
+{
+	return GetSystemMetrics(0) == 640 && GetSystemMetrics(1) == 480 && GetSystemMetrics(2) == 16 &&
+	       GetSystemMetrics(4) == 19 && GetSystemMetrics(43) == 2 && GetSystemMetrics(999) == 0;
+}
+
+static int t_send(void)
+{
+	return SendMessageA(win, 0x400, 3, 4) == 7 && n_user == 1 && SendMessageA(0, 0x400, 1, 1) == 0;
+}
+
+static int t_paint(void)
+{
+	MSG m;
+	int before = n_paint;
+	if (PeekMessageA(&m, 0, 0, 0, 1))
+		return 0;	/* hidden window: nothing to paint */
+	ShowWindow(win, 5);
+	InvalidateRect(win, 0, 1);
+	if (!PeekMessageA(&m, 0, 0, 0, 0) || m.message != 0x0F || m.hwnd != win)
+		return 0;
+	if (!PeekMessageA(&m, 0, 0, 0, 1))
+		return 0;
+	TranslateMessage(&m);
+	DispatchMessageA(&m);
+	if (n_paint != before + 1)
+		return 0;
+	return !PeekMessageA(&m, 0, 0, 0, 1);
+}
+
+static int t_update(void)
+{
+	int before = n_paint;
+	InvalidateRect(win, 0, 0);
+	UpdateWindow(win);
+	return n_paint == before + 1;
+}
+
+static int t_find(void)
+{
+	return FindWindowA("U32Class", 0) == win && FindWindowA(0, "Title") == win &&
+	       FindWindowA("U32Class", "Nope") == 0 && FindWindowA("Nope", 0) == 0;
+}
+
+static int t_focus(void)
+{
+	POINT p;
+	if (SetFocus(win) == 0 && GetFocus() != win)
+		return 0;
+	if (GetFocus() != win || GetActiveWindow() != win)
+		return 0;
+	SetCapture(win);
+	ReleaseCapture();
+	(void)p;
+	return 1;
+}
+
+static int t_cursor(void)
+{
+	POINT p;
+	HANDLE c = LoadCursorA(0, (const char *)32512);
+	if (!c || LoadCursorA(0, (const char *)32513) == c)
+		return 0;
+	if (ShowCursor(0) != -1 || ShowCursor(1) != 0 || ShowCursor(1) != 1)
+		return 0;
+	SetCursor(c);
+	if (SetCursor(0) != c)
+		return 0;
+	SetCursorPos(11, 22);
+	GetCursorPos(&p);
+	return p.x == 11 && p.y == 22;
+}
+
+static int t_misc(void)
+{
+	unsigned char ks[256];
+	unsigned pl[11];
+	unsigned i;
+	for (i = 0; i < 256; i++)
+		ks[i] = 1;
+	if (!GetKeyboardState(ks))
+		return 0;
+	for (i = 0; i < 256; i++)
+		if (ks[i])
+			return 0;
+	pl[0] = 44;
+	if (!GetWindowPlacement(win, pl) || pl[2] != 1)
+		return 0;
+	if (DialogBoxParamA(0, "X", 0, 0, 0) != -1 || GetLastError() != 1813)
+		return 0;
+	return MessageBoxA(0, "hello", "cap", 0) == 1;
+}
+
+static int t_destroy(void)
+{
+	if (!DestroyWindow(win))
+		return 0;
+	if (n_destroy != 1 || n_ncdestroy != 1)
+		return 0;
+	return FindWindowA("U32Class", 0) == 0 && GetFocus() == 0 && SendMessageA(win, 0x400, 1, 1) == 0;
+}
+
+void __stdcall start(void)
+{
+	report("class", t_class());
+	report("create", t_create());
+	report("adjust", t_adjust());
+	report("metrics", t_metrics());
+	report("send", t_send());
+	report("paint", t_paint());
+	report("update", t_update());
+	report("find", t_find());
+	report("focus", t_focus());
+	report("cursor", t_cursor());
+	report("misc", t_misc());
+	report("destroy", t_destroy());
+	if (!failed)
+		out("U32 ALL OK\r\n");
+	ExitProcess(failed);
+}
