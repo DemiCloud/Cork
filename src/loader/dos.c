@@ -86,3 +86,78 @@ void dos_exit(int code)
 	for (;;)
 		;
 }
+
+int dos_call(struct dosregs *r)
+{
+	unsigned ax, bx, cx, dx;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x21\n\t"
+		"setc %4"
+		: "=a"(ax), "=b"(bx), "=c"(cx), "=d"(dx), "=m"(cf)
+		: "0"(r->ax), "1"(r->bx), "2"(r->cx), "3"(r->dx)
+		: "si", "di", "memory", "cc"
+	);
+	r->ax = ax & 0xffffu;
+	r->bx = bx & 0xffffu;
+	r->cx = cx & 0xffffu;
+	r->dx = dx & 0xffffu;
+	if (!cf)
+		return 0;
+	return r->ax ? (int)r->ax : 1;
+}
+
+int dos_rename(const char *from, const char *to)
+{
+	unsigned ax;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x21\n\t"
+		"setc %1"
+		: "=a"(ax), "=m"(cf)
+		: "0"(0x5600), "d"(from), "D"(to)
+		: "bx", "cx", "si", "memory", "cc"
+	);
+	if (!cf)
+		return 0;
+	return (ax & 0xffffu) ? (int)(ax & 0xffffu) : 1;
+}
+
+int dos_getcwd(unsigned drive, char *buf64)
+{
+	unsigned ax;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x21\n\t"
+		"setc %1"
+		: "=a"(ax), "=m"(cf)
+		: "0"(0x4700), "d"(drive), "S"(buf64)
+		: "bx", "cx", "di", "memory", "cc"
+	);
+	if (!cf)
+		return 0;
+	return (ax & 0xffffu) ? (int)(ax & 0xffffu) : 1;
+}
+
+void dos_setdta(void *dta)
+{
+	unsigned ax;
+	__asm__ volatile (
+		"int $0x21"
+		: "=a"(ax)
+		: "0"(0x1a00), "d"(dta)
+		: "bx", "cx", "si", "di", "memory", "cc"
+	);
+}
+
+unsigned dos_getdrive(void)
+{
+	unsigned ax;
+	__asm__ volatile (
+		"int $0x21"
+		: "=a"(ax)
+		: "0"(0x1900)
+		: "bx", "cx", "dx", "si", "di", "memory", "cc"
+	);
+	return ax & 0xffu;
+}

@@ -7,6 +7,7 @@ void *GetStdHandle(unsigned long n) __attribute__((stdcall));
 int WriteFile(void *h, const void *buf, unsigned long n,
 	      unsigned long *written, void *ovl) __attribute__((stdcall));
 void ExitProcess(unsigned code) __attribute__((stdcall));
+void SetLastError(unsigned long e) __attribute__((stdcall));
 
 struct k32_entry {
 	const char *name;

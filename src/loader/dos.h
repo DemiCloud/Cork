@@ -11,4 +11,15 @@ void dos_write(const char *s, unsigned n);
 void dos_puts(const char *s);
 void dos_exit(int code);
 
+/* Generic INT 21h: all four registers in and out (results masked to 16
+ * bits). Returns 0 on success, else the DOS error code (nonzero). */
+struct dosregs {
+	unsigned ax, bx, cx, dx;
+};
+int dos_call(struct dosregs *r);
+int dos_rename(const char *from, const char *to);
+int dos_getcwd(unsigned drive, char *buf64);	/* drive 0 = default, 1 = A */
+void dos_setdta(void *dta);
+unsigned dos_getdrive(void);			/* 0 = A */
+
 #endif

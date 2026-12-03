@@ -18,18 +18,37 @@ void *GetStdHandle(unsigned long n)
 int WriteFile(void *h, const void *buf, unsigned long n,
 	      unsigned long *written, void *ovl)
 {
-	unsigned ax;
+	struct dosregs r;
+	unsigned long total = 0;
+	int err;
 	(void)ovl;
-	unsigned char cf;
-	__asm__ volatile (
-		"int $0x21\n\tsetc %1"
-		: "=a"(ax), "=m"(cf)
-		: "0"(0x4000), "b"((unsigned)(int)h), "c"((unsigned)n), "d"(buf)
-		: "memory", "cc"
-	);
+	/* chunked: INT 21h goes through the DPMI host's transfer buffer */
+	while (total < n) {
+		unsigned long c = n - total;
+		if (c > 0x4000)
+			c = 0x4000;
+		r.ax = 0x4000;
+		r.bx = (unsigned)(int)h;
+		r.cx = (unsigned)c;
+		r.dx = (unsigned)buf + (unsigned)total;
+		err = dos_call(&r);
+		if (err) {
+			SetLastError((unsigned long)err);
+			if (written)
+				*written = total;
+			return 0;
+		}
+		total += r.ax;
+		if (r.ax < c) {
+			SetLastError(112);	/* ERROR_DISK_FULL */
+			if (written)
+				*written = total;
+			return 0;
+		}
+	}
 	if (written)
-		*written = cf ? 0 : (ax & 0xFFFFu);
-	return !cf;
+		*written = total;
+	return 1;
 }
 
 void ExitProcess(unsigned code)
