@@ -41,6 +41,9 @@ on DOSBox Pure's own DOS drives, and C: changes land in the content's
 - File-layer functions present: 36h, 3Ch-47h, 4Eh/4Fh, 56h, 57h, 5Ah, 5Bh,
   67h, 68h, 6Ch. **5Ch (record locking) always fails** with "invalid
   function". 73h (FAT32) is absent.
+- **The PSP handle table holds 20 files.** Win32 games open more (Betrayal in
+  Antara failed with DOS error 4 and crashed on the unchecked result). The
+  loader calls AH=67h with BX=128 at startup (`loader.c`).
 - **Unhandled functions above 6Ch fail silently**: `default` zeroes AL only,
   leaves CF clear, logs nothing. Don't detect features by calling them.
 - **No DPMI server** (no INT 2Fh 1687h handler, no DPMI code). The runtime
