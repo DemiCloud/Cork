@@ -1242,7 +1242,19 @@ STD unsigned GetWindowThreadProcessId(void *hwnd, unsigned *pid)
 STD int GetUpdateRgn(void *hwnd, void *rgn, int erase)
 {
 	struct wnd *w = W(hwnd);
-	(void)rgn; (void)erase;
+	extern STD void *CreateRectRgn(int, int, int, int);
+	extern STD int CombineRgn(void *, void *, void *, int);
+	extern STD int DeleteObject(void *);
+	(void)erase;
+	/* the whole client area is invalid; region is in client coordinates */
+	if (rgn) {
+		int ok = w && w->invalid;
+		void *t = CreateRectRgn(0, 0, ok ? w->rect.right - w->rect.left : 0, ok ? w->rect.bottom - w->rect.top : 0);
+		if (t) {
+			CombineRgn(rgn, t, t, 5 /* RGN_COPY */);
+			DeleteObject(t);
+		}
+	}
 	return (w && w->invalid) ? 2 : 1;	/* SIMPLEREGION : NULLREGION */
 }
 
