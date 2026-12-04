@@ -124,7 +124,9 @@ unsigned char *gdi_screen_buffer(unsigned *w, unsigned *h)
 {
 	init_once();
 	if (!scr_bits) {
-		scr_bits = HeapAlloc(0, 8, SCR_W * SCR_H);
+		/* Slack rows: a locked DirectDraw surface is video memory on Windows, so
+		 * Storm's dialog blits (482 rows) run past row 480 harmlessly there. */
+		scr_bits = HeapAlloc(0, 8, SCR_W * (SCR_H + 32));
 		screen_bmp.bits = scr_bits;
 	}
 	if (w) *w = SCR_W;
@@ -1015,7 +1017,7 @@ static void *makefont(const unsigned char *lf)
 	if (h > 200)
 		h = 200;
 	f->h = h;
-	f->w = h >= 2 ? h / 2 : 1;
+	f->w = h >= 2 ? (h * 3 + 2) / 5 : 1;
 	return f;
 }
 
@@ -1305,7 +1307,7 @@ STD int GetTextExtentPoint32A(void *hdc, const char *s, int n, long *sz)
 		return 0;
 	font_cell(d, &h, &w);
 	sz[0] = (long)w * n;
-	sz[1] = h;
+	sz[1] = (h * 9 + 4) / 8;
 	return 1;
 }
 
@@ -1327,7 +1329,7 @@ STD int GetTextExtentExPointA(void *hdc, const char *s, int n, int maxw, int *fi
 	if (fit)
 		*fit = f;
 	sz[0] = (long)w * n;
-	sz[1] = h;
+	sz[1] = (h * 9 + 4) / 8;
 	return 1;
 }
 
@@ -1340,6 +1342,7 @@ STD int GetTextMetricsA(void *hdc, unsigned char *tm)
 	if (!d || !tm)
 		return 0;
 	font_cell(d, &h, &w);
+	h = (h * 9 + 4) / 8;
 	for (i = 0; i < 56; i++)
 		tm[i] = 0;
 	l[0] = h; l[1] = h - h / 4; l[2] = h / 4;
