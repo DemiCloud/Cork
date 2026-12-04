@@ -437,7 +437,7 @@ STD void *CreateWindowExA(unsigned exstyle, const char *cname, const char *title
 	}
 	if (!active_w && !w->parent)
 		active_w = w;
-	if (!focus_w)
+	if (!focus_w && !w->parent)
 		focus_w = w;
 	return w;
 }
@@ -555,6 +555,21 @@ STD int ShowWindow(void *hwnd, int cmd)
 		inval_under(w);
 	if (now != was)
 		w->proc(w, WM_SHOWWINDOW, now, 0);
+	if (now && !was && !(w->style & 0x40000000) && !(w->style & 0x08000000)) {	/* shown top-level: activate */
+		active_w = w;
+		w->proc(w, 0x6, 1, 0);	/* WM_ACTIVATE */
+		if (W(w)) {	/* focus the first tab stop, as DefDlgProc does */
+			struct wnd *t = w;
+			unsigned i;
+			for (i = 0; i < NWIN; i++)
+				if (wins[i].used && wins[i].parent == w && wins[i].visible &&
+				    (wins[i].style & 0x10000) && !(wins[i].style & 0x08000000)) {
+					t = &wins[i];
+					break;
+				}
+			SetFocus(t);
+		}
+	}
 	return was;
 }
 
