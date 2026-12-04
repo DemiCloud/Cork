@@ -675,7 +675,7 @@ static unsigned load_image(const char *path, int is_dll)
 				if (!(t & 0x80000000u))
 					name = (const char *)(base + t + 2);
 				if (builtin)
-					fn = name ? k32_lookup(dll, name) : 0;
+					fn = name ? k32_lookup(dll, name) : k32_lookup_ord(dll, t & 0xFFFF);
 				else
 					fn = export_lookup(dm, name, t & 0xFFFF);
 				if (fn == 0 && quiet) {

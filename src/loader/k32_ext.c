@@ -774,6 +774,98 @@ STD int FileTimeToSystemTime(const unsigned long *ft, unsigned short *st)
 	return 1;
 }
 
+/* ---- small stubs wanted by Blizzard's network providers (*.SNP) ---- */
+
+STD void *GlobalAlloc(unsigned flags, unsigned long n);
+STD void *GlobalFree(void *h);
+
+STD void *LocalAlloc(unsigned flags, unsigned long n)
+{
+	return GlobalAlloc(flags, n);	/* LMEM_ZEROINIT == GMEM_ZEROINIT */
+}
+
+STD void *LocalFree(void *h)
+{
+	return GlobalFree(h);
+}
+
+STD int QueryPerformanceFrequency(unsigned long long *f)
+{
+	*f = 1193182;
+	return 1;
+}
+
+STD int QueryPerformanceCounter(unsigned long long *c)
+{
+	*c = (unsigned long long)GetTickCount() * 1193;
+	return 1;
+}
+
+STD int DuplicateHandle(void *sp, void *src, void *tp, void **dst, unsigned acc, int inh, unsigned opt)
+{
+	(void)sp; (void)tp; (void)acc; (void)inh; (void)opt;
+	if (dst)
+		*dst = src;
+	return 1;
+}
+
+STD long CompareFileTime(const unsigned *a, const unsigned *b)
+{
+	if (a[1] != b[1])
+		return a[1] < b[1] ? -1 : 1;
+	return a[0] == b[0] ? 0 : (a[0] < b[0] ? -1 : 1);
+}
+
+STD int GetFileTime(void *h, void *c, void *a, void *w)
+{
+	(void)h; (void)c; (void)a; (void)w;
+	SetLastError(1);
+	return 0;
+}
+
+STD int SetFileTime(void *h, const void *c, const void *a, const void *w)
+{
+	(void)h; (void)c; (void)a; (void)w;
+	return 1;
+}
+
+STD int GetCommState(void *h, void *dcb)
+{
+	(void)h; (void)dcb;
+	SetLastError(6);	/* no serial ports */
+	return 0;
+}
+
+STD int SetCommState(void *h, void *dcb)
+{
+	return GetCommState(h, dcb);
+}
+
+STD int SetCommTimeouts(void *h, void *t)
+{
+	return GetCommState(h, t);
+}
+
+STD int GetOverlappedResult(void *h, void *ov, unsigned long *n, int wait)
+{
+	(void)h; (void)ov; (void)wait;
+	if (n)
+		*n = 0;
+	SetLastError(6);
+	return 0;
+}
+
+STD int GetDateFormatA(unsigned lcid, unsigned long fl, const void *t, const char *fmt, char *buf, int n)
+{
+	(void)lcid; (void)fl; (void)t; (void)fmt; (void)buf; (void)n;
+	SetLastError(120);	/* not implemented */
+	return 0;
+}
+
+STD unsigned GetSystemDefaultLCID(void) { return 0x409; }
+STD unsigned GetUserDefaultLCID(void) { return 0x409; }
+STD unsigned short GetUserDefaultLangID(void) { return 0x409; }
+
 const struct k32_entry k32_ext_table[] = {
 	{ "lstrcpynA", (void *)lstrcpynA },
 	{ "lstrcpyA", (void *)lstrcpyA },
@@ -811,5 +903,21 @@ const struct k32_entry k32_ext_table[] = {
 	{ "FormatMessageA", (void *)FormatMessageA },
 	{ "GetTempPathA", (void *)GetTempPathA },
 	{ "GetTempFileNameA", (void *)GetTempFileNameA },
+	{ "LocalAlloc", (void *)LocalAlloc },
+	{ "LocalFree", (void *)LocalFree },
+	{ "QueryPerformanceFrequency", (void *)QueryPerformanceFrequency },
+	{ "QueryPerformanceCounter", (void *)QueryPerformanceCounter },
+	{ "DuplicateHandle", (void *)DuplicateHandle },
+	{ "CompareFileTime", (void *)CompareFileTime },
+	{ "GetFileTime", (void *)GetFileTime },
+	{ "SetFileTime", (void *)SetFileTime },
+	{ "GetCommState", (void *)GetCommState },
+	{ "SetCommState", (void *)SetCommState },
+	{ "SetCommTimeouts", (void *)SetCommTimeouts },
+	{ "GetOverlappedResult", (void *)GetOverlappedResult },
+	{ "GetDateFormatA", (void *)GetDateFormatA },
+	{ "GetSystemDefaultLCID", (void *)GetSystemDefaultLCID },
+	{ "GetUserDefaultLCID", (void *)GetUserDefaultLCID },
+	{ "GetUserDefaultLangID", (void *)GetUserDefaultLangID },
 	{ 0, 0 }
 };

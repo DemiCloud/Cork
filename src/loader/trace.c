@@ -48,14 +48,14 @@ void trace_init(void)
 #ifdef CORK_TRACE
 	trace_on = 1;
 	prof_on = 1;
-	wd_limit = 12 * 1024;
+	wd_limit = 60 * 1024;
 #else
 	int h = dos_open("CORK.TRC");
 	if (h >= 0) {
 		dos_close(h);
 		trace_on = 1;
 		prof_on = 1;
-	wd_limit = 12 * 1024;
+	wd_limit = 60 * 1024;
 	}
 #endif
 }

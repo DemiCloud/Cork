@@ -647,6 +647,12 @@ STD void *SetFocus(void *hwnd)
 	if (hwnd && !W(hwnd))
 		return 0;
 	focus_w = hwnd;
+	if (old != (struct wnd *)hwnd) {
+		if (old && W(old))
+			SendMessageA(old, 0x8, (unsigned)hwnd, 0);	/* WM_KILLFOCUS */
+		if (hwnd)
+			SendMessageA(hwnd, 0x7, (unsigned)old, 0);	/* WM_SETFOCUS */
+	}
 	return old;
 }
 
@@ -1480,9 +1486,52 @@ STD void PostQuitMessage(int code)
 	u32_post(0, WM_QUIT, code, 0);
 }
 
+/* Dialog keyboard interface for WM_KEYDOWN on a control of hdlg: Tab and
+ * arrows move the focus between buttons/tab stops in creation order, Enter
+ * and Space click the focused push button (WM_COMMAND to the dialog), Esc
+ * sends IDCANCEL. Everything else is left to the normal dispatch. */
+static int dlg_stop(struct wnd *c, struct wnd *d)
+{
+	return c->used && c->parent == d && c->visible && !(c->style & 0x08000000) &&
+	       ((c->style & 0x10000) || ci_eq(c->cls->name, "Button"));
+}
+
 STD int IsDialogMessageA(void *hdlg, const struct msg *m)
 {
-	(void)hdlg; (void)m;
+	struct wnd *d = W(hdlg), *f, *n = 0;
+	int i, step;
+	unsigned id;
+	if (!d || m->message != 0x100)
+		return 0;
+	f = W(m->hwnd);
+	if (!f || (f != d && f->parent != d))
+		return 0;
+	switch (m->wparam) {
+	case 9: case 0x25: case 0x26: case 0x27: case 0x28:
+		step = (m->wparam == 0x25 || m->wparam == 0x26) ? -1 : 1;
+		if (m->wparam == 9 && (input_keys[0x10] & 0x80))
+			step = -1;
+		i = f == d ? (step > 0 ? -1 : NWIN) : (int)(f - wins);
+		for (i += step; i >= 0 && i < NWIN; i += step)
+			if (dlg_stop(&wins[i], d)) { n = &wins[i]; break; }
+		if (!n)
+			for (i = step > 0 ? 0 : NWIN - 1; i >= 0 && i < NWIN; i += step)
+				if (dlg_stop(&wins[i], d)) { n = &wins[i]; break; }
+		if (n && n != f)
+			SetFocus(n);
+		return 1;
+	case 13: case 32:
+		if (f == d)
+			return 0;
+		id = f->id;
+		w_post_cmd:
+		SendMessageA(d, 0x111, id | (0u << 16), (long)f);	/* WM_COMMAND, BN_CLICKED */
+		return 1;
+	case 27:
+		id = 2;
+		f = d;
+		goto w_post_cmd;
+	}
 	return 0;
 }
 
@@ -1643,6 +1692,59 @@ STD int DrawTextA(void *hdc, const char *s, int n, struct rect *r, unsigned fmt)
 }
 
 #define E(n) { #n, (void *)n }
+/* ---- small USER32 additions needed by the network/provider DLLs ---- */
+STD unsigned WaitForMultipleObjects(unsigned n, void *const *hs, int all, unsigned ms);
+STD unsigned MsgWaitForMultipleObjects(unsigned n, void *const *hs, int all, unsigned ms,
+				       unsigned mask)
+{
+	(void)mask;
+	if (qcount)
+		return n;
+	return WaitForMultipleObjects(n, hs, all, ms);
+}
+
+STD unsigned CharLowerBuffA(char *s, unsigned n)
+{
+	unsigned i;
+	for (i = 0; i < n; i++)
+		if (s[i] >= 'A' && s[i] <= 'Z')
+			s[i] = (char)(s[i] + 32);
+	return n;
+}
+
+STD void *GetCapture(void) { return capture_w; }
+STD void *GetDCEx(void *hwnd, void *rgn, unsigned flags) { (void)rgn; (void)flags; return GetDC(hwnd); }
+STD unsigned GetSysColor(int i)
+{
+	switch (i) {
+	case 5: case 9: case 15: return 0xffffff;	/* window, window text? (approx.) */
+	default: return i == 8 || i == 18 ? 0 : 0xc0c0c0;
+	}
+}
+STD int SetSysColors(int n, const int *idx, const unsigned *rgb) { (void)n; (void)idx; (void)rgb; return 1; }
+STD unsigned SetTimer(void *hwnd, unsigned id, unsigned ms, void *proc)
+{
+	(void)hwnd; (void)ms; (void)proc;
+	return id ? id : 1;
+}
+STD int KillTimer(void *hwnd, unsigned id) { (void)hwnd; (void)id; return 1; }
+STD int MessageBeep(unsigned t) { (void)t; return 1; }
+STD int FrameRect(void *hdc, const struct rect *r, void *brush) { (void)hdc; (void)r; (void)brush; return 1; }
+STD void *GetNextDlgTabItem(void *hdlg, void *hctl, int prev)
+{
+	struct wnd *d = W(hdlg), *f = W(hctl), *n = 0;
+	int i, step = prev ? -1 : 1;
+	if (!d)
+		return 0;
+	i = f ? (int)(f - wins) : (step > 0 ? -1 : NWIN);
+	for (i += step; i >= 0 && i < NWIN; i += step)
+		if (dlg_stop(&wins[i], d)) { n = &wins[i]; break; }
+	if (!n)
+		for (i = step > 0 ? 0 : NWIN - 1; i >= 0 && i < NWIN; i += step)
+			if (dlg_stop(&wins[i], d)) { n = &wins[i]; break; }
+	return n;
+}
+
 const struct k32_entry u32_table[] = {
 	E(AdjustWindowRectEx), E(CallWindowProcA), E(DefDlgProcA), E(DrawEdge), E(DrawFocusRect),
 	E(DrawTextA), E(EnableWindow), E(FindWindowExA), E(GetClassInfoA), E(GetClassLongA),
@@ -1668,6 +1770,8 @@ const struct k32_entry u32_table[] = {
 	E(SetClipboardData), E(SetCursor), E(SetCursorPos), E(SetFocus),
 	E(SetForegroundWindow), E(SetWindowPlacement), E(SetWindowPos), E(ShowCursor),
 	E(IsChild), E(SystemParametersInfoA), E(UnregisterClassA),
+	E(MsgWaitForMultipleObjects), E(CharLowerBuffA), E(GetCapture), E(GetDCEx), E(GetSysColor),
+	E(SetSysColors), E(SetTimer), E(KillTimer), E(MessageBeep), E(FrameRect), E(GetNextDlgTabItem),
 	E(ShowWindow), E(ToAscii), E(TranslateMessage), E(UpdateWindow), E(WinHelpA),
 	{ 0, 0 }
 };

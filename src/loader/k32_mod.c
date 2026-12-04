@@ -273,6 +273,13 @@ static const unsigned char *rsrc_root(unsigned base, unsigned *size)
 	return b + rd32(b + pe + 24 + 96 + 16);
 }
 
+STD void *FindResourceExA(void *mod, const char *type, const char *name, unsigned short lang)
+{
+	extern STD void *FindResourceA(void *, const char *, const char *);
+	(void)lang;	/* first language in the directory */
+	return FindResourceA(mod, name, type);
+}
+
 STD void *FindResourceA(void *mod, const char *name, const char *type)
 {
 	unsigned sz, off;
@@ -875,6 +882,7 @@ const struct k32_entry k32_mod_table[] = {
 	{ "GetProcAddress", (void *)GetProcAddress },
 	{ "DisableThreadLibraryCalls", (void *)DisableThreadLibraryCalls },
 	{ "FindResourceA", (void *)FindResourceA },
+	{ "FindResourceExA", (void *)FindResourceExA },
 	{ "LoadResource", (void *)LoadResource },
 	{ "LockResource", (void *)LockResource },
 	{ "SizeofResource", (void *)SizeofResource },

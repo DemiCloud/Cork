@@ -29,6 +29,7 @@ extern const struct k32_entry crtdll_table[], comdlg_table[], ddraw_table[], dso
 /* CloseHandle hook: nonzero if h is a file-mapping handle (k32_ext.c). */
 int k32_map_close(void *h);
 unsigned GetTickCount(void) __attribute__((stdcall));
+void *k32_lookup_ord(const char *dll, unsigned ord);
 /* USER32 built-ins (u32.c). */
 extern const struct k32_entry u32_table[];
 extern const struct k32_entry gdi_table[], ver_table[], adv_table[], shl_table[], winmm_table[];

@@ -122,9 +122,15 @@ void *k32_lookup(const char *dll, const char *name)
 	return trace_hook(name, lookup_raw(dll, name));
 }
 
+void *wsock_ordinal(unsigned ord);
+void *k32_lookup_ord(const char *dll, unsigned ord)
+{
+	return ci_eq(dll, "WSOCK32.dll") ? wsock_ordinal(ord) : 0;
+}
+
 int k32_is_builtin(const char *dll)
 {
-	return ci_eq(dll, "KERNEL32.dll") || ci_eq(dll, "USER32.dll") ||
+	return ci_eq(dll, "WSOCK32.dll") || ci_eq(dll, "KERNEL32.dll") || ci_eq(dll, "USER32.dll") ||
 	       ci_eq(dll, "GDI32.dll") || ci_eq(dll, "VERSION.dll") ||
 	       ci_eq(dll, "ADVAPI32.dll") || ci_eq(dll, "SHELL32.dll") ||
 	       ci_eq(dll, "WINMM.dll") ||

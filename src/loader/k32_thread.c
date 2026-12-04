@@ -137,6 +137,15 @@ static int is_thread(void *h)
 	return (struct thread *)h >= threads && (struct thread *)h < threads + MAX_THREADS;
 }
 
+STD int TerminateThread(void *h, unsigned code)
+{
+	(void)code;
+	if (!is_thread(h) || (struct thread *)h == sched_cur)
+		return 0;
+	((struct thread *)h)->state = T_DEAD;
+	return 1;
+}
+
 STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *start)(void *),
 		       void *param, unsigned long flags, unsigned long *tid)
 {
@@ -655,6 +664,7 @@ STD int TlsSetValue(unsigned long i, void *v)
 const struct k32_entry k32_thread_table[] = {
 	{ "CreateThread", (void *)CreateThread },
 	{ "ExitThread", (void *)ExitThread },
+	{ "TerminateThread", (void *)TerminateThread },
 	{ "ResumeThread", (void *)ResumeThread },
 	{ "SuspendThread", (void *)SuspendThread },
 	{ "SetThreadPriority", (void *)SetThreadPriority },

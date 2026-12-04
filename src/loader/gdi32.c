@@ -1549,12 +1549,20 @@ STD void *CreateCompatibleBitmap(void *hdc, int w, int h)
 #define E(n) { #n, (void *)n }
 STD unsigned GdiSetBatchLimit(unsigned n) { (void)n; return 1; }
 
+STD void *CreateSolidBrush(unsigned rgb) { (void)rgb; return GetStockObject(4); }
+STD void *CreatePatternBrush(void *bmp) { (void)bmp; return GetStockObject(4); }
+STD void *CreateBitmap(int w, int h, unsigned planes, unsigned bpp, const void *bits)
+{
+	(void)w; (void)h; (void)planes; (void)bpp; (void)bits;
+	return 0;	/* unsupported: callers treat NULL as failure */
+}
+
 const struct k32_entry gdi_table[] = {
 	E(StretchBlt), E(StretchDIBits), E(PatBlt), E(SetStretchBltMode), E(GetPixel), E(SetPixel),
 	E(GetSystemPaletteUse), E(CreateCompatibleBitmap), E(GdiSetBatchLimit),	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
 	E(CreatePalette), E(DeleteDC), E(DeleteObject), E(CorkVbePaletteEntry),
 	E(CorkVbeReadPixel), E(CorkVbeStatus), E(DPtoLP), E(GetDeviceCaps),
-	E(GetMapMode), E(GetStockObject), E(RealizePalette), E(SelectObject),
+	E(GetMapMode), E(GetStockObject), E(CreateSolidBrush), E(CreatePatternBrush), E(CreateBitmap), E(RealizePalette), E(SelectObject),
 	E(SelectPalette), E(SetDIBitsToDevice), E(SetMapMode), E(UnrealizeObject),
 	E(CombineRgn), E(CreateFontA), E(CreateFontIndirectA), E(CreateRectRgn), E(ExtTextOutA), E(GdiFlush), E(GetCharABCWidthsA), E(GetCurrentObject), E(GetCurrentPositionEx), E(GetDIBits), E(GetObjectA), E(GetPaletteEntries), E(GetRegionData), E(GetSystemPaletteEntries), E(GetTextExtentExPointA), E(GetTextExtentPoint32A), E(GetTextMetricsA), E(MoveToEx), E(Rectangle), E(RectInRegion), E(SetBkColor), E(SetBkMode), E(SetPaletteEntries), E(SetTextAlign), E(SetTextColor), E(TextOutA),
 	{ 0, 0 }
