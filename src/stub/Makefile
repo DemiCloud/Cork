@@ -47,21 +47,21 @@ test: $(OUT)/DPMI.COM
 	@echo "--- C:\\OUT.TXT"; cat $(OUT)/probe/c/OUT.TXT 2>/dev/null || echo "(missing)"
 	@grep -q "$(EXPECT)" $(OUT)/probe/c/OUT.TXT
 
-# The product: build/dospe.dosz, a doszer shell (spec section 13: RUNTIME.TOML;
-# section 8: deterministic archive). Also copied to .scratch/system/dospe/ for
+# The product: build/cork.dosz, a doszer shell (spec section 13: RUNTIME.TOML;
+# section 8: deterministic archive). Also copied to .scratch/system/cork/ for
 # the headless probe (DOSZER_PROBE_SYSTEM). No WINDOWS.BAT/AUTOEXEC.BAT: the
 # game's archive supplies the startup batch file.
 SYSDIR := $(ROOT)/.scratch/system
-DOSZ   := $(OUT)/dospe.dosz
+DOSZ   := $(OUT)/cork.dosz
 shell dosz: $(OUT)/DPMI.COM
 	$(MAKE) -C ../loader
-	rm -rf $(OUT)/shell && mkdir -p $(OUT)/shell/DOSPE $(SYSDIR)/dospe
-	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(ROOT)/third_party/hx/HXRT.TXT $(OUT)/shell/DOSPE/
-	cp $(ROOT)/COPYING $(OUT)/shell/DOSPE/COPYING
+	rm -rf $(OUT)/shell && mkdir -p $(OUT)/shell/CORK $(SYSDIR)/cork
+	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(ROOT)/third_party/hx/HXRT.TXT $(OUT)/shell/CORK/
+	cp $(ROOT)/COPYING $(OUT)/shell/CORK/COPYING
 	cp runtime/RUNTIME.TOML runtime/DOSZ.TOML $(OUT)/shell/
 	rm -f $(DOSZ)
 	python3 -I $(ROOT)/tools/mkdosz.py $(DOSZ) $(OUT)/shell
-	cp $(DOSZ) $(SYSDIR)/dospe/dospe.dosz
+	cp $(DOSZ) $(SYSDIR)/cork/cork.dosz
 	@echo $(DOSZ)
 
 clean:

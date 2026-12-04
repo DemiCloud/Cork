@@ -40,9 +40,9 @@ API(unsigned long) GetFileVersionInfoSizeA(const char *, unsigned long *);
 API(int) GetFileVersionInfoA(const char *, unsigned long, unsigned long, void *);
 API(int) VerQueryValueA(const void *, const char *, void **, unsigned *);
 API(long) RegFlushKey(HANDLE);
-API(int) DospeVbeStatus(unsigned *, unsigned *, unsigned *);	/* dospe test hooks */
-API(int) DospeVbeReadPixel(unsigned, unsigned);
-API(int) DospeVbePaletteEntry(unsigned);
+API(int) CorkVbeStatus(unsigned *, unsigned *, unsigned *);	/* cork test hooks */
+API(int) CorkVbeReadPixel(unsigned, unsigned);
+API(int) CorkVbePaletteEntry(unsigned);
 API(HANDLE) ShellExecuteA(HANDLE, const char *, const char *, const char *, const char *, int);
 
 typedef struct { long l, t, r, b; } RECT;
@@ -238,7 +238,7 @@ static int t_pal(void)
 	ok = ok && RealizePalette(scr) == 4;
 	ok = ok && AnimatePalette(p, 0, 1, anim) == 1;
 	ok = ok && RealizePalette(scr) == 4;
-	ok = ok && (DospeVbePaletteEntry(0) < 0 || DospeVbePaletteEntry(0) == (50 | 25 << 8 | 10 << 16));
+	ok = ok && (CorkVbePaletteEntry(0) < 0 || CorkVbePaletteEntry(0) == (50 | 25 << 8 | 10 << 16));
 	ok = ok && UnrealizeObject(p);
 	ok = ok && SelectPalette(scr, old, 0) == p;
 	ok = ok && DeleteObject(p);
@@ -272,7 +272,7 @@ static int t_vbe(void)
 	DeleteObject(p);
 	if (!ok)
 		return 0;
-	if (DospeVbeStatus(&w, &h, &pitch) < 0) {
+	if (CorkVbeStatus(&w, &h, &pitch) < 0) {
 		out("GDI vbe skipped (no VBE)\r\n");
 		return 1;
 	}
@@ -280,12 +280,12 @@ static int t_vbe(void)
 		return 0;
 	for (y = 0; y < 8; y++)
 		for (x = 0; x < 8; x++)
-			if (DospeVbeReadPixel(100 + x, 50 + y) != (int)(8 + y * 8 + x))
+			if (CorkVbeReadPixel(100 + x, 50 + y) != (int)(8 + y * 8 + x))
 				return 0;
 	for (i = 0; i < 8; i++) {
 		int want = ((lp.e[4 * i] >> 2) | (lp.e[4 * i + 1] >> 2) << 8 |
 			    (lp.e[4 * i + 2] >> 2) << 16);
-		if (DospeVbePaletteEntry(i) != want)
+		if (CorkVbePaletteEntry(i) != want)
 			return 0;
 	}
 	return 1;

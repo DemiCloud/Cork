@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* PE32 image loader for the loader. */
-#ifndef DOSPE_LOADER_PE_H
-#define DOSPE_LOADER_PE_H
+#ifndef CORK_LOADER_PE_H
+#define CORK_LOADER_PE_H
 
 /* Load the PE32 image at `path` into memory, apply base relocations if it
  * could not be placed at its preferred ImageBase, and bind its imports

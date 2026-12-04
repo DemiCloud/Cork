@@ -231,7 +231,7 @@ void u32_post_move(void *hwnd, unsigned wp, long lp)
 /* Non-Win32 test hook: decode a raw set-1 scancode as if IRQ1 delivered it
  * (0xE0 prefix and break bit 7 included), so tests can drive input without
  * hardware. */
-STD void DospeInjectScancode(unsigned scancode)
+STD void CorkInjectScancode(unsigned scancode)
 {
 	input_inject(scancode);
 }
@@ -1599,7 +1599,7 @@ const struct k32_entry u32_table[] = {
 	E(AdjustWindowRect), E(BeginPaint), E(BringWindowToTop), E(CharToOemBuffA),
 	E(ClientToScreen), E(CloseClipboard), E(CreateCursor), E(CreateWindowExA),
 	E(DefWindowProcA), E(DestroyCursor), E(DestroyWindow), E(DialogBoxParamA),
-	E(DispatchMessageA), E(DospeInjectScancode), E(EmptyClipboard), E(EndDialog), E(EndPaint), E(FillRect),
+	E(DispatchMessageA), E(CorkInjectScancode), E(EmptyClipboard), E(EndDialog), E(EndPaint), E(FillRect),
 	E(FindWindowA), E(GetActiveWindow), E(GetClientRect), E(GetCursorPos), E(GetDC),
 	E(GetDlgItem), E(GetFocus), E(GetKeyboardState), E(GetKeyState), E(GetMessageA),
 	E(GetSystemMetrics), E(GetWindowPlacement), E(GetWindowRect), E(InvalidateRect),

@@ -37,8 +37,8 @@ From a discussion while planning doszer's runtimes.
 - DOSBox Pure has no long-name API, and HX doesn't map names
   (`longnames.md`).
 - The runtime's file layer maps long names to arbitrary 8.3 names through a
-  map file on C:. Shipped long-named files are renamed by a dospe packing
-  tool. dospe does not depend on doszer for this, or for anything else at
+  map file on C:. Shipped long-named files are renamed by a cork packing
+  tool. cork does not depend on doszer for this, or for anything else at
   run time.
 
 ## 2026-12-01: compatibility is a list of tested games
@@ -52,9 +52,9 @@ From a discussion while planning doszer's runtimes.
   testing.
 - The import census moves into doszer as a packaging feature (doszer
   `AGENTS.md`, next step 11): per-archive dependency lists in local
-  metadata. dospe's draft (`tools/census`) is its starting point.
+  metadata. cork's draft (`tools/census`) is its starting point.
 
-## 2026-12-01: one packer, used by dospe and doszer
+## 2026-12-01: one packer, used by cork and doszer
 
 - Shipped long names are mapped at pack time (`longnames.md`). The format
   and hash live in one Go module, the separate `dospe-pack` repository (package

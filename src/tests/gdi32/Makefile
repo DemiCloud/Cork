@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# GDITEST.EXE: GDI32/VERSION/ADVAPI32/SHELL32 test (the VBE group needs dospe test hooks).
+# GDITEST.EXE: GDI32/VERSION/ADVAPI32/SHELL32 test (the VBE group needs cork test hooks).
 OUT := build
 all: $(OUT)/GDITEST.EXE
 $(OUT)/gdiinj.lib: gdiinj.def | $(OUT)

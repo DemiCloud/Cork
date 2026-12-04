@@ -1,11 +1,10 @@
-# dospe
+# Cork
 
 A completely open-source runtime for a subset of Win32 APIs that happens to
 be sufficient for many Windows 9x games.
 
 It runs on DOS, so those games run in DOSBox Pure's built-in DOS: no Windows
 licence, no OS image, and the stock libretro core (RetroArch, RetroDECK).
-"dospe" is a working name.
 
 Status: planning. No code yet. This repository holds the goals, the
 constraints and the plan, so work can start from here later.
@@ -18,10 +17,10 @@ subset that game imports: KERNEL32, USER32, GDI32, WINMM, DDRAW and DSOUND
 first. It draws to one fullscreen VESA surface and plays sound through the
 SB16.
 
-It ships as one ready-to-use file, `dospe.dosz` (`make` builds
-`dist/dospe.dosz`; a tagged GitHub release attaches it). Drop it in the
+It ships as one ready-to-use file, `cork.dosz` (`make` builds
+`dist/cork.dosz`; a tagged GitHub release attaches it). Drop it in the
 system (bios) directory. It is a doszer runtime (a shell) providing
-`win98`, `win95` and `dospe`; see `src/stub/runtime/RUNTIME.TOML`. A game's archive names the shell, and its
+`win98`, `win95` and `cork`; see `src/stub/runtime/RUNTIME.TOML`. A game's archive names the shell, and its
 `WINDOWS.BAT` runs `LOADER.EXE GAME.EXE`. See `docs/doszer.md`.
 
 ## Why

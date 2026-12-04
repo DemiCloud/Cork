@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
-#ifndef DOSPE_INPUT_H
-#define DOSPE_INPUT_H
+#ifndef CORK_INPUT_H
+#define CORK_INPUT_H
 
 /* Hook IRQ1 and reset the mouse driver. Idempotent. */
 void input_start(void);

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* RTC periodic interrupt (IRQ 8, INT 70h) for the thread scheduler. */
-#ifndef DOSPE_LOADER_IRQ_H
-#define DOSPE_LOADER_IRQ_H
+#ifndef CORK_LOADER_IRQ_H
+#define CORK_LOADER_IRQ_H
 
 /* Hook INT 70h and enable the RTC periodic interrupt (1024 Hz). 0 on success. */
 int irq_start(void);

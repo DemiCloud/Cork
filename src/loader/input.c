@@ -304,7 +304,7 @@ void input_inject(unsigned sc)
 }
 
 /* ---- scripted mouse (dev harness) ----
- * If DOSPE.INP exists in the current directory, its lines "MS X Y B" (decimal;
+ * If CORK.INP exists in the current directory, its lines "MS X Y B" (decimal;
  * MS = milliseconds since start, B = button mask) replace the INT 33h state
  * once irq_ticks reaches MS. Headless probes cannot move a mouse. */
 #define INPMAX 4096
@@ -316,7 +316,7 @@ static void inp_load(void)
 {
 	static char buf[65536];
 	unsigned n = 0, i = 0, v[4], k = 0, have = 0;
-	int h = dos_open("DOSPE.INP");
+	int h = dos_open("CORK.INP");
 	inp_ok = 1;
 	if (h < 0)
 		return;

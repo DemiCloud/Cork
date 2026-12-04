@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* VBE presenter: shows the GDI32 640x480 8bpp screen surface through a VBE
  * linear framebuffer. Every call is a no-op when VBE is unavailable. */
-#ifndef DOSPE_LOADER_VBE_H
-#define DOSPE_LOADER_VBE_H
+#ifndef CORK_LOADER_VBE_H
+#define CORK_LOADER_VBE_H
 
 int vbe_present_init(void);			/* lazy, idempotent; 1 if up */
 void vbe_present(int x, int y, int w, int h);	/* copy a rect to the LFB */

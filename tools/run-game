@@ -1,14 +1,14 @@
 #!/bin/sh
 # usage: run-game GAME.dosz EXE_DOS_PATH OUT [FRAMES] [KEYS]
-# Runs a game through the dospe doszer shell in the headless probe.
+# Runs a game through the cork doszer shell in the headless probe.
 # EXE_DOS_PATH is the game exe from C:\ (e.g. SIERRA/ANTARA/GAME.EXE); the
 # batch file does CD to its directory and runs DPMI.COM on it.
 # PRE_BAT='cmd' env: one DOS command to run before the game (diagnostics).
-# INP=file env: stage it as DOSPE.INP, scripted mouse lines "MS X Y BUTTONS".
+# INP=file env: stage it as CORK.INP, scripted mouse lines "MS X Y BUTTONS".
 # EXTRA=dir env: copy its contents over the C: root (e.g. saved games from an earlier run).
 # MEM=KB env: mem_size in DOS.YML (DOSBox Pure default 16384 leaves a game ~4 MB).
 # DOSDIR=PROGRA~1\\DIABLO env: DOS (8.3) directory to CD to when EXE_DOS_PATH has long names.
-# TRACE=1 env: create DOSPE.TRC so the loader logs every import call (T name [xN]).
+# TRACE=1 env: create CORK.TRC so the loader logs every import call (T name [xN]).
 # PLAY=1 env: stop after building $OUT/game.dosz and $OUT/system (for manual play); no probe.
 # Needs: make -C src/stub shell, ../doszer. Work files go under OUT.
 set -e
@@ -16,7 +16,7 @@ src=$(realpath "$1"); exe=$2; out=$(realpath -m "$3"); frames=${4:-1800}; keys=$
 root=$(realpath "$(dirname "$0")/..")
 doszer=$(realpath "$root/../doszer")
 sys="$root/.scratch/system"
-[ -f "$sys/dospe/dospe.dosz" ] || make -C "$root/src/stub" shell >/dev/null
+[ -f "$sys/cork/cork.dosz" ] || make -C "$root/src/stub" shell >/dev/null
 dir=$(dirname "$exe"); base=$(basename "$exe")
 dosdir=$(printf '%s' "$dir" | tr '/' '\\'); [ "$dir" = . ] && dosdir=
 dosdir=${DOSDIR:-$dosdir}
@@ -32,20 +32,20 @@ for l in open(sys.argv[1],encoding='utf-8').read().split('\n'):
     if l.startswith('#'): continue          # doszer's padding line
     if re.match(r'\s*(exec|shell|os)\s*=',l) and sect in('','boot'): continue
     out.append(l)
-    if re.match(r'\s*\[boot\]',l): out.append("shell = 'dospe/dospe'")
+    if re.match(r'\s*\[boot\]',l): out.append("shell = 'cork/cork'")
 txt='\n'.join(out)
-if '[boot]' not in txt: txt+="\n[boot]\nshell = 'dospe/dospe'\n"
+if '[boot]' not in txt: txt+="\n[boot]\nshell = 'cork/cork'\n"
 if os.environ.get('MEM') and '[machine]' not in txt:
     txt+="\n[machine]\nmem_size = %s\n" % os.environ['MEM']
 open(sys.argv[2],'w').write(txt)
 P
-printf 'S*dospe/dospe' > "$t/AUTOBOOT.DBP"
-printf '@ECHO OFF\r\nPATH C:\\DOSPE;Z:\\\r\nHDPMI32 -r\r\n%s\r\nCD \\%s\r\nDPMI.COM %s > C:\\OUT.TXT\r\n' "$PRE_BAT" "$dosdir" "$base" > "$t/AUTOEXEC.BAT"
+printf 'S*cork/cork' > "$t/AUTOBOOT.DBP"
+printf '@ECHO OFF\r\nPATH C:\\CORK;Z:\\\r\nHDPMI32 -r\r\n%s\r\nCD \\%s\r\nDPMI.COM %s > C:\\OUT.TXT\r\n' "$PRE_BAT" "$dosdir" "$base" > "$t/AUTOEXEC.BAT"
 cp "$root/src/loader/build/LOADER.BIN" "$t/LOADER.BIN"   # stub opens it from cwd
 ( cd "$t" && zip -q -d "$w" WINDOWS.BAT AUTOBOOT.DBP DOSZ.TOML >/dev/null || true
   mkdir -p stage/"$dir" && cp LOADER.BIN stage/"$dir"/ && rm LOADER.BIN
-  [ -n "$TRACE" ] && : > "stage/$dir/DOSPE.TRC"
-  [ -n "$INP" ] && cp "$INP" "stage/$dir/DOSPE.INP"
+  [ -n "$TRACE" ] && : > "stage/$dir/CORK.TRC"
+  [ -n "$INP" ] && cp "$INP" "stage/$dir/CORK.INP"
   [ -n "$EXTRA" ] && cp -r "$EXTRA"/. stage/
   cp AUTOBOOT.DBP DOSZ.TOML AUTOEXEC.BAT stage/
   if [ -n "$MEM" ]; then

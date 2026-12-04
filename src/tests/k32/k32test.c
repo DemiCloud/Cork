@@ -902,26 +902,26 @@ static int envw_has(const char *want)
 static int t_env(void)
 {
 	char b[64];
-	if (!SetEnvironmentVariableA("DOSPE_T", "hello"))
+	if (!SetEnvironmentVariableA("CORK_T", "hello"))
 		return 0;
-	if (GetEnvironmentVariableA("dospe_t", b, sizeof b) != 5 || !eq(b, "hello"))
+	if (GetEnvironmentVariableA("cork_t", b, sizeof b) != 5 || !eq(b, "hello"))
 		return 0;
-	if (GetEnvironmentVariableA("DOSPE_T", b, 3) != 6)
+	if (GetEnvironmentVariableA("CORK_T", b, 3) != 6)
 		return 0;
-	if (!env_has("DOSPE_T=hello") || !envw_has("DOSPE_T=hello"))
+	if (!env_has("CORK_T=hello") || !envw_has("CORK_T=hello"))
 		return 0;
-	if (!SetEnvironmentVariableA("DOSPE_U", "two") || !SetEnvironmentVariableA("DOSPE_T", "x"))
+	if (!SetEnvironmentVariableA("CORK_U", "two") || !SetEnvironmentVariableA("CORK_T", "x"))
 		return 0;
-	if (!env_has("DOSPE_T=x") || env_has("DOSPE_T=hello") || !env_has("DOSPE_U=two"))
+	if (!env_has("CORK_T=x") || env_has("CORK_T=hello") || !env_has("CORK_U=two"))
 		return 0;
-	if (!SetEnvironmentVariableA("DOSPE_T", 0))
+	if (!SetEnvironmentVariableA("CORK_T", 0))
 		return 0;
 	SetLastError(0);
-	if (GetEnvironmentVariableA("DOSPE_T", b, sizeof b) != 0 || env_has("DOSPE_T=x"))
+	if (GetEnvironmentVariableA("CORK_T", b, sizeof b) != 0 || env_has("CORK_T=x"))
 		return 0;
-	if (!envw_has("DOSPE_U=two"))
+	if (!envw_has("CORK_U=two"))
 		return 0;
-	return SetEnvironmentVariableA("DOSPE_U", 0) && !env_has("DOSPE_U=two");
+	return SetEnvironmentVariableA("CORK_U", 0) && !env_has("CORK_U=two");
 }
 
 static int list_is(const char *buf, unsigned long n, const char *want, unsigned long wn)

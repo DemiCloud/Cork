@@ -12,7 +12,7 @@
   runtime or a configuration service.
 - Consequence: settings such as memory size are properties of the dosz
   (a `DOS.YML` inside it), not requests to doszer. A manifest key may emit
-  such a file at build time, but the dosz is what carries it. dospe asks
+  such a file at build time, but the dosz is what carries it. cork asks
   nothing of doszer at run time.
 
 doszer (`../doszer`, the reference implementation of the DOSZ Manifest
@@ -70,12 +70,12 @@ These stay in doszer:
   (the only route to ReactOS or Linux runtimes; any change must come from
   upstream, which is the user's call to raise).
 
-## What dospe.dosz declares
+## What cork.dosz declares
 
-- `RUNTIME.TOML`: `name = "dospe"`, `provides = ["win98", "win95", "dospe"]`,
-  `license = "LGPL-2.1-or-later"`. dospe targets Windows 98 behaviour (`win98`
+- `RUNTIME.TOML`: `name = "cork"`, `provides = ["win98", "win95", "cork"]`,
+  `license = "LGPL-2.1-or-later"`. cork targets Windows 98 behaviour (`win98`
   implies `win95`), so doszer accepts games whose PE header asks for 4.0 or
-  4.10. The custom `dospe` tag marks it as a subset. It does not claim `win31`.
+  4.10. The custom `cork` tag marks it as a subset. It does not claim `win31`.
 - Archive per spec section 8: sorted entries, 1980-01-01 timestamps, no
   directory entries or extra fields, `DOSZ.TOML` padded to 4096 bytes.
   `tools/mkdosz.py` writes it, so equal inputs give an identical file.

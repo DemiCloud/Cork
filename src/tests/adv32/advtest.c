@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
-/* ADVTEST.EXE: ADVAPI32 registry test. Uses HKCU\Software\DospeTest and
+/* ADVTEST.EXE: ADVAPI32 registry test. Uses HKCU\Software\CorkTest and
  * removes it at the end. Prints "ADV <group> OK|FAIL" and "ADV ALL OK". */
 typedef void *HANDLE;
 #define API(t) __declspec(dllimport) t __stdcall
@@ -51,14 +51,14 @@ static int t_keys(void)
 	HANDLE k = 0, k2 = 0, k3 = 0;
 	unsigned long disp = 0;
 
-	RegDeleteKeyA(HKCU, "Software\\DospeTest");
-	if (RegOpenKeyExA(HKCU, "Software\\DospeTest", 0, KEY_ALL, &k) != 2 || k)
+	RegDeleteKeyA(HKCU, "Software\\CorkTest");
+	if (RegOpenKeyExA(HKCU, "Software\\CorkTest", 0, KEY_ALL, &k) != 2 || k)
 		return 0;
-	if (RegCreateKeyExA(HKCU, "Software\\DospeTest\\A\\B", 0, 0, 0, KEY_ALL, 0, &k, &disp) != 0 ||
+	if (RegCreateKeyExA(HKCU, "Software\\CorkTest\\A\\B", 0, 0, 0, KEY_ALL, 0, &k, &disp) != 0 ||
 	    !k || disp != 1)
 		return 0;
 	RegCloseKey(k);
-	if (RegCreateKeyExA(HKCU, "software\\dospetest\\a", 0, 0, 0, KEY_ALL, 0, &k2, &disp) != 0 ||
+	if (RegCreateKeyExA(HKCU, "software\\corktest\\a", 0, 0, 0, KEY_ALL, 0, &k2, &disp) != 0 ||
 	    disp != 2)
 		return 0;
 	if (RegOpenKeyExA(k2, "b", 0, KEY_ALL, &k3) != 0 || !k3)	/* relative, case-insensitive */
@@ -80,7 +80,7 @@ static int t_values(void)
 	unsigned char buf[32];
 	unsigned long z = 0;
 
-	if (RegCreateKeyExA(HKCU, "Software\\DospeTest", 0, 0, 0, KEY_ALL, 0, &k, 0) != 0)
+	if (RegCreateKeyExA(HKCU, "Software\\CorkTest", 0, 0, 0, KEY_ALL, 0, &k, 0) != 0)
 		return 0;
 	if (RegSetValueExA(k, "Name", 0, 1, (const unsigned char *)"Alice", 6) != 0 ||
 	    RegSetValueExA(k, "Num", 0, 4, (unsigned char *)&d, 4) != 0 ||
@@ -129,7 +129,7 @@ static int t_enum(void)
 	unsigned char data[16];
 	int seen_a = 0, seen_s = 0;
 
-	if (RegOpenKeyExA(HKCU, "Software\\DospeTest", 0, KEY_ALL, &k) != 0)
+	if (RegOpenKeyExA(HKCU, "Software\\CorkTest", 0, KEY_ALL, &k) != 0)
 		return 0;
 	if (RegCreateKeyExA(k, "Second", 0, 0, 0, KEY_ALL, 0, &k2, 0) != 0)
 		return 0;
@@ -172,7 +172,7 @@ static int t_enum(void)
 	if (RegEnumValueA(k, 2, nm, &nl, 0, &type, data, &dl) != 259)
 		return 0;
 	/* delete: the key and its subkeys go; the handle then fails */
-	if (RegDeleteKeyA(HKCU, "Software\\DospeTest\\Nope") != 2)
+	if (RegDeleteKeyA(HKCU, "Software\\CorkTest\\Nope") != 2)
 		return 0;
 	RegCloseKey(k);
 	return 1;
@@ -183,9 +183,9 @@ static int t_delete(void)
 	HANDLE k;
 
 	/* Windows 9x removes subkeys with the key */
-	if (RegDeleteKeyA(HKCU, "Software\\DospeTest") != 0)
+	if (RegDeleteKeyA(HKCU, "Software\\CorkTest") != 0)
 		return 0;
-	return RegOpenKeyExA(HKCU, "Software\\DospeTest", 0, KEY_ALL, &k) == 2 && !k;
+	return RegOpenKeyExA(HKCU, "Software\\CorkTest", 0, KEY_ALL, &k) == 2 && !k;
 }
 
 void __stdcall start(void)

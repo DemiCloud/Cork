@@ -604,7 +604,7 @@ STD unsigned GetWindowsDirectoryA(char *buf, unsigned size)
 
 STD int GetComputerNameA(char *buf, unsigned long *size)
 {
-	unsigned long n = put_str(buf, *size, "DOSPE");
+	unsigned long n = put_str(buf, *size, "CORK");
 	if (!n) {
 		*size = 6;
 		SetLastError(111);	/* ERROR_BUFFER_OVERFLOW */

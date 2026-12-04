@@ -1,3 +1,3 @@
 LIBRARY USER32.dll
 EXPORTS
-DospeInjectScancode@4
+CorkInjectScancode@4

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-dospe: a completely open-source runtime for a subset of Win32 APIs that
+Cork: a completely open-source runtime for a subset of Win32 APIs that
 happens to be sufficient for many Windows 9x games, running on DOS under
 DOSBox Pure. Read `README.md` and `docs/` first.
 

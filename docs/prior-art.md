@@ -66,3 +66,15 @@ depends on them.
 | Linux + Wine image | Same disk problem: game only on an ATAPI ISO, no saves. Needs an i586 userland. |
 | Other libretro cores | Bochs has IDE but is slow, old and has no `.dosz` support; DOSBox-SVN has no IDE disks; DOSBox-X's libretro port is believed abandoned (**unchecked**, T10); 86Box, PCem, QEMU have no libretro core (**unchecked**). |
 | A Windows 9x clone | Years of work (VxDs, 16-bit Windows, thunking, shell); risky legally if built from Microsoft's binaries. |
+
+## Related projects
+
+Not used as a source. Listed so nobody mistakes them for Cork.
+
+- **uwin** (Rust, WIP): Win32 runtime aimed at games from about 1999. Runs
+  x86 code through a static recompiler with an interpreter fallback, so it
+  targets non-x86 hosts; Cork runs guest code natively under DPMI. No
+  licence file at the time of checking, so its code cannot be reused.
+  Its crate split (core layer plus per-DLL crates) is a reasonable layout
+  pattern. Not read for API behaviour (unknown provenance).
+- **retrowin32**, **RetroTick**, **Boxedwine**: same space, not examined.

@@ -722,17 +722,17 @@ static int setdibits(void *hdc, int dx, int dy, unsigned w, unsigned h, int sx, 
 }
 
 /* Non-Win32 test hooks: read back the VBE framebuffer and DAC. */
-STD int DospeVbeStatus(unsigned *w, unsigned *h, unsigned *pitch)
+STD int CorkVbeStatus(unsigned *w, unsigned *h, unsigned *pitch)
 {
 	return vbe_status(w, h, pitch);
 }
 
-STD int DospeVbeReadPixel(unsigned x, unsigned y)
+STD int CorkVbeReadPixel(unsigned x, unsigned y)
 {
 	return vbe_read_pixel(x, y);
 }
 
-STD int DospeVbePaletteEntry(unsigned i)
+STD int CorkVbePaletteEntry(unsigned i)
 {
 	return vbe_dac_read(i);
 }
@@ -1494,8 +1494,8 @@ STD unsigned GdiSetBatchLimit(unsigned n) { (void)n; return 1; }
 
 const struct k32_entry gdi_table[] = {
 	E(GdiSetBatchLimit),	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
-	E(CreatePalette), E(DeleteDC), E(DeleteObject), E(DospeVbePaletteEntry),
-	E(DospeVbeReadPixel), E(DospeVbeStatus), E(DPtoLP), E(GetDeviceCaps),
+	E(CreatePalette), E(DeleteDC), E(DeleteObject), E(CorkVbePaletteEntry),
+	E(CorkVbeReadPixel), E(CorkVbeStatus), E(DPtoLP), E(GetDeviceCaps),
 	E(GetMapMode), E(GetStockObject), E(RealizePalette), E(SelectObject),
 	E(SelectPalette), E(SetDIBitsToDevice), E(SetMapMode), E(UnrealizeObject),
 	E(CombineRgn), E(CreateFontA), E(CreateFontIndirectA), E(CreateRectRgn), E(ExtTextOutA), E(GdiFlush), E(GetCharABCWidthsA), E(GetCurrentObject), E(GetCurrentPositionEx), E(GetDIBits), E(GetObjectA), E(GetPaletteEntries), E(GetRegionData), E(GetSystemPaletteEntries), E(GetTextExtentExPointA), E(GetTextExtentPoint32A), E(GetTextMetricsA), E(MoveToEx), E(Rectangle), E(RectInRegion), E(SetBkColor), E(SetBkMode), E(SetPaletteEntries), E(SetTextAlign), E(SetTextColor), E(TextOutA),

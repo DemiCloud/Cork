@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* Headless GDI32 surfaces shared with USER32 (gdi32.c). */
-#ifndef DOSPE_LOADER_GDI32_H
-#define DOSPE_LOADER_GDI32_H
+#ifndef CORK_LOADER_GDI32_H
+#define CORK_LOADER_GDI32_H
 
 struct gdi_rgbquad { unsigned char b, g, r, flags; };
 

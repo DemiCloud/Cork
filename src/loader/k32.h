@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* Minimal KERNEL32 API surface for the loader's bound imports. */
-#ifndef DOSPE_LOADER_K32_H
-#define DOSPE_LOADER_K32_H
+#ifndef CORK_LOADER_K32_H
+#define CORK_LOADER_K32_H
 
 void *GetStdHandle(unsigned long n) __attribute__((stdcall));
 int WriteFile(void *h, const void *buf, unsigned long n,

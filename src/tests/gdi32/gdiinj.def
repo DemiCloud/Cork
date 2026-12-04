@@ -1,5 +1,5 @@
 LIBRARY GDI32.dll
 EXPORTS
-DospeVbeStatus@12
-DospeVbeReadPixel@8
-DospeVbePaletteEntry@4
+CorkVbeStatus@12
+CorkVbeReadPixel@8
+CorkVbePaletteEntry@4

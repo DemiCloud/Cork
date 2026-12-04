@@ -2,7 +2,7 @@
 
 Win32 games use long file names (`Saved Games\Slot 1.sav`). DOSBox Pure's
 DOS has only 8.3 names (`SAVEGA~1`), and no long-name API. The runtime
-handles long names itself, inside its file layer. Nothing outside dospe
+handles long names itself, inside its file layer. Nothing outside cork
 (doszer included) is involved.
 
 ## Facts
@@ -34,7 +34,7 @@ joins them.
   from a hash of the long path (e.g. `K7Q2M9XA.SAV`), not random, so the same
   game always packs to the same names and saves stay valid across rebuilds.
   The extension is kept where it is valid 8.3, to help debugging.
-- **The map** is a text file on C:, `C:\DOSPE\NAMES.MAP`, one line per
+- **The map** is a text file on C:, `C:\CORK\NAMES.MAP`, one line per
   renamed entry: `short path <TAB> long path`. Names that are already
   valid 8.3 are not listed.
 - **The loader's file layer** translates every path a game passes in
@@ -47,13 +47,13 @@ joins them.
 - **Shipped files** with long names need the long names, and only the
   packer has them: DOSBox Pure never shows them to DOS, so the loader can't
   rebuild the map at run time. Whatever packs the game (doszer's build, or
-  a small dospe tool) renames long entries to their hashed short names and
-  writes `NAMES.MAP`. dospe owns the format and the hash; packers follow
+  a small cork tool) renames long entries to their hashed short names and
+  writes `NAMES.MAP`. cork owns the format and the hash; packers follow
   it. The archive already names this runtime (its `shell` and
   `WINDOWS.BAT`), so one more file adds no new coupling.
 
 - **No map is not an error.** An archive that was never packed (no
-  `C:\DOSPE\NAMES.MAP`) still starts. The loader logs one line saying the
+  `C:\CORK\NAMES.MAP`) still starts. The loader logs one line saying the
   archive has no name map, creates an empty map, and carries on: 8.3 names
   work as usual, files the game creates are mapped as normal, and a long
   name that matches no file gets the ordinary "file not found" a game
@@ -92,7 +92,7 @@ command `dospe-pack`).
 - **Collisions** (the short name already exists in that directory, mapped
   or not): hash the long path followed by a NUL byte and a decimal counter
   (1, 2, ...) until the name is free.
-- **Map file** `C:\DOSPE\NAMES.MAP`: first line `DOSPE-NAMES 1`, then one
+- **Map file** `C:\CORK\NAMES.MAP`: first line `CORK-NAMES 1`, then one
   line per renamed component, `<short path><TAB><long path>`, lines ending
   CR LF. Both paths are full relative paths (the short path uses short
   names for every component). Parents come before children. Lines the

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
-/* dospe loader entry. The DPMI stub loads this PE image at any address,
+/* cork loader entry. The DPMI stub loads this PE image at any address,
  * applies its base relocations and calls start() with flat 32-bit
  * selectors in CS/DS/ES/SS (base 0, limit 4 GB). DOS calls go through the
  * DPMI host's INT 21h translation (DS:EDX buffers). */
