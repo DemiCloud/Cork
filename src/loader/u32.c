@@ -309,6 +309,7 @@ STD unsigned RegisterClassA(const unsigned *wc)
 	return 0;
 }
 
+STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp);
 static struct wclass *find_class(const char *name)
 {
 	unsigned i;
@@ -319,6 +320,20 @@ static struct wclass *find_class(const char *name)
 	for (i = 0; i < NCLASS; i++)
 		if (classes[i].used && ci_eq(classes[i].name, name))
 			return &classes[i];
+	/* stock controls: registered on first use with the default proc */
+	if (ci_eq(name, "Button") || ci_eq(name, "Static") || ci_eq(name, "Edit") ||
+	    ci_eq(name, "ListBox") || ci_eq(name, "ComboBox") || ci_eq(name, "ScrollBar")) {
+		for (i = 0; i < NCLASS; i++)
+			if (!classes[i].used) {
+				memset(&classes[i], 0, sizeof classes[i]);
+				classes[i].used = 1;
+				classes[i].proc = (wndproc_t)DefWindowProcA;
+				classes[i].wc[1] = (unsigned)DefWindowProcA;
+				copy_name(classes[i].name, name);
+				classes[i].wc[9] = (unsigned)classes[i].name;
+				return &classes[i];
+			}
+	}
 	return 0;
 }
 
@@ -1456,7 +1471,16 @@ STD int IsDialogMessageA(void *hdlg, const struct msg *m)
 
 STD long DefDlgProcA(void *hdlg, unsigned msg, unsigned wp, long lp)
 {
-	if (msg == 0x110)	/* WM_INITDIALOG: dialog procs answer for themselves */
+	struct wnd *w = W(hdlg);
+	if (w && w->extra[1]) {	/* DWL_DLGPROC (offset 4) */
+		long (STD *dp)(void *, unsigned, unsigned, long) = (void *)w->extra[1];
+		long r = dp(hdlg, msg, wp, lp);
+		if (msg == 0x110 || (msg >= 0x132 && msg <= 0x138) || msg == 0x07 || msg == 0x0f)
+			return r;	/* result is the message result itself */
+		if (r)
+			return w->extra[0];	/* DWL_MSGRESULT */
+	}
+	if (msg == 0x110)
 		return 0;
 	return DefWindowProcA(hdlg, msg, wp, lp);
 }

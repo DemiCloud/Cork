@@ -375,6 +375,28 @@ static STD unsigned long w_GetFileSize(void *h, unsigned long *hi)
 	return v;
 }
 
+extern void *FindResourceA(void *, const char *, const char *) STD;
+
+static STD void *w_FindResourceA(void *m, const char *n, const char *t)
+{
+	void *v = FindResourceA(m, n, t);
+	dbegin("FindResourceA"); dhex((unsigned)m); dos_puts(" ");
+	if ((unsigned)n >= 0x10000) dstr(n); else dhex((unsigned)n);
+	dos_puts(" "); if ((unsigned)t >= 0x10000) dstr(t); else dhex((unsigned)t);
+	dend((unsigned)v);
+	return v;
+}
+
+extern int PostMessageA(void *, unsigned, unsigned, long) STD;
+
+static STD int w_PostMessageA(void *h, unsigned m, unsigned w, long l)
+{
+	int v = PostMessageA(h, m, w, l);
+	dos_puts("POST "); dhex((unsigned)h); dos_puts(" "); dhex(m); dos_puts(" "); dhex(w);
+	dos_puts(" = "); dhex((unsigned)v); dos_puts("\r\n");
+	return v;
+}
+
 extern void SetLastError(unsigned long) STD;
 
 static STD void w_SetLastError(unsigned long e)
@@ -395,6 +417,8 @@ static STD void w_EnterCriticalSection(struct crit *c)
 static const struct { const char *name; void *fn; } wrappers[] = {
 	{ "EnterCriticalSection", (void *)w_EnterCriticalSection },
 	{ "SetLastError", (void *)w_SetLastError },
+	{ "PostMessageA", (void *)w_PostMessageA },
+	{ "FindResourceA", (void *)w_FindResourceA },
 	{ "GetFileSize", (void *)w_GetFileSize },
 	{ "wvsprintfA", (void *)w_wvsprintfA },
 	{ "SetFilePointer", (void *)w_SetFilePointer },
