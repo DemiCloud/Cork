@@ -4,6 +4,7 @@
  * screen and CORKCRSH.TXT, then exit with code 3.  The dump has no
  * Windows semantics: it is for cork developers, so it prints module+RVA
  * (resolve with objdump on the game's own file), not symbols. */
+#include "bpt.h"
 #include "crash.h"
 #include "dos.h"
 #include "pe.h"
@@ -20,6 +21,7 @@ static unsigned ring_pos;
 void crash_note(const char *name)
 {
 	ring[ring_pos++ % RING] = name;
+	bpt_poll();
 }
 
 #define NFAIL 6

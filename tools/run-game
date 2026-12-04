@@ -8,10 +8,12 @@
 # EXTRA=dir env: copy its contents over the C: root (e.g. saved games from an earlier run).
 # MEM=KB env: mem_size in DOS.YML (DOSBox Pure default 16384 leaves a game ~4 MB).
 # DOSDIR=PROGRA~1\\DIABLO env: DOS (8.3) directory to CD to when EXE_DOS_PATH has long names.
+# BPT=file env: stage it as CORK.BPT, lines "ADDR(hex) LIMIT [ARG]": log args at guest addresses (bpt.c).
 # TRACE=1 env: create CORK.TRC so the loader logs every import call (T name [xN]).
 # PLAY=1 env: stop after building $OUT/game.dosz and $OUT/system (for manual play); no probe.
 # Needs: make -C src/stub shell, ../doszer. Work files go under OUT.
 set -e
+[ -n "$BPT" ] && BPT=$(realpath "$BPT")
 src=$(realpath "$1"); exe=$2; out=$(realpath -m "$3"); frames=${4:-1800}; keys=$5
 root=$(realpath "$(dirname "$0")/..")
 doszer=$(realpath "$root/../doszer")
@@ -46,6 +48,7 @@ cp "$root/src/loader/build/LOADER.BIN" "$t/LOADER.BIN"   # stub opens it from cw
   mkdir -p stage/"$dir" && cp LOADER.BIN stage/"$dir"/ && rm LOADER.BIN
   [ -n "$TRACE" ] && : > "stage/$dir/CORK.TRC"
   [ -n "$INP" ] && cp "$INP" "stage/$dir/CORK.INP"
+  [ -n "$BPT" ] && cp "$BPT" "stage/$dir/CORK.BPT"
   [ -n "$EXTRA" ] && cp -r "$EXTRA"/. stage/
   cp AUTOBOOT.DBP DOSZ.TOML AUTOEXEC.BAT stage/
   if [ -n "$MEM" ]; then

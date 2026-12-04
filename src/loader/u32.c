@@ -368,8 +368,13 @@ STD void *CreateWindowExA(unsigned exstyle, const char *cname, const char *title
 	w->proc = c->proc;
 	w->style = style;
 	w->exstyle = exstyle;
-	w->rect.left = x; w->rect.top = y; w->rect.right = x + cx; w->rect.bottom = y + cy;
 	w->parent = W(parent);
+	if ((style & 0x40000000) && w->parent) {	/* WS_CHILD: x,y are parent-client relative */
+		struct point po; long pw, ph;
+		client_origin(w->parent, &po, &pw, &ph);
+		x += po.x; y += po.y;
+	}
+	w->rect.left = x; w->rect.top = y; w->rect.right = x + cx; w->rect.bottom = y + cy;
 	w->hinst = (unsigned)hinst;
 	w->id = (style & 0x40000000) ? (unsigned)menu : 0;	/* WS_CHILD: hMenu is the id */
 	w->visible = (style & 0x10000000) != 0;	/* WS_VISIBLE */
@@ -610,10 +615,10 @@ STD void *FindWindowA(const char *cname, const char *title)
 
 STD void *GetDlgItem(void *hdlg, int id)
 {
-	unsigned i;
+	int i;
 	if (!W(hdlg))
 		return 0;
-	for (i = 0; i < NWIN; i++)
+	for (i = NWIN - 1; i >= 0; i--)	/* topmost first, like GW_CHILD order */
 		if (wins[i].used && wins[i].parent == W(hdlg) && wins[i].id == (unsigned)id)
 			return &wins[i];
 	return 0;
