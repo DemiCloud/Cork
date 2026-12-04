@@ -66,6 +66,7 @@ through `../local-agent` (see its README).
 - `docs/`: goals, constraints, decisions, designs (`longnames.md`).
 - `data/`: measurements (census), no game files.
 - `.scratch/`: gitignored agent work area (notes, proposals, draft tools).
+- `.wiki/`: gitignored, its own git repo (no remote). Win32 contract status in `Win32-Contracts.md`; update it when a contract changes status.
 
 ## Status
 
