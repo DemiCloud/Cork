@@ -189,16 +189,29 @@ static int fetch(struct msg *out, void *hwnd, unsigned lo, unsigned hi, int remo
 		}
 		return 1;
 	}
-	for (i = 0; i < NWIN; i++) {
-		struct wnd *w = &wins[i];
-		if (!w->used || !w->visible || !w->invalid)
-			continue;
-		m.hwnd = w; m.message = WM_PAINT; m.wparam = 0; m.lparam = 0;
-		m.time = 0; m.pt = cursor_pos;
-		if (!accepts(&m, hwnd, lo, hi))
-			continue;
-		*out = m;
-		return 1;
+	{	/* parents paint before their children, whatever their table slots */
+		int bd = 99;
+		struct wnd *best = 0;
+		for (i = 0; i < NWIN; i++) {
+			struct wnd *w = &wins[i], *a;
+			int d = 0;
+			if (!w->used || !w->visible || !w->invalid)
+				continue;
+			for (a = w->parent; a && d < 50; a = a->parent)
+				d++;
+			m.hwnd = w; m.message = WM_PAINT; m.wparam = 0; m.lparam = 0;
+			m.time = 0; m.pt = cursor_pos;
+			if (d < bd && accepts(&m, hwnd, lo, hi)) {
+				bd = d;
+				best = w;
+			}
+		}
+		if (best) {
+			m.hwnd = best; m.message = WM_PAINT; m.wparam = 0; m.lparam = 0;
+			m.time = 0; m.pt = cursor_pos;
+			*out = m;
+			return 1;
+		}
 	}
 	return timer_fetch(out, hwnd, lo, hi);
 }
