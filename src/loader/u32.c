@@ -1506,6 +1506,8 @@ STD int IsDialogMessageA(void *hdlg, const struct msg *m)
 	f = W(m->hwnd);
 	if (!f || (f != d && f->parent != d))
 		return 0;
+	if (m->wparam != 9 && m->wparam != 27 && !(f != d && ci_eq(f->cls->name, "Button")))
+		return 0;	/* arrows/Enter/Space belong to non-button controls */
 	switch (m->wparam) {
 	case 9: case 0x25: case 0x26: case 0x27: case 0x28:
 		step = (m->wparam == 0x25 || m->wparam == 0x26) ? -1 : 1;
