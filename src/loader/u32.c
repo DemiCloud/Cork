@@ -1656,6 +1656,17 @@ STD int IsDialogMessageA(void *hdlg, const struct msg *m)
 		if ((code & 4) || (arrow && (code & 1)) || (m->wparam == 9 && (code & 2)))
 			return 0;
 	}
+	if (m->wparam == 13 && f != d && !ci_eq(f->cls->name, "Button")) {
+		/* Enter in a non-button control presses the default button (IDOK) */
+		struct wnd *ok = 0;
+		for (i = 0; i < NWIN; i++)
+			if (wins[i].used && wins[i].parent == d && wins[i].id == 1)
+				ok = &wins[i];
+		if (ok && (ok->style & 0x08000000))
+			return 1;	/* disabled default button: key is eaten */
+		SendMessageA(d, 0x111, 1, (long)ok);
+		return 1;
+	}
 	if (m->wparam != 9 && m->wparam != 27 && !(f != d && ci_eq(f->cls->name, "Button")))
 		return 0;	/* arrows/Enter/Space belong to non-button controls */
 	switch (m->wparam) {
