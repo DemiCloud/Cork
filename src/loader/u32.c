@@ -357,6 +357,7 @@ STD unsigned RegisterClassA(const unsigned *wc)
 }
 
 STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp);
+STD void *SetFocus(void *hwnd);
 static struct wclass *find_class(const char *name)
 {
 	unsigned i;
@@ -441,6 +442,43 @@ STD void *CreateWindowExA(unsigned exstyle, const char *cname, const char *title
 	return w;
 }
 
+/* Every window draws on one screen surface, so repainting a window overwrites
+ * its children: invalidate the whole subtree. */
+static void inval_tree(struct wnd *w)
+{
+	unsigned i;
+	struct wnd *c, *a;
+	if (!w->visible)
+		return;
+	w->invalid = 1;
+	for (i = 0; i < NWIN; i++) {
+		c = &wins[i];
+		if (!c->used || !c->visible || c == w)
+			continue;
+		for (a = c->parent; a && a != w; a = a->parent)
+			;
+		if (a == w)
+			c->invalid = 1;
+	}
+}
+
+/* A window went away: what was under it must repaint. */
+static void inval_under(struct wnd *w)
+{
+	unsigned i;
+	if (w->parent) {
+		inval_tree(w->parent);
+		return;
+	}
+	for (i = 0; i < NWIN; i++) {
+		struct wnd *o = &wins[i];
+		if (o->used && o != w && !o->parent && o->visible &&
+		    o->rect.left < w->rect.right && o->rect.right > w->rect.left &&
+		    o->rect.top < w->rect.bottom && o->rect.bottom > w->rect.top)
+			inval_tree(o);
+	}
+}
+
 STD int DestroyWindow(void *hwnd)
 {
 	struct wnd *w = W(hwnd);
@@ -450,6 +488,7 @@ STD int DestroyWindow(void *hwnd)
 	}
 	w->proc(w, WM_DESTROY, 0, 0);
 	w->proc(w, WM_NCDESTROY, 0, 0);
+	inval_under(w);
 	if (focus_w == w) focus_w = 0;
 	if (active_w == w) active_w = 0;
 	if (capture_w == w) capture_w = 0;
@@ -460,7 +499,28 @@ STD int DestroyWindow(void *hwnd)
 STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp)
 {
 	struct wnd *w = W(hwnd);
-	(void)wp; (void)lp;
+	if (w && w->parent && (msg == 0x7 || msg == 0x8 || msg == 0x201 || msg == 0x202) &&
+	    ci_eq(w->cls->name, "Button")) {
+		/* stock Button: focus on press, BN_CLICKED on release inside,
+		 * BN_SETFOCUS/BN_KILLFOCUS when BS_NOTIFY */
+		if (msg == 0x7 || msg == 0x8) {
+			if (w->style & 0x4000)
+				SendMessageA(w->parent, 0x111, (w->id & 0xffff) | ((msg == 0x7 ? 6u : 7u) << 16), (long)w);
+			w->invalid = 1;
+		} else if (msg == 0x201) {
+			if (focus_w != w)
+				SetFocus(w);
+			capture_w = w;
+		} else if (capture_w == w) {
+			struct point o;
+			long cw, ch, x = (short)(lp & 0xffff), y = (short)((lp >> 16) & 0xffff);
+			capture_w = 0;
+			client_origin(w, &o, &cw, &ch);
+			if (x >= 0 && y >= 0 && x < cw && y < ch)
+				SendMessageA(w->parent, 0x111, w->id & 0xffff, (long)w);
+		}
+		return 0;
+	}
 	switch (msg) {
 	case WM_NCCREATE:
 	case WM_ERASEBKGND:
@@ -485,6 +545,8 @@ STD int ShowWindow(void *hwnd, int cmd)
 	w->visible = now;
 	if (now && !was)
 		w->invalid = 1;
+	if (!now && was)
+		inval_under(w);
 	if (now != was)
 		w->proc(w, WM_SHOWWINDOW, now, 0);
 	return was;
@@ -515,6 +577,7 @@ STD int InvalidateRect(void *hwnd, const struct rect *r, int erase)
 	if (!W(hwnd))
 		return 0;
 	((struct wnd *)hwnd)->invalid = 1;
+	inval_tree(hwnd);
 	return 1;
 }
 
@@ -1553,6 +1616,12 @@ STD int IsDialogMessageA(void *hdlg, const struct msg *m)
 	f = W(m->hwnd);
 	if (!f || (f != d && f->parent != d))
 		return 0;
+	if (f != d) {	/* control wants the key itself (DLGC_WANTALLKEYS/ARROWS/TAB) */
+		long code = SendMessageA(f, 0x87, m->wparam, (long)m);
+		int arrow = m->wparam >= 0x25 && m->wparam <= 0x28;
+		if ((code & 4) || (arrow && (code & 1)) || (m->wparam == 9 && (code & 2)))
+			return 0;
+	}
 	if (m->wparam != 9 && m->wparam != 27 && !(f != d && ci_eq(f->cls->name, "Button")))
 		return 0;	/* arrows/Enter/Space belong to non-button controls */
 	switch (m->wparam) {
