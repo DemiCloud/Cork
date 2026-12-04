@@ -86,13 +86,17 @@ static int root_drive(const char *root)
 	return -1;
 }
 
-static int drive_exists(int d)
+/* d: 1 = A. INT 21h/4408h fails on CD-ROM drives, so fall back to a CWD query. */
+int k32_drive_exists(int d)
 {
 	struct dosregs r;
+	char cwd[64];
 	r.ax = 0x4408;
 	r.bx = (unsigned)d;
 	r.cx = r.dx = 0;
-	return dos_call(&r) == 0;
+	if (dos_call(&r) == 0)
+		return 1;
+	return dos_getcwd((unsigned)d, cwd) == 0;
 }
 
 /* DOS attributes of a path, or -1 (last error set). */
@@ -354,7 +358,7 @@ STD unsigned long GetFileAttributesA(const char *name)
 	rl = root_len(p);
 	/* a bare root has no directory entry; report it as a directory */
 	if (rl && p[rl] == 0 && (rl == 1 || p[rl - 1] == '\\' || rl == 2)) {
-		if (rl == 1 || drive_exists(upc(p[0]) - 'A' + 1))
+		if (rl == 1 || k32_drive_exists(upc(p[0]) - 'A' + 1))
 			return FA_DIRECTORY;
 		failed(ERR_PATH_NOT_FOUND);
 		return 0xFFFFFFFFul;
@@ -795,8 +799,8 @@ STD unsigned GetDriveTypeA(const char *root)
 	r.ax = 0x4408;
 	r.bx = (unsigned)d;
 	r.cx = r.dx = 0;
-	if (dos_call(&r))
-		return 1;
+	if (dos_call(&r))	/* IOCTL fails on CD-ROM drives */
+		return (d > 2 && k32_drive_exists(d)) ? 5 : 1;
 	if (r.ax == 0)	/* removable: floppies, otherwise assume optical */
 		return d <= 2 ? 2 : 5;
 	return 3;	/* DRIVE_FIXED */
@@ -809,7 +813,7 @@ STD int GetVolumeInformationA(const char *root, char *label, unsigned long lsize
 	struct dosregs r;
 	char pat[8];
 	int d = root_drive(root);
-	if (d < 0 || !drive_exists(d))
+	if (d < 0 || !k32_drive_exists(d))
 		return failed(ERR_PATH_NOT_FOUND);
 	if (label && lsize) {
 		unsigned i = 0;

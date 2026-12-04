@@ -634,12 +634,29 @@ STD int GetComputerNameA(char *buf, unsigned long *size)
 	return 1;
 }
 
+int k32_drive_exists(int d);
+
 STD unsigned long GetLogicalDriveStringsA(unsigned long n, char *buf)
 {
-	if (n < 5)
-		return 5;
-	memcpy(buf, "C:\\\0\0", 5);
-	return 4;
+	unsigned long cnt = 0, i;
+	char found[26];
+	for (i = 2; i < 26; i++) {	/* C: onward; INT 21h/4408h fails on an absent drive */
+		found[i] = k32_drive_exists((int)i + 1);
+		cnt += found[i];
+	}
+	if (n < cnt * 4 + 1)
+		return cnt * 4 + 1;
+	for (i = 2, cnt = 0; i < 26; i++) {
+		if (!found[i])
+			continue;
+		buf[cnt * 4] = (char)('A' + i);
+		buf[cnt * 4 + 1] = ':';
+		buf[cnt * 4 + 2] = '\\';
+		buf[cnt * 4 + 3] = 0;
+		cnt++;
+	}
+	buf[cnt * 4] = 0;
+	return cnt * 4;
 }
 
 STD int SetFileAttributesA(const char *name, unsigned long attr)
