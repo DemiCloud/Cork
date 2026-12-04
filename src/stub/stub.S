@@ -7,6 +7,47 @@
 .globl _start
 _start:
 	mov %cs, rm_seg            /* .COM: DS = CS; linear address of label L = rm_seg*16 + L */
+	/* 0. fpath = directory of this program (path after the environment
+	 * block) + "LOADER.BIN", so the game's own directory is never searched.
+	 * Any problem leaves fpath as the bare name. */
+	cld
+	mov 0x2c, %ax              /* PSP: environment segment */
+	test %ax, %ax
+	jz 9f
+	mov %ax, %es
+	xor %di, %di
+	xor %al, %al
+3:	cmpb $0, %es:(%di)         /* end of the environment: empty string */
+	je 4f
+	mov $0xffff, %cx
+	repne scasb                /* skip one "NAME=value" string */
+	jcxz 9f
+	jmp 3b
+4:	add $3, %di                /* NUL, then the word 0001, then the path */
+	mov $fpath, %bx
+	mov $fpath, %dx            /* where the file name goes */
+5:	mov %es:(%di), %al
+	inc %di
+	test %al, %al
+	jz 6f
+	mov %al, (%bx)
+	inc %bx
+	cmp $0x5c, %al             /* backslash */
+	je 7f
+	cmp $0x3a, %al             /* colon */
+	jne 8f
+7:	mov %bx, %dx
+8:	cmp $fpath+120, %bx
+	jb 5b
+	mov $fpath, %dx            /* too long: bare name */
+6:	mov %dx, %bx
+	mov $fname, %si
+10:	lodsb
+	mov %al, (%bx)
+	inc %bx
+	test %al, %al
+	jnz 10b
+9:
 	/* 1. Shrink the program block to 64 KB so the host can allocate. */
 	mov %cs, %ax
 	mov %ax, %es
@@ -150,7 +191,7 @@ pm32:
 
 	/* Stage 3: load LOADER.BIN (16-byte header, then the image) at its fixed
 	 * address and call its entry. ESI stays the linear base of this program. */
-	lea fname(%esi), %edx
+	lea fpath(%esi), %edx
 	mov $0x3d00, %eax          /* open, read-only */
 	int $0x21
 	jc err_load
@@ -224,5 +265,7 @@ msg_32ok:    .ascii "32 OK\r\n$"
 handle:      .long 0
 hdr:         .space 16
 fname:       .asciz "LOADER.BIN"
+fpath:       .asciz "LOADER.BIN"
+             .space 140
 msg_errload: .ascii "ERR LOAD\r\n$"
 msg_erralloc: .ascii "ERR ALLOC\r\n$"

@@ -72,14 +72,6 @@ void __stdcall start(unsigned psp)
 	}
 	dos_puts("C OK\r\n");
 
-	h = dos_open("LOADER.BIN");
-	if (h >= 0) {
-		n = dos_read(h, magic, 4);
-		dos_close(h);
-		if (n == 4 && memcmp(magic, "DLDR", 4) == 0)
-			dos_puts("MAGIC OK\r\n");
-	}
-
 	p = (unsigned char *)dpmi_alloc(65536);
 	if (p != 0) {
 		memset(p, 0x55, 65536);
