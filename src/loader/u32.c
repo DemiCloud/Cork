@@ -144,6 +144,35 @@ static int accepts(const struct msg *m, void *hwnd, unsigned lo, unsigned hi)
 	return 1;
 }
 
+/* ---- timers (WM_TIMER is synthesized on fetch, lowest priority) ---- */
+#define NTIMER 16
+extern STD unsigned GetTickCount(void);
+static struct timer {
+	void *hwnd;
+	unsigned id, ms, next;
+	void *proc;
+	int used;
+} timers[NTIMER];
+
+static int timer_fetch(struct msg *out, void *hwnd, unsigned lo, unsigned hi)
+{
+	unsigned i, now = GetTickCount();
+	for (i = 0; i < NTIMER; i++) {
+		struct timer *t = &timers[i];
+		struct msg m;
+		if (!t->used || (int)(now - t->next) < 0)
+			continue;
+		m.hwnd = t->hwnd; m.message = 0x113; m.wparam = t->id;
+		m.lparam = (long)t->proc; m.time = now; m.pt = cursor_pos;
+		if (!accepts(&m, hwnd, lo, hi))
+			continue;
+		t->next = now + (t->ms ? t->ms : 1);
+		*out = m;
+		return 1;
+	}
+	return 0;
+}
+
 /* Fetch one message (queued first, then a synthesized WM_PAINT). */
 static int fetch(struct msg *out, void *hwnd, unsigned lo, unsigned hi, int remove)
 {
@@ -171,7 +200,7 @@ static int fetch(struct msg *out, void *hwnd, unsigned lo, unsigned hi, int remo
 		*out = m;
 		return 1;
 	}
-	return 0;
+	return timer_fetch(out, hwnd, lo, hi);
 }
 
 /* Lazily hook DOS input, then turn pending scancodes/mouse into messages. */
@@ -278,6 +307,10 @@ STD long DispatchMessageA(const struct msg *m)
 		dos_puts(" proc ");
 		put_hex((unsigned)(W(m->hwnd) ? W(m->hwnd)->proc : 0));
 		dos_puts("\r\n");
+	}
+	if (m->message == 0x113 && m->lparam) {
+		((STD void (*)(void *, unsigned, unsigned, unsigned))m->lparam)(m->hwnd, 0x113, m->wparam, m->time);
+		return 0;
 	}
 	return SendMessageA(m->hwnd, m->message, m->wparam, m->lparam);
 }
@@ -1726,10 +1759,43 @@ STD unsigned GetSysColor(int i)
 STD int SetSysColors(int n, const int *idx, const unsigned *rgb) { (void)n; (void)idx; (void)rgb; return 1; }
 STD unsigned SetTimer(void *hwnd, unsigned id, unsigned ms, void *proc)
 {
-	(void)hwnd; (void)ms; (void)proc;
-	return id ? id : 1;
+	unsigned i;
+	struct timer *t = 0;
+	if (!hwnd)
+		id = 0x1000;	/* hwnd-less timers get a fresh id below */
+	for (i = 0; i < NTIMER; i++) {
+		if (timers[i].used && timers[i].hwnd == hwnd && hwnd && timers[i].id == id) {
+			t = &timers[i];
+			break;
+		}
+	}
+	for (i = 0; !t && i < NTIMER; i++)
+		if (!timers[i].used)
+			t = &timers[i];
+	if (!t)
+		return 0;
+	if (!hwnd) {
+		unsigned n = 0x1000, j;
+		for (j = 0; j < NTIMER; j++)
+			if (timers[j].used && !timers[j].hwnd && timers[j].id >= n)
+				n = timers[j].id + 1;
+		id = n;
+	}
+	t->used = 1; t->hwnd = hwnd; t->id = id; t->ms = ms; t->proc = proc;
+	t->next = GetTickCount() + ms;
+	return id;
 }
-STD int KillTimer(void *hwnd, unsigned id) { (void)hwnd; (void)id; return 1; }
+STD int KillTimer(void *hwnd, unsigned id)
+{
+	unsigned i;
+	for (i = 0; i < NTIMER; i++) {
+		if (timers[i].used && timers[i].hwnd == hwnd && timers[i].id == id) {
+			timers[i].used = 0;
+			return 1;
+		}
+	}
+	return 0;
+}
 STD int MessageBeep(unsigned t) { (void)t; return 1; }
 STD int FrameRect(void *hdc, const struct rect *r, void *brush) { (void)hdc; (void)r; (void)brush; return 1; }
 STD void *GetNextDlgTabItem(void *hdlg, void *hctl, int prev)
