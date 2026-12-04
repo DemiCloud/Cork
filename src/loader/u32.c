@@ -267,8 +267,22 @@ STD void CorkInjectScancode(unsigned scancode)
 
 STD int PeekMessageA(struct msg *m, void *hwnd, unsigned lo, unsigned hi, unsigned flags)
 {
+	int r;
+
 	in_poll();
-	return fetch(m, hwnd, lo, hi, flags & 1);
+	r = fetch(m, hwnd, lo, hi, flags & 1);
+	if (!r) {
+		/* idle poll: let cooperative threads (music, mixer) run */
+		static unsigned idle;
+
+		if (trace_on && (++idle & 0x3FF) == 0) {
+			dos_puts("PEEK idle yields ");
+			put_hex(idle);
+			dos_puts("\r\n");
+		}
+		thr_yield();
+	}
+	return r;
 }
 
 STD int GetMessageA(struct msg *m, void *hwnd, unsigned lo, unsigned hi)
