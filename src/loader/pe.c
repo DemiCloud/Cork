@@ -667,8 +667,11 @@ static unsigned load_image(const char *path, int is_dll)
 					fn = name ? k32_lookup(dll, name) : 0;
 				else
 					fn = export_lookup(dm, name, t & 0xFFFF);
-				if (fn == 0 && quiet)
+				if (fn == 0 && quiet) {
+					if (trace_on)
+						missing(dll, name, t & 0xFFFF);
 					return 0;
+				}
 				if (fn == 0)
 					missing(dll, name, t & 0xFFFF);
 				*(unsigned *)iat = (unsigned)fn;

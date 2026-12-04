@@ -557,6 +557,26 @@ STD int ReadFile(void *h, void *buf, unsigned long n, unsigned long *got, void *
 STD int CloseHandle(void *h);
 STD unsigned long GetFileAttributesA(const char *name);
 
+STD char *lstrcpyA(char *dst, const char *src)
+{
+	char *d = dst;
+	while ((*d++ = *src++) != 0)
+		;
+	return dst;
+}
+
+STD unsigned GetProfileIntA(const char *sec, const char *key, int def)
+{
+	(void)sec; (void)key;
+	return (unsigned)def;
+}
+
+STD unsigned LoadModule(const char *name, void *params)
+{
+	(void)name; (void)params;
+	return 2;	/* ERROR_FILE_NOT_FOUND (<32 means failure) */
+}
+
 STD char *lstrcpynA(char *dst, const char *src, int n)
 {
 	int i;
@@ -737,6 +757,9 @@ STD int FileTimeToSystemTime(const unsigned long *ft, unsigned short *st)
 
 const struct k32_entry k32_ext_table[] = {
 	{ "lstrcpynA", (void *)lstrcpynA },
+	{ "lstrcpyA", (void *)lstrcpyA },
+	{ "GetProfileIntA", (void *)GetProfileIntA },
+	{ "LoadModule", (void *)LoadModule },
 	{ "GetCurrentThread", (void *)GetCurrentThread },
 	{ "VirtualQuery", (void *)VirtualQuery },
 	{ "GetWindowsDirectoryA", (void *)GetWindowsDirectoryA },

@@ -1489,11 +1489,66 @@ STD int GetDIBits(void *hdc, void *hbm, unsigned start, unsigned nlines, void *b
 	return (int)nlines;
 }
 
+/* Minimal stand-ins: no scaling (the copy is clipped to the smaller size). */
+STD int StretchBlt(void *hdd, int dx, int dy, int dw, int dh, void *hds, int sx, int sy,
+		   int sw, int sh, unsigned rop)
+{
+	return BitBlt(hdd, dx, dy, dw < sw ? dw : sw, dh < sh ? dh : sh, hds, sx, sy, rop);
+}
+
+STD int StretchDIBits(void *hdc, int dx, int dy, int dw, int dh, int sx, int sy, int sw, int sh,
+		      const void *bits, const void *bi, unsigned usage, unsigned rop)
+{
+	(void)hdc; (void)dx; (void)dy; (void)dw; (void)dh; (void)sx; (void)sy; (void)sw; (void)sh;
+	(void)bits; (void)bi; (void)usage; (void)rop;
+	return 0;
+}
+
+STD int PatBlt(void *hdc, int x, int y, int w, int h, unsigned rop)
+{
+	return BitBlt(hdc, x, y, w, h, 0, 0, 0, rop);
+}
+
+STD int SetStretchBltMode(void *hdc, int mode)
+{
+	(void)hdc; (void)mode;
+	return 1;	/* previous mode: BLACKONWHITE */
+}
+
+STD unsigned GetPixel(void *hdc, int x, int y)
+{
+	(void)hdc; (void)x; (void)y;
+	return 0xFFFFFFFFu;	/* CLR_INVALID */
+}
+
+STD unsigned SetPixel(void *hdc, int x, int y, unsigned rgb)
+{
+	(void)hdc; (void)x; (void)y;
+	return rgb;
+}
+
+STD unsigned GetSystemPaletteUse(void *hdc)
+{
+	(void)hdc;
+	return 1;	/* SYSPAL_STATIC */
+}
+
+STD void *CreateCompatibleBitmap(void *hdc, int w, int h)
+{
+	struct dc *d = DCOF(hdc);
+	struct bmp *b;
+	if (!d || w <= 0 || h <= 0)
+		return 0;
+	b = new_bmp(w, h, d->bmp->bpp);
+	return b;
+}
+
 #define E(n) { #n, (void *)n }
 STD unsigned GdiSetBatchLimit(unsigned n) { (void)n; return 1; }
 
 const struct k32_entry gdi_table[] = {
-	E(GdiSetBatchLimit),	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
+	E(StretchBlt), E(StretchDIBits), E(PatBlt), E(SetStretchBltMode), E(GetPixel), E(SetPixel),
+	E(GetSystemPaletteUse), E(CreateCompatibleBitmap), E(GdiSetBatchLimit),	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
 	E(CreatePalette), E(DeleteDC), E(DeleteObject), E(CorkVbePaletteEntry),
 	E(CorkVbeReadPixel), E(CorkVbeStatus), E(DPtoLP), E(GetDeviceCaps),
 	E(GetMapMode), E(GetStockObject), E(RealizePalette), E(SelectObject),

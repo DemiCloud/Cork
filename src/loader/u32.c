@@ -794,6 +794,24 @@ STD int GetCursorPos(struct point *p)
 	return 1;
 }
 
+STD int IsChild(void *parent, void *child)
+{
+	(void)parent; (void)child;
+	return 0;
+}
+
+STD int SystemParametersInfoA(unsigned action, unsigned param, void *pv, unsigned winini)
+{
+	(void)action; (void)param; (void)pv; (void)winini;
+	return 0;
+}
+
+STD int UnregisterClassA(const char *name, void *inst)
+{
+	(void)name; (void)inst;
+	return 1;
+}
+
 STD int SetCursorPos(long x, long y)
 {
 	cursor_pos.x = x; cursor_pos.y = y;
@@ -1608,6 +1626,7 @@ const struct k32_entry u32_table[] = {
 	E(ReleaseCapture), E(ReleaseDC), E(ScreenToClient), E(SendMessageA), E(SetCapture),
 	E(SetClipboardData), E(SetCursor), E(SetCursorPos), E(SetFocus),
 	E(SetForegroundWindow), E(SetWindowPlacement), E(SetWindowPos), E(ShowCursor),
+	E(IsChild), E(SystemParametersInfoA), E(UnregisterClassA),
 	E(ShowWindow), E(ToAscii), E(TranslateMessage), E(UpdateWindow), E(WinHelpA),
 	{ 0, 0 }
 };
