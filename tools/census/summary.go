@@ -20,8 +20,9 @@ func baseName(p string) string {
 }
 
 // runSummary reads every DIR/*.toml written by census and writes
-// DIR/summary.csv with header dll,function,games and DIR/summary-dlls.csv
-// with header dll,functions,games. NE entries are ignored. Imports of a DLL
+// DIR/summary.csv with header dll,function,games, DIR/summary-dlls.csv
+// with header dll,functions,games and DIR/summary-games.csv with header
+// game,pe,ne,ne_only. NE entries are ignored for imports. Imports of a DLL
 // that the game ships itself (an [[exe]] path) are not runtime needs and are
 // skipped in both outputs.
 func runSummary(dir string) error {
@@ -35,6 +36,11 @@ func runSummary(dir string) error {
 		games map[string]bool
 	}
 	rows := map[string]*row{}
+	type gameRow struct {
+		game   string
+		pe, ne int
+	}
+	var games []gameRow
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".toml") {
 			continue
@@ -52,6 +58,15 @@ func runSummary(dir string) error {
 		for _, f := range rep.Files {
 			own[strings.ToUpper(baseName(f.Path))] = true
 		}
+		g := gameRow{game: rep.Game}
+		for _, f := range rep.Files {
+			if f.Format == "ne" {
+				g.ne++
+			} else {
+				g.pe++
+			}
+		}
+		games = append(games, g)
 		for _, f := range rep.Files {
 			if f.Format == "ne" {
 				continue
@@ -130,7 +145,22 @@ func runSummary(dir string) error {
 	for _, d := range dlist {
 		fmt.Fprintf(&db, "%s,%d,%d\n", d.dll, len(d.fns), len(d.games))
 	}
-	return os.WriteFile(filepath.Join(dir, "summary-dlls.csv"), []byte(db.String()), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, "summary-dlls.csv"), []byte(db.String()), 0o644); err != nil {
+		return err
+	}
+	// summary-games.csv: one row per game; ne_only is 1 when the game has
+	// 16-bit executables and no PE ones (needs a Win16 loader to run).
+	sort.Slice(games, func(i, j int) bool { return games[i].game < games[j].game })
+	var gb strings.Builder
+	gb.WriteString("game,pe,ne,ne_only\n")
+	for _, g := range games {
+		only := 0
+		if g.ne > 0 && g.pe == 0 {
+			only = 1
+		}
+		fmt.Fprintf(&gb, "%s,%d,%d,%d\n", g.game, g.pe, g.ne, only)
+	}
+	return os.WriteFile(filepath.Join(dir, "summary-games.csv"), []byte(gb.String()), 0o644)
 }
 
 // parseTOML is a small line parser for the exact TOML format census writes.

@@ -60,3 +60,16 @@ From a discussion while planning doszer's runtimes.
   and hash live in one Go module, the separate `cork-pack` repository (package
   `namemap`, command `cork-pack`). doszer imports it rather than re-implementing it,
   so the two can't drift. Moved to its own repository on 2026-12-02.
+
+## 2026-12-04: Win16 (Windows 3.1) is deferred
+
+- cork loads PE only. Win3.1 programs are NE: segmented 16-bit code, far
+  pointers, Pascal calls, a different API (KERNEL/USER/GDI, many by
+  ordinal). Supporting them means a second loader, LDT selector handling
+  and 16-to-32 thunks. Wine's NE loader and 16-bit thunk code (LGPL) is the
+  starting point if it is ever done.
+- Most notable games shipped a DOS or Win32 version, and Win95-era hybrid
+  CDs carry a 32-bit exe beside the 16-bit one. The games that need Win16
+  are mostly casual, edutainment and Director 4 titles.
+- Not promised. `census summary` writes `summary-games.csv` (`pe`, `ne`,
+  `ne_only` per game). Revisit if `ne_only` games turn out to matter.
