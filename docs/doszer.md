@@ -80,3 +80,13 @@ These stay in doszer:
   directory entries or extra fields, `DOSZ.TOML` padded to 4096 bytes.
   `tools/mkdosz.py` writes it, so equal inputs give an identical file.
 - No `WINDOWS.BAT` or `AUTOEXEC.BAT`: the game's archive supplies them.
+
+## Crash dumps
+
+A CPU exception in the guest (#DE, #UD, #SS, #GP, #PF) prints a dump to
+stdout and writes `CORKCRSH.TXT` in the current directory, then exits with
+code 3. Contents: registers, module+RVA of EIP, code bytes at EIP, return
+addresses found on the stack (module+RVA; only the page holding ESP is
+read), loaded modules, and the last 32 imports called. Resolve RVAs with
+`objdump -d` on the game's own file. A shell that keeps the guest's save
+(`doszer`: `guest/` in the run folder) therefore captures it.

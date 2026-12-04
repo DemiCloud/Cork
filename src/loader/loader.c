@@ -9,6 +9,7 @@
 #include "pe.h"
 #include "trace.h"
 #include "irq.h"
+#include "crash.h"
 
 #define STACK_SIZE (1024 * 1024)
 
@@ -64,6 +65,7 @@ void __stdcall start(unsigned psp)
 
 	loader_psp = psp;
 	trace_init();
+	crash_init();
 	if (trace_on) {
 		dos_report_mem("start");
 		irq_start();	/* RTC for the profiler and watchdog */

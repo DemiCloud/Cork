@@ -10,6 +10,7 @@
 #include "dpmi.h"
 #include "util.h"
 #include "irq.h"
+#include "crash.h"
 
 #define STD __attribute__((stdcall))
 #define THUNK 24
@@ -78,6 +79,7 @@ void trace_flush(void)
 
 void trace_log(const char *name)
 {
+	crash_note(name);
 	if (busy)
 		return;
 	busy = 1;
@@ -450,13 +452,15 @@ void *trace_hook(const char *name, void *fn)
 	unsigned char *t;
 	unsigned i, v;
 
-	if (!trace_on || !fn)
+	if (!fn)
 		return fn;
-	for (i = 0; i < sizeof wrappers / sizeof wrappers[0]; i++)
-		if (strcmp(name, wrappers[i].name) == 0) {
-			fn = wrappers[i].fn;
-			break;
-		}
+	/* Without CORK.TRC the thunk only records the name in the crash ring. */
+	if (trace_on)
+		for (i = 0; i < sizeof wrappers / sizeof wrappers[0]; i++)
+			if (strcmp(name, wrappers[i].name) == 0) {
+				fn = wrappers[i].fn;
+				break;
+			}
 	if (used + THUNK > POOL) {
 		pool = dpmi_alloc(POOL);
 		if (!pool)
@@ -470,7 +474,7 @@ void *trace_hook(const char *name, void *fn)
 	v = (unsigned)name;
 	memcpy(t + 2, &v, 4);
 	t[6] = 0xE8;				/* call trace_log */
-	v = (unsigned)trace_log - ((unsigned)t + 11);
+	v = (unsigned)(trace_on ? (void *)trace_log : (void *)crash_note) - ((unsigned)t + 11);
 	memcpy(t + 7, &v, 4);
 	t[11] = 0x83; t[12] = 0xC4; t[13] = 0x04;	/* add esp,4 */
 	t[14] = 0x61;				/* popal */

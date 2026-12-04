@@ -699,3 +699,22 @@ static unsigned load_image(const char *path, int is_dll)
 	}
 	return base + entry;
 }
+
+/* Module containing addr (image base .. base+SizeOfImage), for crash dumps. */
+const char *pe_module_at(unsigned addr, unsigned *base)
+{
+	unsigned i;
+	for (i = 0; i < nmodules; i++) {
+		const unsigned char *b = (const unsigned char *)modules[i].base;
+		unsigned nt, size;
+		if (!modules[i].refs || addr < modules[i].base)
+			continue;
+		nt = *(const unsigned *)(b + 0x3c);
+		size = *(const unsigned *)(b + nt + 0x50);
+		if (addr - modules[i].base < size) {
+			*base = modules[i].base;
+			return modules[i].name[0] ? modules[i].name : modules[i].path;
+		}
+	}
+	return 0;
+}
