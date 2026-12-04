@@ -487,6 +487,12 @@ STD int DestroyWindow(void *hwnd)
 		return 0;
 	}
 	w->proc(w, WM_DESTROY, 0, 0);
+	{	/* children go with their parent */
+		unsigned i;
+		for (i = 0; i < NWIN; i++)
+			if (wins[i].used && wins[i].parent == w)
+				DestroyWindow(&wins[i]);
+	}
 	w->proc(w, WM_NCDESTROY, 0, 0);
 	inval_under(w);
 	if (focus_w == w) focus_w = 0;
