@@ -66,6 +66,13 @@ void __stdcall start(unsigned psp)
 	loader_psp = psp;
 	trace_init();
 	crash_init();
+	{	/* the PSP handle table holds 20; Win32 games keep far more open */
+		struct dosregs hr;
+		hr.ax = 0x6700;
+		hr.bx = 128;
+		hr.cx = hr.dx = 0;
+		dos_call(&hr);
+	}
 	if (trace_on) {
 		dos_report_mem("start");
 		irq_start();	/* RTC for the profiler and watchdog */
