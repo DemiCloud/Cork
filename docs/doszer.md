@@ -70,7 +70,7 @@ These stay in doszer:
   (the only route to ReactOS or Linux runtimes; any change must come from
   upstream, which is the user's call to raise).
 
-## What cork.dosz declares
+## What Cork.dosz declares
 
 - `RUNTIME.TOML`: `name = "cork"`, `provides = ["win98", "win95", "cork"]`,
   `license = "LGPL-2.1-or-later"`. cork targets Windows 98 behaviour (`win98`

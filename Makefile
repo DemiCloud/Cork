@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# make: build dist/cork.dosz, the ready-to-use runtime (drop it in the
+# make: build dist/Cork.dosz, the ready-to-use runtime (drop it in the
 # system/BIOS directory). make test: run the headless checks.
 all dosz:
 	$(MAKE) -C src/stub dosz
-	mkdir -p dist && cp src/stub/build/cork.dosz dist/cork.dosz
-	@echo dist/cork.dosz
+	mkdir -p dist && cp src/stub/build/Cork.dosz dist/Cork.dosz
+	@echo dist/Cork.dosz
 
 test:
 	$(MAKE) -C src/stub test

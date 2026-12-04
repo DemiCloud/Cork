@@ -18,7 +18,7 @@ src=$(realpath "$1"); exe=$2; out=$(realpath -m "$3"); frames=${4:-1800}; keys=$
 root=$(realpath "$(dirname "$0")/..")
 doszer=$(realpath "$root/../doszer")
 sys="$root/.scratch/system"
-[ -f "$sys/cork/cork.dosz" ] || make -C "$root/src/stub" shell >/dev/null
+[ -f "$sys/cork/Cork.dosz" ] || make -C "$root/src/stub" shell >/dev/null
 dir=$(dirname "$exe"); base=$(basename "$exe")
 dosdir=$(printf '%s' "$dir" | tr '/' '\\'); [ "$dir" = . ] && dosdir=
 dosdir=${DOSDIR:-$dosdir}
