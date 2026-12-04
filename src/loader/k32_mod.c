@@ -57,7 +57,7 @@ static int is_k32_name(const char *name)
 
 /* Fake handles for the other built-in DLLs: BFF80000 + 10000 * index. */
 static const char *const bnames[] = { "USER32", "GDI32", "VERSION", "ADVAPI32", "SHELL32",
-	"WINMM", "CRTDLL", "COMDLG32", "DDRAW" };
+	"WINMM", "CRTDLL", "COMDLG32", "DDRAW", "DSOUND" };
 #define BI_BASE 0xBFF80000u
 
 static void *builtin_handle(const char *name)

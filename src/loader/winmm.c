@@ -131,6 +131,7 @@ static unsigned next_id = 1;
 static int thread_running;
 static int wave_busy(void);
 static void wave_poll(void);
+#include "dsound.h"
 
 static int timers_left(void)
 {
@@ -512,6 +513,8 @@ static void mix_chunk(void)
 			acc[2 * j + 1] += rr;
 		}
 	}
+	if (ds_mix(acc, MIX_CHUNK, SB_RATE))
+		busy = 1;
 	if (trace_on) {
 		static int loud, top;
 		int pk = 0;
@@ -603,6 +606,8 @@ static void sb_poll(void)
 static int wave_any(void)
 {
 	int i;
+	if (ds_active())
+		return 1;
 	for (i = 0; i < MAX_WDEV; i++)
 		if (wdevs[i].used && wdevs[i].n && !wdevs[i].paused)
 			return 1;
@@ -633,12 +638,18 @@ static void wave_poll(void)
 static int wave_busy(void)
 {
 	int i;
-	if (sb_running())
+	if (sb_running() || ds_active())
 		return 1;
 	for (i = 0; i < MAX_WDEV; i++)
 		if (wdevs[i].used && wdevs[i].n && !wdevs[i].paused)
 			return 1;
 	return 0;
+}
+
+/* DSOUND.dll calls this when a buffer starts playing. */
+void wave_kick(void)
+{
+	ensure_thread();
 }
 
 STD unsigned waveOutGetNumDevs(void)
