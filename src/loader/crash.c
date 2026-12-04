@@ -129,6 +129,7 @@ void crash_report(struct frame *f)
 	if (busy)
 		dos_exit(3);
 	busy = 1;
+	dos_puts("\r\nCORK CRASH\r\n");
 
 	str("CORK CRASH: exception ");
 	hex(f->vec, 2);
@@ -247,6 +248,7 @@ __asm__(
 	".globl _crash_x14\n_crash_x14:\n\tpushl $14\n\tjmp _crash_common\n"
 	".globl _crash_common\n_crash_common:\n\t"
 	"pushal\n\t"
+	"movb $2, %ah\n\tmovb $'!', %dl\n\tint $0x21\n\t"	/* entry marker */
 	"cld\n\t"
 	"movl %esp, %esi\n\t"
 	"pushl %ss\n\t"
