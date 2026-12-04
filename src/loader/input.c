@@ -395,6 +395,10 @@ static void mouse_poll(void)
 		}
 	}
 	mouse_x = x; mouse_y = y; mouse_btn = b;
+	/* GetKeyState(VK_LBUTTON/RBUTTON/MBUTTON) */
+	input_keys[1] = (unsigned char)((input_keys[1] & 1) | ((b & 1) ? 0x80 : 0));
+	input_keys[2] = (unsigned char)((input_keys[2] & 1) | ((b & 2) ? 0x80 : 0));
+	input_keys[4] = (unsigned char)((input_keys[4] & 1) | ((b & 4) ? 0x80 : 0));
 }
 
 void input_poll(void)

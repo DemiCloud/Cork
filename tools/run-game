@@ -34,14 +34,14 @@ for l in open(sys.argv[1],encoding='utf-8').read().split('\n'):
     if l.startswith('#'): continue          # doszer's padding line
     if re.match(r'\s*(exec|shell|os)\s*=',l) and sect in('','boot'): continue
     out.append(l)
-    if re.match(r'\s*\[boot\]',l): out.append("shell = 'cork/cork'")
+    if re.match(r'\s*\[boot\]',l): out.append("shell = 'cork/Cork'")
 txt='\n'.join(out)
-if '[boot]' not in txt: txt+="\n[boot]\nshell = 'cork/cork'\n"
+if '[boot]' not in txt: txt+="\n[boot]\nshell = 'cork/Cork'\n"
 if os.environ.get('MEM') and '[machine]' not in txt:
     txt+="\n[machine]\nmem_size = %s\n" % os.environ['MEM']
 open(sys.argv[2],'w').write(txt)
 P
-printf 'S*cork/cork' > "$t/AUTOBOOT.DBP"
+printf 'S*cork/Cork' > "$t/AUTOBOOT.DBP"
 printf '@ECHO OFF\r\nPATH C:\\CORK;Z:\\\r\nHDPMI32 -r\r\n%s\r\nCD \\%s\r\nDPMI.COM %s > C:\\OUT.TXT\r\n' "$PRE_BAT" "$dosdir" "$base" > "$t/AUTOEXEC.BAT"
 cp "$root/src/loader/build/LOADER.BIN" "$t/LOADER.BIN"   # stub opens it from cwd
 ( cd "$t" && zip -q -d "$w" WINDOWS.BAT AUTOBOOT.DBP DOSZ.TOML >/dev/null || true
