@@ -247,12 +247,20 @@ void *pe_proc_address(unsigned base, const char *name, unsigned ordinal)
 typedef int (__attribute__((stdcall)) *dllmain_t)(unsigned, unsigned, void *);
 
 static unsigned attach_seq;
+/* set while binding a module's import table: those DLLs are "statically
+ * loaded", so DllMain gets a non-NULL lpvReserved (Storm builds a different
+ * crypt table when it is NULL) */
+static int loading_static;
 
 static int attach(struct module *m)
 {
+	int st = loading_static, ok;
 	if (!m->is_dll || !m->entry)
 		return 1;
-	if (!((dllmain_t)(m->base + m->entry))(m->base, 1, 0))
+	loading_static = 0;
+	ok = ((dllmain_t)(m->base + m->entry))(m->base, 1, st ? (void *)1 : 0);
+	loading_static = st;
+	if (!ok)
 		return 0;
 	m->attached = 1;
 	m->seq = ++attach_seq;
@@ -641,7 +649,10 @@ static unsigned load_image(const char *path, int is_dll)
 			struct module *dm = 0;
 			int builtin = k32_is_builtin(dll);
 			if (!builtin) {
+				int was = loading_static;
+				loading_static = 1;
 				dm = acquire(dll);
+				loading_static = was;
 				if (dm == 0) {
 					if (quiet)
 						return 0;

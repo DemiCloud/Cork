@@ -164,7 +164,7 @@ STD int UnmapViewOfFile(void *p)
 	return 0;
 }
 
-/* ---- VirtualAlloc: page-aligned, zeroed, from the heap arena ---- */
+/* ---- VirtualAlloc: 64K-aligned, zeroed, from the heap arena ---- */
 
 #define MEM_RELEASE 0x8000
 #define MEM_DECOMMIT 0x4000
@@ -182,12 +182,14 @@ STD void *VirtualAlloc(void *addr, unsigned long size, unsigned long type, unsig
 		return 0;
 	}
 	size = (size + 4095) & ~4095ul;
-	raw = HeapAlloc(0, HEAP_ZERO_MEMORY, size + 4096 + 8);
+	raw = HeapAlloc(0, HEAP_ZERO_MEMORY, size + 65536 + 8);
 	if (!raw) {
 		SetLastError(8);
 		return 0;
 	}
-	p = (unsigned char *)(((unsigned long)raw + 8 + 4095) & ~4095ul);
+	/* Win32 allocation granularity is 64 KiB; Storm's heap headers
+	 * store the block address >> 16 */
+	p = (unsigned char *)(((unsigned long)raw + 8 + 65535) & ~65535ul);
 	((unsigned long *)p)[-2] = (unsigned long)raw;
 	((unsigned long *)p)[-1] = VA_MAGIC;
 	return p;

@@ -270,7 +270,140 @@ static STD void *w_GlobalAlloc(unsigned f, unsigned long n)
 	return v;
 }
 
+extern int TextOutA(void *, int, int, const char *, int) STD;
+extern int DrawTextA(void *, const char *, int, void *, unsigned) STD;
+
+static STD int w_TextOutA(void *dc, int x, int y, const char *s, int n)
+{
+	int v = TextOutA(dc, x, y, s, n);
+	dbegin("TextOutA"); dstr(s); dend((unsigned)v);
+	return v;
+}
+
+static STD int w_DrawTextA(void *dc, const char *s, int n, void *r, unsigned f)
+{
+	int v = DrawTextA(dc, s, n, r, f);
+	dbegin("DrawTextA"); dstr(s); dend((unsigned)v);
+	return v;
+}
+
+extern void *CreateWindowExA(unsigned, const char *, const char *, unsigned, int, int, int, int,
+			     void *, void *, void *, void *) STD;
+extern int LoadStringA(void *, unsigned, char *, int) STD;
+
+static STD void *w_CreateWindowExA(unsigned ex, const char *cls, const char *title, unsigned st,
+				   int x, int y, int w, int h, void *par, void *menu, void *inst,
+				   void *prm)
+{
+	void *v = CreateWindowExA(ex, cls, title, st, x, y, w, h, par, menu, inst, prm);
+	dbegin("CreateWindowExA");
+	if ((unsigned)cls > 0xFFFF) dstr(cls); else dhex((unsigned)cls);
+	dos_puts(" "); if ((unsigned)title > 0xFFFF) dstr(title); else dos_puts("-");
+	dos_puts(" style="); dhex(st);
+	dos_puts(" "); put_dec((unsigned)w); dos_puts("x"); put_dec((unsigned)h);
+	dend((unsigned)v);
+	return v;
+}
+
+static STD int w_LoadStringA(void *inst, unsigned id, char *buf, int n)
+{
+	int v = LoadStringA(inst, id, buf, n);
+	dbegin("LoadStringA"); dhex(id); dos_puts(" "); dstr(buf); dend((unsigned)v);
+	return v;
+}
+
+extern int GetDiskFreeSpaceA(const char *, unsigned long *, unsigned long *, unsigned long *,
+			     unsigned long *) STD;
+
+static STD int w_GetDiskFreeSpaceA(const char *r, unsigned long *a, unsigned long *b,
+				   unsigned long *c, unsigned long *d)
+{
+	int v = GetDiskFreeSpaceA(r, a, b, c, d);
+	dbegin("GetDiskFreeSpaceA"); dstr(r);
+	if (v && a && b && c && d) {
+		dos_puts(" spc="); put_dec(*a); dos_puts(" bps="); put_dec(*b);
+		dos_puts(" free="); put_dec(*c); dos_puts(" total="); put_dec(*d);
+	}
+	dend((unsigned)v);
+	return v;
+}
+
+extern unsigned long SetFilePointer(void *, long, long *, unsigned long) STD;
+extern int ReadFile(void *, void *, unsigned long, unsigned long *, void *) STD;
+
+static STD unsigned long w_SetFilePointer(void *h, long lo, long *hi, unsigned long m)
+{
+	long hv = hi ? *hi : 0;
+	unsigned long v = SetFilePointer(h, lo, hi, m);
+	dbegin("SetFilePointer"); dhex((unsigned)h); dos_puts(" lo="); dhex((unsigned)lo);
+	dos_puts(" hi="); dhex((unsigned)hv); dos_puts(" m="); dhex(m);
+	dend((unsigned)v);
+	return v;
+}
+
+static STD int w_ReadFile(void *h, void *b, unsigned long n, unsigned long *got, void *ov)
+{
+	int v = ReadFile(h, b, n, got, ov);
+	dbegin("ReadFile"); dhex((unsigned)h); dos_puts(" n="); dhex(n);
+	dos_puts(" got="); dhex(got ? *got : 0);
+	if (v && got && *got >= 8) {
+		unsigned i, sum = 0;
+		for (i = 0; i < *got; i++)
+			sum = (sum << 1 | sum >> 31) ^ ((unsigned char *)b)[i];
+		dos_puts(" ["); dhex(((unsigned *)b)[0]); dos_puts(" "); dhex(((unsigned *)b)[1]); dos_puts("] rolxor=");
+		dhex(sum);
+	}
+	dend((unsigned)v);
+	return v;
+}
+
+extern int wvsprintfA(char *, const char *, void *) STD;
+
+static STD int w_wvsprintfA(char *buf, const char *fmt, void *args)
+{
+	int v = wvsprintfA(buf, fmt, args);
+	dbegin("wvsprintfA"); dstr(buf); dend((unsigned)v);
+	return v;
+}
+
+extern unsigned long GetFileSize(void *, unsigned long *) STD;
+
+static STD unsigned long w_GetFileSize(void *h, unsigned long *hi)
+{
+	unsigned long v = GetFileSize(h, hi);
+	dbegin("GetFileSize"); dhex((unsigned)h); dend(v);
+	return v;
+}
+
+extern void SetLastError(unsigned long) STD;
+
+static STD void w_SetLastError(unsigned long e)
+{
+	SetLastError(e);
+	dbegin("SetLastError"); dhex(e); dend(0);
+}
+
+struct crit;
+extern void EnterCriticalSection(struct crit *) STD;
+
+static STD void w_EnterCriticalSection(struct crit *c)
+{
+	dbegin("EnterCS"); dhex((unsigned)c); dos_puts(" ret="); dhex((unsigned)__builtin_return_address(0)); dend(0);
+	EnterCriticalSection(c);
+}
+
 static const struct { const char *name; void *fn; } wrappers[] = {
+	{ "EnterCriticalSection", (void *)w_EnterCriticalSection },
+	{ "SetLastError", (void *)w_SetLastError },
+	{ "GetFileSize", (void *)w_GetFileSize },
+	{ "wvsprintfA", (void *)w_wvsprintfA },
+	{ "SetFilePointer", (void *)w_SetFilePointer },
+	{ "ReadFile", (void *)w_ReadFile },
+	{ "GetDiskFreeSpaceA", (void *)w_GetDiskFreeSpaceA },
+	{ "CreateWindowExA", (void *)w_CreateWindowExA },
+	{ "LoadStringA", (void *)w_LoadStringA },
+	{ "TextOutA", (void *)w_TextOutA },
+	{ "DrawTextA", (void *)w_DrawTextA },
 	{ "HeapCreate", (void *)w_HeapCreate },
 	{ "HeapAlloc", (void *)w_HeapAlloc },
 	{ "GlobalAlloc", (void *)w_GlobalAlloc },

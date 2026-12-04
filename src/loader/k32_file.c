@@ -840,11 +840,14 @@ STD int GetVolumeInformationA(const char *root, char *label, unsigned long lsize
 	if (flags)
 		*flags = 2;	/* FS_CASE_IS_PRESERVED */
 	if (fsname && fssize) {
-		if (fssize < 4) {
+		if (fssize < 5) {
 			SetLastError(ERR_INSUFFICIENT_BUFFER);
 			return 0;
 		}
-		memcpy(fsname, "FAT", 4);
+		if (GetDriveTypeA(root) == 5)	/* Storm fingerprints the disc by "CDFS" */
+			memcpy(fsname, "CDFS", 5);
+		else
+			memcpy(fsname, "FAT", 4);
 	}
 	return 1;
 }
