@@ -3,6 +3,7 @@
  * the OEM charset (no LFN). A HANDLE is the DOS handle itself. DOS error
  * codes 1..0x5x coincide with the Win32 ones, so they are passed through. */
 #include "k32.h"
+#include "crash.h"
 #include "dos.h"
 #include "util.h"
 
@@ -223,7 +224,9 @@ STD void *CreateFileA(const char *name, unsigned long access, unsigned long shar
 		return INVALID_HANDLE;
 	}
 	if (e) {
-		failed(path_err(p, e));
+		e = path_err(p, e);
+		crash_note_open(p, e);
+		failed(e);
 		return INVALID_HANDLE;
 	}
 	SetLastError(existed ? ERR_ALREADY_EXISTS : 0);

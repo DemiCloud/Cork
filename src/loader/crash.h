@@ -9,4 +9,7 @@ void crash_init(void);
 /* Record an import call in the ring of recent calls (name is a static string). */
 void crash_note(const char *name);
 
+/* Record a failed file open (DOS path, Win32 error) for the dump. */
+void crash_note_open(const char *path, int err);
+
 #endif

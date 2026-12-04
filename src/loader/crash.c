@@ -22,6 +22,20 @@ void crash_note(const char *name)
 	ring[ring_pos++ % RING] = name;
 }
 
+#define NFAIL 6
+static char fail_path[NFAIL][80];
+static int fail_err[NFAIL];
+static unsigned fail_pos;
+
+void crash_note_open(const char *path, int err)
+{
+	unsigned k = fail_pos++ % NFAIL, i;
+	for (i = 0; i < 79 && path[i]; i++)
+		fail_path[k][i] = path[i];
+	fail_path[k][i] = 0;
+	fail_err[k] = err;
+}
+
 /* ---- text buffer ---- */
 
 static char buf[8192];
@@ -204,6 +218,18 @@ void crash_report(struct frame *f)
 		if (s) {
 			str("  ");
 			str(s);
+			nl();
+		}
+	}
+	str("last failed file opens (oldest first):");
+	nl();
+	for (i = 0; i < NFAIL; i++) {
+		unsigned k = (fail_pos + i) % NFAIL;
+		if (fail_path[k][0]) {
+			str("  ");
+			str(fail_path[k]);
+			str(" err=");
+			hex((unsigned)fail_err[k], 2);
 			nl();
 		}
 	}
