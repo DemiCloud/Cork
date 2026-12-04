@@ -57,6 +57,6 @@ From a discussion while planning doszer's runtimes.
 ## 2026-12-01: one packer, used by cork and doszer
 
 - Shipped long names are mapped at pack time (`longnames.md`). The format
-  and hash live in one Go module, the separate `dospe-pack` repository (package
-  `namemap`, command `dospe-pack`). doszer imports it rather than re-implementing it,
+  and hash live in one Go module, the separate `cork-pack` repository (package
+  `namemap`, command `cork-pack`). doszer imports it rather than re-implementing it,
   so the two can't drift. Moved to its own repository on 2026-12-02.

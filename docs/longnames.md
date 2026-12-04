@@ -74,8 +74,8 @@ emulator internal, so it is not the plan.
 ## Specification (version 1)
 
 Shared by every packer and the loader. The reference implementation is
-the Go module in the separate `dospe-pack` repository (package `namemap`,
-command `dospe-pack`).
+the Go module in the separate `cork-pack` repository (package `namemap`,
+command `cork-pack`).
 
 - **Paths** are relative to C:\, components separated by `\`, compared
   case-insensitively (ASCII upper-casing). Names are bytes in the game's
@@ -101,11 +101,11 @@ command `dospe-pack`).
 ## Open
 
 - Two valid 8.3 names differing only in case (possible on a Linux source
-  tree, never on FAT) both upper-case to the same name; `dospe-pack` does
+  tree, never on FAT) both upper-case to the same name; `cork-pack` does
   not detect this yet.
 
 - Behaviour for names that differ only by case, and for 8.3 names that a
   game asks for directly but which were renamed (a game passing `SAVEGA~1`).
 - Phase 1: HX will fail on long-named files. Test it with games whose
-  files are all 8.3, or packed with dospe-pack, to separate this from
+  files are all 8.3, or packed with cork-pack, to separate this from
   other failures.
