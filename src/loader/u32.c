@@ -563,6 +563,13 @@ STD int DestroyWindow(void *hwnd)
 	if (!active_w && !w->parent) {	/* activation passes to another visible top-level window */
 		unsigned i;
 		for (i = 0; i < NWIN; i++)
+	{	/* posted messages die with their window */
+		unsigned i, j = 0;
+		for (i = 0; i < qcount; i++)
+			if (queue[i].hwnd != (void *)w)
+				queue[j++] = queue[i];
+		qcount = j;
+	}
 			if (wins[i].used && wins[i].visible && !wins[i].parent &&
 			    !(wins[i].style & 0x40000000)) {
 				active_w = &wins[i];
