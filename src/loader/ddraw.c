@@ -134,7 +134,7 @@ static HR STD pal_setentries(struct pal *p, unsigned flags, unsigned start, unsi
 static const void *const pal_vt[] = { pal_qi, pal_addref, pal_release, pal_getcaps,
 	pal_getentries, pal_init, pal_setentries };
 
-/* ---- clipper (list and hwnd are stored only; Blt does not clip yet) ---- */
+/* ---- clipper (list applied in Blt; hwnd stored only) ---- */
 enum { DDERR_NOCLIPLIST_ = (int)0x887600CD, DDERR_NOCLIPPERATTACHED_ = (int)0x88760238,
        DDERR_REGIONTOOSMALL_ = (int)0x887607D0, DDERR_ALREADYINIT_ = (int)0x88760005 };
 static HR STD clip_qi(struct clip *c, const void *iid, void **out)
@@ -398,12 +398,45 @@ static HR do_blt(struct surf *d, const int *dr, struct surf *src, const int *sr,
 	return DD_OK;
 }
 
+/* split a blit per clip-list rect; source mapped proportionally */
+static HR blt_clipped(struct surf *d, const int *dr, struct surf *src, const int *sr, int usekey, int fill, unsigned fillc)
+{
+	int dx0, dy0, dx1, dy1, sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0, dw, dh, sw = 0, sh = 0;
+	struct clip *c = d->clip;
+	unsigned i;
+	if (!c || !c->nrects || !clip(d, dr, &dx0, &dy0, &dx1, &dy1) ||
+	    (!fill && (!src || !clip(src, sr, &sx0, &sy0, &sx1, &sy1))))
+		return do_blt(d, dr, src, sr, usekey, fill, fillc);
+	dw = dx1 - dx0;
+	dh = dy1 - dy0;
+	sw = sx1 - sx0;
+	sh = sy1 - sy0;
+	for (i = 0; i < c->nrects; i++) {
+		int *k = c->rects[i];
+		int r[4], q[4];
+		r[0] = k[0] > dx0 ? k[0] : dx0;
+		r[1] = k[1] > dy0 ? k[1] : dy0;
+		r[2] = k[2] < dx1 ? k[2] : dx1;
+		r[3] = k[3] < dy1 ? k[3] : dy1;
+		if (r[2] <= r[0] || r[3] <= r[1])
+			continue;
+		q[0] = sx0 + (r[0] - dx0) * sw / dw;
+		q[1] = sy0 + (r[1] - dy0) * sh / dh;
+		q[2] = sx0 + (r[2] - dx0) * sw / dw;
+		q[3] = sy0 + (r[3] - dy0) * sh / dh;
+		if (!fill && (q[2] <= q[0] || q[3] <= q[1]))
+			continue;
+		do_blt(d, r, src, q, usekey, fill, fillc);
+	}
+	return DD_OK;
+}
+
 static HR STD surf_blt(struct surf *d, const int *dr, struct surf *src, const int *sr, unsigned flags, const unsigned *fx)
 {
 	TR("surf_blt");
 	if (flags & BLT_COLORFILL)
-		return do_blt(d, dr, 0, 0, 0, 1, fx ? fx[20] : 0);
-	return do_blt(d, dr, src, sr, (flags & BLT_KEYSRC) != 0, 0, 0);
+		return blt_clipped(d, dr, 0, 0, 0, 1, fx ? fx[20] : 0);
+	return blt_clipped(d, dr, src, sr, (flags & BLT_KEYSRC) != 0, 0, 0);
 }
 static HR STD surf_bltfast(struct surf *d, int x, int y, struct surf *src, const int *sr, unsigned flags)
 {
