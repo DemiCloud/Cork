@@ -11,7 +11,7 @@
 #define STD __attribute__((stdcall))
 
 enum {
-	OT_DC = 0x47440001, OT_BMP, OT_PAL, OT_STOCK, OT_RGN, OT_FONT, OT_BRUSH,
+	OT_DC = 0x47440001, OT_BMP, OT_PAL, OT_STOCK, OT_RGN, OT_FONT, OT_BRUSH, OT_PEN,
 	SCR_W = 640, SCR_H = 480,
 	SRCCOPY = 0x00CC0020, BLACKNESS = 0x42, WHITENESS = 0x00FF0062
 };
@@ -21,6 +21,12 @@ struct obj { unsigned type; int stock; };
 struct brush {
 	struct obj o;
 	unsigned rgb;		/* COLORREF */
+};
+
+struct pen {
+	struct obj o;
+	int style, width;
+	unsigned rgb;
 };
 
 struct bmp {
@@ -370,7 +376,7 @@ STD int DeleteObject(void *h)
 			return 1;
 	} else if (o->type == OT_RGN) {
 		HeapFree(0, 0, ((struct rgn *)h)->r);
-	} else if (o->type == OT_FONT || o->type == OT_BRUSH) {
+	} else if (o->type == OT_FONT || o->type == OT_BRUSH || o->type == OT_PEN) {
 		;
 	} else {
 		return 0;
@@ -413,6 +419,11 @@ STD void *SelectObject(void *hdc, void *h)
 	}
 	if (o->type == OT_RGN)
 		return (void *)2;	/* SIMPLEREGION; clipping is not modelled */
+	if (o->type == OT_PEN) {
+		prev = d->pen;
+		d->pen = h;
+		return prev;
+	}
 	if (o->type == OT_BRUSH) {
 		prev = d->brush;
 		d->brush = h;
@@ -1203,10 +1214,29 @@ void gdi_fill_screen(long l, long t, long r, long b, unsigned rgb)
 		fill_rect(&screen_bmp, (int)l, (int)t, (int)r, (int)b, rgb_raw(&screen_bmp, rgb));
 }
 
+/* Current pen colour; 0 for a NULL pen. */
+static int pen_rgb(const struct dc *d, unsigned *rgb)
+{
+	const struct obj *o = d->pen;
+	if (!o)
+		return 0;
+	if (o->type == OT_PEN) {
+		const struct pen *p = d->pen;
+		if (p->style == 5)
+			return 0;
+		*rgb = p->rgb;
+		return 1;
+	}
+	if (o - stock == 8)
+		return 0;
+	*rgb = (o - stock == 6) ? 0xFFFFFF : 0;
+	return 1;
+}
+
 STD int Rectangle(void *hdc, int l, int t, int r, int b)
 {
 	struct dc *d = DCOF(hdc);
-	unsigned pi, brgb;
+	unsigned prgb, brgb;
 	int tmp;
 	if (!d || !d->bmp)
 		return 0;
@@ -1214,11 +1244,10 @@ STD int Rectangle(void *hdc, int l, int t, int r, int b)
 		gdi_screen_buffer(0, 0);
 	if (l > r) { tmp = l; l = r; r = tmp; }
 	if (t > b) { tmp = t; t = b; b = tmp; }
-	pi = (unsigned)((struct obj *)d->pen - stock);
 	if (gdi_brush_rgb(d->brush, &brgb))
 		fill_rect(d->bmp, l + 1, t + 1, r - 1, b - 1, rgb_raw(d->bmp, brgb));
-	if (pi != 8) {		/* anything but NULL_PEN: 1-pixel border */
-		unsigned raw = rgb_raw(d->bmp, pi == 6 ? 0xFFFFFF : 0);
+	if (pen_rgb(d, &prgb)) {	/* anything but a NULL pen: 1-pixel border */
+		unsigned raw = rgb_raw(d->bmp, prgb);
 		fill_rect(d->bmp, l, t, r, t + 1, raw);
 		fill_rect(d->bmp, l, b - 1, r, b, raw);
 		fill_rect(d->bmp, l, t, l + 1, b, raw);
@@ -1605,6 +1634,107 @@ STD void *CreateSolidBrush(unsigned rgb)
 	b->rgb = rgb & 0xffffff;
 	return b;
 }
+STD void *CreatePen(int style, int width, unsigned rgb)
+{
+	struct pen *p = HeapAlloc(0, 8, sizeof *p);
+	if (!p)
+		return 0;
+	p->o.type = OT_PEN;
+	p->style = style;
+	p->width = width;
+	p->rgb = rgb & 0xffffff;
+	return p;
+}
+
+STD void *CreateBrushIndirect(const unsigned *lb)
+{
+	if (!lb)
+		return 0;
+	if (lb[0] == 1)
+		return GetStockObject(5);
+	return CreateSolidBrush(lb[1]);
+}
+
+STD int LineTo(void *hdc, int x, int y)
+{
+	struct dc *d = DCOF(hdc);
+	unsigned prgb;
+	int x0, y0, dx, dy, sx, sy, err, e2, minx, miny, maxx, maxy;
+	if (!d || !d->bmp)
+		return 0;
+	x0 = d->curx; y0 = d->cury;
+	d->curx = x; d->cury = y;
+	if (!pen_rgb(d, &prgb))
+		return 1;
+	if (d->bmp == &screen_bmp)
+		gdi_screen_buffer(0, 0);
+	dx = x > x0 ? x - x0 : x0 - x;
+	dy = y > y0 ? y - y0 : y0 - y;
+	sx = x0 < x ? 1 : -1;
+	sy = y0 < y ? 1 : -1;
+	err = dx - dy;
+	minx = x < x0 ? x : x0; maxx = x < x0 ? x0 : x;
+	miny = y < y0 ? y : y0; maxy = y < y0 ? y0 : y;
+	for (;;) {
+		/* the end point is not drawn, as in Windows */
+		if (x0 == x && y0 == y)
+			break;
+		if (x0 >= 0 && y0 >= 0 && x0 < (int)d->bmp->w && y0 < (int)d->bmp->h)
+			put_raw(d->bmp, (unsigned)x0, (unsigned)y0, rgb_raw(d->bmp, prgb));
+		e2 = 2 * err;
+		if (e2 > -dy) { err -= dy; x0 += sx; }
+		if (e2 < dx) { err += dx; y0 += sy; }
+	}
+	present(d, minx, miny, maxx - minx + 1, maxy - miny + 1);
+	return 1;
+}
+
+STD int Ellipse(void *hdc, int l, int t, int r, int b)
+{
+	struct dc *d = DCOF(hdc);
+	unsigned prgb, brgb;
+	int tmp, x, y, w, h, hasb, hasp;
+	long a2, b2;
+	if (!d || !d->bmp)
+		return 0;
+	if (d->bmp == &screen_bmp)
+		gdi_screen_buffer(0, 0);
+	if (l > r) { tmp = l; l = r; r = tmp; }
+	if (t > b) { tmp = t; t = b; b = tmp; }
+	w = r - l; h = b - t;
+	if (w <= 0 || h <= 0)
+		return 1;
+	hasb = gdi_brush_rgb(d->brush, &brgb);
+	hasp = pen_rgb(d, &prgb);
+	/* pixel (x,y) with centre offsets doubled: inside when (2x+1-w)^2*h^2 + (2y+1-h)^2*w^2 <= w^2*h^2 */
+	a2 = (long)w * w; b2 = (long)h * h;
+	for (y = 0; y < h; y++) {
+		for (x = 0; x < w; x++) {
+			long u = 2L * x + 1 - w, v = 2L * y + 1 - h;
+			long in = u * u * b2 + v * v * a2, lim = a2 * b2;
+			int edge;
+			if (in > lim)
+				continue;
+			/* edge: a 4-neighbour lies outside */
+			edge = 0;
+			{
+				long ux = u - 2, uy = u + 2, vy = v - 2, vz = v + 2;
+				if (ux * ux * b2 + v * v * a2 > lim || uy * uy * b2 + v * v * a2 > lim ||
+				    u * u * b2 + vy * vy * a2 > lim || u * u * b2 + vz * vz * a2 > lim)
+					edge = 1;
+			}
+			if (edge ? hasp : hasb) {
+				int px = l + x, py = t + y;
+				if (px >= 0 && py >= 0 && px < (int)d->bmp->w && py < (int)d->bmp->h)
+					put_raw(d->bmp, (unsigned)px, (unsigned)py,
+						rgb_raw(d->bmp, edge ? prgb : brgb));
+			}
+		}
+	}
+	present(d, l, t, w, h);
+	return 1;
+}
+
 STD void *CreatePatternBrush(void *bmp) { (void)bmp; return GetStockObject(4); }
 STD void *CreateBitmap(int w, int h, unsigned planes, unsigned bpp, const void *bits)
 {
@@ -1617,7 +1747,7 @@ const struct k32_entry gdi_table[] = {
 	E(GetSystemPaletteUse), E(CreateCompatibleBitmap), E(GdiSetBatchLimit),	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
 	E(CreatePalette), E(DeleteDC), E(DeleteObject), E(CorkVbePaletteEntry),
 	E(CorkVbeReadPixel), E(CorkVbeStatus), E(DPtoLP), E(GetDeviceCaps),
-	E(GetMapMode), E(GetStockObject), E(CreateSolidBrush), E(CreatePatternBrush), E(CreateBitmap), E(RealizePalette), E(SelectObject),
+	E(GetMapMode), E(GetStockObject), E(CreateSolidBrush), E(CreatePen), E(CreateBrushIndirect), E(LineTo), E(Ellipse), E(CreatePatternBrush), E(CreateBitmap), E(RealizePalette), E(SelectObject),
 	E(SelectPalette), E(SetDIBitsToDevice), E(SetMapMode), E(UnrealizeObject),
 	E(CombineRgn), E(CreateFontA), E(CreateFontIndirectA), E(CreateRectRgn), E(ExtTextOutA), E(GdiFlush), E(GetCharABCWidthsA), E(GetCurrentObject), E(GetCurrentPositionEx), E(GetDIBits), E(GetObjectA), E(GetPaletteEntries), E(GetRegionData), E(GetSystemPaletteEntries), E(GetTextExtentExPointA), E(GetTextExtentPoint32A), E(GetTextMetricsA), E(MoveToEx), E(Rectangle), E(RectInRegion), E(SetBkColor), E(SetBkMode), E(SetPaletteEntries), E(SetTextAlign), E(SetTextColor), E(TextOutA),
 	{ 0, 0 }
