@@ -786,6 +786,59 @@ STD void *CreateDIBitmap(void *hdc, const struct bmih *bi, unsigned flags, const
 	return b;
 }
 
+STD int SetDIBits(void *hdc, void *hbmp, unsigned start, unsigned lines, const void *bits,
+		  const struct bmih *bi, unsigned usage)
+{
+	struct bmp *b = chk(hbmp, OT_BMP);
+	struct dc tmp;
+	unsigned H;
+	int topdown, n;
+	(void)hdc;
+	if (!b || !bits || !bi || bi->size < 40)
+		return 0;
+	topdown = bi->height < 0;
+	H = (unsigned)(topdown ? -bi->height : bi->height);
+	if (start >= H)
+		return 0;
+	if (start + lines > H)
+		lines = H - start;
+	tmp.o.type = OT_DC;
+	tmp.mem = 1;
+	tmp.is_screen = 0;
+	tmp.bmp = b;
+	n = setdibits(&tmp, 0, topdown ? (int)start : (int)(H - start - lines), (unsigned)bi->width,
+		      lines, 0, topdown ? (int)start : (int)start, start, lines, bits, bi, usage);
+	return n;
+}
+
+STD int LPtoDP(void *hdc, struct point *pts, int n)
+{
+	(void)pts; (void)n;
+	return DCOF(hdc) != 0;	/* identity (MM_TEXT only) */
+}
+
+STD void *CreateDIBSection(void *hdc, const struct bmih *bi, unsigned usage, void **ppv,
+			   void *section, unsigned off)
+{
+	struct dc *d = hdc ? DCOF(hdc) : (struct dc *)gdi_get_screen_dc();
+	struct bmp *b;
+	unsigned w, h, bpp;
+	(void)usage; (void)section; (void)off;
+	if (!bi || bi->size < 40 || !d || (bi->comp != 0 && bi->comp != 3))
+		return 0;
+	w = (unsigned)(bi->width < 0 ? -bi->width : bi->width);
+	h = (unsigned)(bi->height < 0 ? -bi->height : bi->height);
+	bpp = bi->bpp;
+	if (!w || !h || w > 4096 || h > 4096 || (bpp != 8 && bpp != 16 && bpp != 24 && bpp != 32))
+		return 0;
+	b = new_bmp(w, h, bpp);
+	if (!b)
+		return 0;
+	if (ppv)
+		*ppv = b->bits;
+	return b;
+}
+
 /* ================= regions (disjoint rectangle lists) ================= */
 enum { RGN_AND = 1, RGN_OR, RGN_XOR, RGN_DIFF, RGN_COPY };
 
@@ -900,6 +953,18 @@ STD int CombineRgn(void *hd, void *h1, void *h2, int mode)
 	d->n = res.n;
 	d->cap = res.cap;
 	return rgn_type(d);
+}
+
+STD int PtInRegion(void *h, int x, int y)
+{
+	struct rgn *g = chk(h, OT_RGN);
+	int i;
+	if (!g)
+		return 0;
+	for (i = 0; i < g->n; i++)
+		if (x >= g->r[i].l && x < g->r[i].r && y >= g->r[i].t && y < g->r[i].b)
+			return 1;
+	return 0;
 }
 
 STD int RectInRegion(void *h, const struct rect *q)
@@ -1746,7 +1811,7 @@ const struct k32_entry gdi_table[] = {
 	E(StretchBlt), E(StretchDIBits), E(PatBlt), E(SetStretchBltMode), E(GetPixel), E(SetPixel),
 	E(GetSystemPaletteUse), E(CreateCompatibleBitmap), E(GdiSetBatchLimit),	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
 	E(CreatePalette), E(DeleteDC), E(DeleteObject), E(CorkVbePaletteEntry),
-	E(CorkVbeReadPixel), E(CorkVbeStatus), E(DPtoLP), E(GetDeviceCaps),
+	E(CorkVbeReadPixel), E(CorkVbeStatus), E(DPtoLP), E(SetDIBits), E(LPtoDP), E(CreateDIBSection), E(PtInRegion), E(GetDeviceCaps),
 	E(GetMapMode), E(GetStockObject), E(CreateSolidBrush), E(CreatePen), E(CreateBrushIndirect), E(LineTo), E(Ellipse), E(CreatePatternBrush), E(CreateBitmap), E(RealizePalette), E(SelectObject),
 	E(SelectPalette), E(SetDIBitsToDevice), E(SetMapMode), E(UnrealizeObject),
 	E(CombineRgn), E(CreateFontA), E(CreateFontIndirectA), E(CreateRectRgn), E(ExtTextOutA), E(GdiFlush), E(GetCharABCWidthsA), E(GetCurrentObject), E(GetCurrentPositionEx), E(GetDIBits), E(GetObjectA), E(GetPaletteEntries), E(GetRegionData), E(GetSystemPaletteEntries), E(GetTextExtentExPointA), E(GetTextExtentPoint32A), E(GetTextMetricsA), E(MoveToEx), E(Rectangle), E(RectInRegion), E(SetBkColor), E(SetBkMode), E(SetPaletteEntries), E(SetTextAlign), E(SetTextColor), E(TextOutA),
