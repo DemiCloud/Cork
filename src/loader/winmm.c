@@ -1107,6 +1107,105 @@ STD unsigned waveInStart(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
 STD unsigned waveInStop(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
 
 #define E(n) { #n, (void *)n }
+/* ---- mmio: plain files only (no RIFF, no buffering, no custom IOProcs) ---- */
+STD void *CreateFileA(const char *name, unsigned long access, unsigned long share,
+		      void *sa, unsigned long disp, unsigned long flags, void *tmpl);
+STD int ReadFile(void *h, void *buf, unsigned long n, unsigned long *got, void *ovl);
+STD int WriteFile(void *h, const void *buf, unsigned long n, unsigned long *got, void *ovl);
+STD int CloseHandle(void *h);
+STD unsigned long SetFilePointer(void *h, long lo, long *hi, unsigned long method);
+STD int DeleteFileA(const char *name);
+
+#define MMIO_MAX 16
+static void *mmio_h[MMIO_MAX];
+
+STD void *mmioOpenA(const char *name, unsigned *info, unsigned flags)
+{
+	unsigned long acc, disp = 3;	/* OPEN_EXISTING */
+	void *h;
+	unsigned i;
+
+	if (info)
+		info[3] = 0;		/* MMIOINFO.wErrorRet */
+	if (!name || !*name) {
+		if (info)
+			info[3] = 265;	/* MMIOERR_FILENOTFOUND: no memory/IOProc files */
+		return 0;
+	}
+	if (flags & 0x2000)		/* MMIO_DELETE */
+		return (void *)(unsigned long)(DeleteFileA(name) ? 1 : 0);
+	if (flags & 0x4000) {		/* MMIO_EXIST */
+		h = CreateFileA(name, 0x80000000u, 3, 0, 3, 0, 0);
+		if (h == (void *)-1)
+			return 0;
+		CloseHandle(h);
+		return (void *)1;
+	}
+	acc = (flags & 3) == 0 ? 0x80000000u : (flags & 3) == 1 ? 0x40000000u : 0xC0000000u;
+	if (flags & 0x1000)		/* MMIO_CREATE */
+		disp = 2;		/* CREATE_ALWAYS */
+	for (i = 0; i < MMIO_MAX && mmio_h[i]; i++)
+		;
+	if (i == MMIO_MAX) {
+		if (info)
+			info[3] = 267;	/* MMIOERR_OUTOFMEMORY */
+		return 0;
+	}
+	h = CreateFileA(name, acc, 3, 0, disp, 0x80, 0);
+	if (h == (void *)-1) {
+		if (info)
+			info[3] = 265;	/* MMIOERR_FILENOTFOUND */
+		return 0;
+	}
+	mmio_h[i] = h;
+	return (void *)(unsigned long)(i + 1);
+}
+
+static void *mmio_get(void *m)
+{
+	unsigned long i = (unsigned long)m;
+	return (i >= 1 && i <= MMIO_MAX) ? mmio_h[i - 1] : 0;
+}
+
+STD long mmioRead(void *m, char *buf, long n)
+{
+	void *h = mmio_get(m);
+	unsigned long got = 0;
+	if (!h || n < 0 || !ReadFile(h, buf, n, &got, 0))
+		return -1;
+	return (long)got;
+}
+
+STD long mmioWrite(void *m, const char *buf, long n)
+{
+	void *h = mmio_get(m);
+	unsigned long got = 0;
+	if (!h || n < 0 || !WriteFile(h, buf, n, &got, 0))
+		return -1;
+	return (long)got;
+}
+
+STD long mmioSeek(void *m, long off, int whence)
+{
+	void *h = mmio_get(m);
+	unsigned long r;
+	if (!h || whence < 0 || whence > 2)
+		return -1;
+	r = SetFilePointer(h, off, 0, whence);
+	return r == 0xFFFFFFFFu ? -1 : (long)r;
+}
+
+STD unsigned mmioClose(void *m, unsigned flags)
+{
+	void *h = mmio_get(m);
+	(void)flags;
+	if (!h)
+		return 5;		/* MMSYSERR_INVALHANDLE */
+	CloseHandle(h);
+	mmio_h[(unsigned long)m - 1] = 0;
+	return 0;
+}
+
 const struct k32_entry winmm_table[] = {
 	E(auxGetDevCapsA),
 	E(auxGetNumDevs),
@@ -1141,5 +1240,6 @@ const struct k32_entry winmm_table[] = {
 	E(waveOutPrepareHeader), E(waveOutReset), E(waveOutRestart),
 	E(waveOutSetPitch), E(waveOutSetPlaybackRate), E(waveOutSetVolume),
 	E(waveOutUnprepareHeader), E(waveOutWrite),
+	E(mmioOpenA), E(mmioRead), E(mmioWrite), E(mmioSeek), E(mmioClose),
 	{ 0, 0 }
 };

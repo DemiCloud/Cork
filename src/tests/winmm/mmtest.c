@@ -58,6 +58,12 @@ API(unsigned) midiStreamProperty(HANDLE, void *, unsigned);
 API(unsigned) mciSendStringA(const char *, char *, unsigned, HANDLE);
 API(int) mciGetErrorStringA(unsigned, char *, unsigned);
 
+API(void *) mmioOpenA(const char *, void *, unsigned);
+API(long) mmioRead(void *, char *, long);
+API(long) mmioWrite(void *, const char *, long);
+API(long) mmioSeek(void *, long, int);
+API(unsigned) mmioClose(void *, unsigned);
+API(int) DeleteFileA(const char *);
 static int failed;
 
 static void out(const char *s)
@@ -565,6 +571,24 @@ static int t_text(void)
 	return i == 3;
 }
 
+static int t_mmio(void)
+{
+	char b[8];
+	void *m = mmioOpenA("MMIOT.TMP", 0, 0x1002);	/* CREATE | READWRITE */
+	if (!m || mmioWrite(m, "abcdefgh", 8) != 8 || mmioSeek(m, 2, 0) != 2 || mmioRead(m, b, 3) != 3
+	    || b[0] != 'c' || b[2] != 'e' || mmioSeek(m, 0, 2) != 8 || mmioSeek(m, -1, 1) != 7
+	    || mmioClose(m, 0) != 0)
+		return 0;
+	if (!mmioOpenA("MMIOT.TMP", 0, 0x4000))
+		return 0;
+	m = mmioOpenA("MMIOT.TMP", 0, 0);
+	if (!m || mmioRead(m, b, 8) != 8 || b[7] != 'h' || mmioRead(m, b, 8) != 0)
+		return 0;
+	mmioClose(m, 0);
+	DeleteFileA("MMIOT.TMP");
+	return mmioOpenA("MMIOT.TMP", 0, 0) == 0;
+}
+
 void __stdcall start(void)
 {
 	report("time", t_time());
@@ -583,6 +607,7 @@ void __stdcall start(void)
 	report("midi", t_midi());
 	report("mci", t_mci());
 	report("text", t_text());
+	report("mmio", t_mmio());
 	if (!failed)
 		out("MM ALL OK\r\n");
 	ExitProcess(failed);
