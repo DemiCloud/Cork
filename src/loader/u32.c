@@ -488,6 +488,39 @@ static void inval_tree(struct wnd *w)
 	}
 }
 
+
+STD void *GetStockObject(int i);
+
+/* A top-level window went away: its area reverts to what the window under
+ * it shows. Windows would erase it with that window's class brush; only the
+ * black stock brush is honoured (brushes are stubs). */
+static void erase_exposed(struct wnd *w)
+{
+	unsigned i, sw, sh, ci;
+	long x, y;
+	unsigned char *scr;
+	const struct gdi_rgbquad *pal;
+	int bs = 1 << 30, idx = 0, found = 0;
+	for (i = 0; i < NWIN; i++) {
+		struct wnd *o = &wins[i];
+		if (o->used && o != w && !o->parent && o->visible && o->cls &&
+		    o->cls->wc[7] == (unsigned)GetStockObject(4) &&
+		    o->rect.left < w->rect.right && o->rect.right > w->rect.left &&
+		    o->rect.top < w->rect.bottom && o->rect.bottom > w->rect.top)
+			found = 1;
+	}
+	if (!found || !(scr = gdi_screen_buffer(&sw, &sh)))
+		return;
+	pal = gdi_screen_palette();
+	for (ci = 0; ci < 256; ci++) {
+		int sum = pal[ci].r + pal[ci].g + pal[ci].b;
+		if (sum < bs) { bs = sum; idx = (int)ci; }
+	}
+	for (y = w->rect.top < 0 ? 0 : w->rect.top; y < w->rect.bottom && y < (long)sh; y++)
+		for (x = w->rect.left < 0 ? 0 : w->rect.left; x < w->rect.right && x < (long)sw; x++)
+			scr[y * sw + x] = (unsigned char)idx;
+}
+
 /* A window went away: what was under it must repaint. */
 static void inval_under(struct wnd *w)
 {
@@ -520,6 +553,8 @@ STD int DestroyWindow(void *hwnd)
 				DestroyWindow(&wins[i]);
 	}
 	w->proc(w, WM_NCDESTROY, 0, 0);
+	if (!w->parent)
+		erase_exposed(w);
 	inval_under(w);
 	if (focus_w == w) focus_w = 0;
 	if (active_w == w) active_w = 0;
