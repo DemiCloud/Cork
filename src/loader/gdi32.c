@@ -1690,6 +1690,24 @@ STD unsigned GetPaletteEntries(void *hpal, unsigned start, unsigned n, unsigned 
 	return n;
 }
 
+STD unsigned GetNearestPaletteIndex(void *hpal, unsigned color)
+{
+	struct pal *p = chk(hpal, OT_PAL);
+	unsigned i, best = 0, bd = 0xFFFFFFFFu;
+	int r = color & 255, gg = (color >> 8) & 255, b = (color >> 16) & 255;
+	if (!p || !p->n)
+		return 0xFFFFFFFFu;
+	for (i = 0; i < p->n; i++) {
+		int dr = p->e[i].r - r, dg = p->e[i].g - gg, db = p->e[i].b - b;
+		unsigned d = (unsigned)(dr * dr + dg * dg + db * db);
+		if (d < bd) {
+			bd = d;
+			best = i;
+		}
+	}
+	return best;
+}
+
 STD unsigned SetPaletteEntries(void *hpal, unsigned start, unsigned n, const unsigned char *pe)
 {
 	struct pal *p = chk(hpal, OT_PAL);
@@ -1973,6 +1991,6 @@ const struct k32_entry gdi_table[] = {
 	E(CorkVbeReadPixel), E(CorkVbeStatus), E(DPtoLP), E(SetDIBits), E(LPtoDP), E(CreateDIBSection), E(PtInRegion), E(GetDeviceCaps),
 	E(GetMapMode), E(GetStockObject), E(CreateSolidBrush), E(CreatePen), E(CreateBrushIndirect), E(LineTo), E(Ellipse), E(CreatePatternBrush), E(CreateBitmap), E(RealizePalette), E(SelectObject),
 	E(SelectPalette), E(SetDIBitsToDevice), E(SetMapMode), E(UnrealizeObject),
-	E(CombineRgn), E(CreateFontA), E(CreateFontIndirectA), E(CreateRectRgn), E(ExtTextOutA), E(GdiFlush), E(GetCharABCWidthsA), E(GetCurrentObject), E(GetCurrentPositionEx), E(GetDIBits), E(GetObjectA), E(GetPaletteEntries), E(GetRegionData), E(GetSystemPaletteEntries), E(GetTextExtentExPointA), E(GetTextExtentPoint32A), E(GetTextMetricsA), E(MoveToEx), E(Rectangle), E(RectInRegion), E(SetBkColor), E(SetBkMode), E(GetBkColor), E(GetTextColor), E(SetROP2), E(SaveDC), E(RestoreDC), E(IntersectClipRect), E(SelectClipRgn), E(GetClipBox), E(SetPaletteEntries), E(SetTextAlign), E(SetTextColor), E(TextOutA),
+	E(CombineRgn), E(CreateFontA), E(CreateFontIndirectA), E(CreateRectRgn), E(ExtTextOutA), E(GdiFlush), E(GetCharABCWidthsA), E(GetCurrentObject), E(GetCurrentPositionEx), E(GetDIBits), E(GetObjectA), E(GetPaletteEntries), E(GetNearestPaletteIndex), E(GetRegionData), E(GetSystemPaletteEntries), E(GetTextExtentExPointA), E(GetTextExtentPoint32A), E(GetTextMetricsA), E(MoveToEx), E(Rectangle), E(RectInRegion), E(SetBkColor), E(SetBkMode), E(GetBkColor), E(GetTextColor), E(SetROP2), E(SaveDC), E(RestoreDC), E(IntersectClipRect), E(SelectClipRgn), E(GetClipBox), E(SetPaletteEntries), E(SetTextAlign), E(SetTextColor), E(TextOutA),
 	{ 0, 0 }
 };

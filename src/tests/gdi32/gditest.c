@@ -61,6 +61,7 @@ API(HANDLE) CreateFontA(int, int, int, int, int, unsigned, unsigned, unsigned, u
 API(int) MoveToEx(HANDLE, int, int, POINT *);
 API(int) GetCurrentPositionEx(HANDLE, POINT *);
 
+API(unsigned) GetNearestPaletteIndex(HANDLE, unsigned);
 static int failed;
 
 static void out(const char *s)
@@ -382,6 +383,14 @@ static int t_misc(void)
 	       (unsigned long)ShellExecuteA(0, "open", "x.txt", 0, 0, 1) <= 32;
 }
 
+static int t_nearest(void)
+{
+	static const unsigned char lp[] = { 0, 3, 3, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0 };
+	HANDLE p = CreatePalette(lp);
+	return p && GetNearestPaletteIndex(p, 0x000000) == 0 && GetNearestPaletteIndex(p, 0x0000F0) == 1
+	    && GetNearestPaletteIndex(p, 0xE00000) == 2;
+}
+
 void __stdcall start(void)
 {
 	report("caps", t_caps());
@@ -395,6 +404,7 @@ void __stdcall start(void)
 	report("version", t_ver());
 	report("text", t_text());
 	report("misc", t_misc());
+	report("nearest", t_nearest());
 	if (!failed)
 		out("GDI ALL OK\r\n");
 	ExitProcess(failed);
