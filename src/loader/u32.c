@@ -1452,12 +1452,13 @@ STD void *FindWindowExA(void *parent, void *after, const char *cname, const char
 STD unsigned GetWindowThreadProcessId(void *hwnd, unsigned *pid)
 {
 	if (pid)
-		*pid = 1;
+		*pid = GetCurrentProcessId();	/* must match, apps skip foreign windows */
 	return IsWindow(hwnd) ? 1 : 0;
 }
 
 STD int GetUpdateRgn(void *hwnd, void *rgn, int erase)
 {
+	extern STD unsigned long GetCurrentProcessId(void);
 	struct wnd *w = W(hwnd);
 	extern STD void *CreateRectRgn(int, int, int, int);
 	extern STD int CombineRgn(void *, void *, void *, int);
