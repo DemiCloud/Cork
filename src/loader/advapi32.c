@@ -11,6 +11,7 @@
  * to it stay safe and fail with ERROR_INVALID_HANDLE. */
 #include "k32.h"
 #include "util.h"
+#include "names.h"
 #include "trace.h"
 #include "dos.h"
 
@@ -363,12 +364,13 @@ static void reg_line(char *p, struct key **cur)
 	}
 }
 
-static void reg_load(void)
+/* Merge a REGEDIT4 file into the registry; a missing file is ignored. */
+static void reg_import(const char *path)
 {
 	static char buf[32768];
 	struct key *cur = 0;
 	char *p, *e;
-	int h = dos_open("CORK.REG"), n;
+	int h = dos_open(path), n;
 
 	if (h < 0)
 		return;
@@ -385,6 +387,40 @@ static void reg_load(void)
 		if (e - 2 >= p && e[-2] == '\r')
 			e[-2] = 0;
 		reg_line(p, &cur);
+	}
+}
+
+/* CORK.REG in the current directory, then (Windows 98 view) every file the
+ * shell's REGEDIT command recorded in C:\CORK\REGS.LST, one path per line. */
+static void reg_load(void)
+{
+	static char list[1024];
+	char path[260];
+	char *p, *e;
+	int h, n;
+
+	reg_import("CORK.REG");
+	if (!names_win98 || (h = dos_open("C:\\CORK\\REGS.LST")) < 0)
+		return;
+	n = dos_read(h, list, sizeof list - 1);
+	dos_close(h);
+	if (n <= 0)
+		return;
+	list[n] = 0;
+	for (p = list; *p; p = e) {
+		unsigned i;
+
+		for (e = p; *e && *e != '\n'; e++)
+			;
+		if (*e)
+			*e++ = 0;
+		for (i = 0; p[i] && p[i] != '\r' && i < sizeof path - 1; i++)
+			path[i] = p[i];
+		path[i] = 0;
+		if (i) {
+			names_xlate(path);
+			reg_import(path);
+		}
 	}
 }
 
@@ -419,6 +455,11 @@ STD long RegQueryValueExA(void *h, const char *name, unsigned *reserved, unsigne
 	if (!data && count)
 		*count = 0;
 	v = val_find(k, name);
+	if (trace_on) {
+		dos_puts("  RegQueryValueExA ");
+		dos_puts(name ? name : "(default)");
+		dos_puts(v ? "\r\n" : " MISSING\r\n");
+	}
 	if (!v)
 		return ERR_FILE_NOT_FOUND;
 	if (!data && count) {

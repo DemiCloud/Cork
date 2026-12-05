@@ -51,6 +51,8 @@ void trace_init(void)
 	wd_limit = 60 * 1024;
 #else
 	int h = dos_open("CORK.TRC");
+	if (h < 0)
+		h = dos_open("C:\\CORK.TRC");	/* shell batches change drive */
 	if (h >= 0) {
 		dos_close(h);
 		trace_on = 1;

@@ -105,3 +105,18 @@ registry is rebuilt from the file on every run and never saved back (the OS
 side is read-only). Drive letters differ from the Win98 layout: the dosz
 content is C: and the CD is D:, so a Cork copy says `"Data Drive"="D:\\"` and
 install paths on C:.
+
+## Shell commands (unmodified WINDOWS.BAT)
+
+The shell runs the game's own `WINDOWS.BAT`. `REGEDIT.COM`, `START.COM` and
+`RUNDLL.COM` are copies of the stub; the loader reads the program name
+(`src/loader/cmd.c`). `REGEDIT /S file` records the path in `C:\CORK\REGS.LST`
+(imported at the first registry use), `START /W prog` runs the program in the
+directory the batch last `CD`ed to, `RUNDLL` is a no-op. The stub loads
+HDPMI32 (`C:\CORK\HDPMI32.EXE -r`) when no DPMI host is present and appends
+`;C:\` to PATH.
+
+Windows 98 drive view (START only): the game's D: is the archive (DOSBox C:)
+and E: the CD (DOSBox D:). Paths the game passes in are mapped and shortened
+(`src/loader/names.c`, DBP 8.3 rule); GetCurrentDirectory maps back;
+GetFullPathName is pure string work in the game's view.

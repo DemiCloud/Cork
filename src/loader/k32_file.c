@@ -6,6 +6,7 @@
 #include "crash.h"
 #include "dos.h"
 #include "util.h"
+#include "names.h"
 
 #define STD __attribute__((stdcall))
 #define INVALID_HANDLE ((void *)-1)
@@ -45,7 +46,7 @@ static int is_alpha(char c)
 }
 
 /* Copy a path with '/' turned into '\\'. Returns 0, or -1 if unusable. */
-static int norm(const char *in, char *out)
+static int norm_raw(const char *in, char *out)
 {
 	unsigned i;
 	if (!in)
@@ -56,7 +57,18 @@ static int norm(const char *in, char *out)
 		out[i] = in[i] == '/' ? '\\' : in[i];
 	}
 	out[i] = 0;
-	return i ? 0 : -1;
+	if (!i)
+		return -1;
+	return 0;
+}
+
+/* The same, in the names DOSBox shows (drive view, 8.3). */
+static int norm(const char *in, char *out)
+{
+	if (norm_raw(in, out))
+		return -1;
+	names_xlate(out);
+	return 0;
 }
 
 /* Length of the "X:\" / "X:" / "\" root prefix. */
@@ -83,7 +95,7 @@ static int root_drive(const char *root)
 	if (!root)
 		return (int)dos_getdrive() + 1;
 	if (is_alpha(root[0]) && root[1] == ':' && (root[2] == 0 || root[2] == '\\' || root[2] == '/'))
-		return upc(root[0]) - 'A' + 1;
+		return names_drive(upc(root[0]) - 'A' + 1);
 	return -1;
 }
 
@@ -471,6 +483,7 @@ STD unsigned long GetCurrentDirectoryA(unsigned long n, char *buf)
 		failed(e);
 		return 0;
 	}
+	names_back(t);
 	return copy_out(t, n, buf);
 }
 
@@ -542,18 +555,23 @@ static unsigned full_path(const char *name, char *out, int *fp)
 	char p[MAXP], base[MAXP];
 	const char *rest = p;
 	unsigned drive = 0, len, plen;
-	if (norm(name, p))
+	if (norm_raw(name, p))
 		return 0;
 	plen = strlen(p);
 	if (is_alpha(p[0]) && p[1] == ':') {
 		drive = (unsigned)(upc(p[0]) - 'A' + 1);
 		rest = p + 2;
 	}
-	out[0] = (char)('A' + (drive ? drive : dos_getdrive() + 1) - 1);
 	out[1] = ':';
+	if (drive) {
+		out[0] = (char)('A' + drive - 1);
+	} else {
+		out[0] = (char)('A' + dos_getdrive());
+		names_back(out);
+	}
 	len = 2;
 	if (rest[0] != '\\') {
-		if (cur_dir(drive, base))
+		if (cur_dir(drive ? (unsigned)names_drive((int)drive) : 0, base))
 			base[3] = 0;
 		add_components(out, &len, base + 2);
 	}

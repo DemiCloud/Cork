@@ -55,7 +55,8 @@ test: $(OUT)/DPMI.COM
 # The product: build/Cork.dosz, a doszer shell (spec section 13: RUNTIME.TOML;
 # section 8: deterministic archive). Also copied to .scratch/system/cork/ for
 # the headless probe (DOSZER_PROBE_SYSTEM). No WINDOWS.BAT/AUTOEXEC.BAT: the
-# game's archive supplies the startup batch file.
+# game's archive supplies the startup batch file. REGEDIT/START/RUNDLL.COM are
+# copies of the stub: the commands its WINDOWS.BAT uses (loader/cmd.c).
 SYSDIR := $(ROOT)/.scratch/system
 DOSZ   := $(OUT)/Cork.dosz
 VERSION := $(shell cat $(ROOT)/VERSION)
@@ -64,6 +65,7 @@ shell dosz: $(OUT)/DPMI.COM
 	rm -rf $(OUT)/shell && mkdir -p $(OUT)/shell/CORK $(SYSDIR)/cork
 	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(ROOT)/third_party/hx/HXRT.TXT $(OUT)/shell/CORK/
 	cp $(ROOT)/COPYING $(OUT)/shell/CORK/COPYING
+	for c in REGEDIT START RUNDLL; do cp $(OUT)/DPMI.COM $(OUT)/shell/$$c.COM; done
 	cp runtime/DOSZ.TOML $(OUT)/shell/
 	sed 's/@VERSION@/$(VERSION)/' runtime/RUNTIME.TOML > $(OUT)/shell/RUNTIME.TOML
 	rm -f $(DOSZ)

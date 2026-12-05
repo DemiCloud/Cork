@@ -10,6 +10,7 @@
 #include "trace.h"
 #include "irq.h"
 #include "crash.h"
+#include "cmd.h"
 
 #define STACK_SIZE (1024 * 1024)
 
@@ -53,7 +54,7 @@ void loader_restart(void)
 		;
 }
 
-void __stdcall start(unsigned psp)
+void __stdcall start(unsigned psp, const char *prog)
 {
 	char name[64];
 	const char *exe;
@@ -77,9 +78,15 @@ void __stdcall start(unsigned psp)
 		dos_report_mem("start");
 		irq_start();	/* RTC for the profiler and watchdog */
 	}
-	dos_puts("C OK\r\n");
+	char cmdexe[64];
+	int cmd = cmd_dispatch(psp, prog, cmdexe, sizeof cmdexe);
 
-	p = (unsigned char *)dpmi_alloc(65536);
+	if (cmd == CMD_DONE)
+		dos_exit(0);
+	if (cmd == CMD_NONE)
+		dos_puts("C OK\r\n");
+
+	p = cmd == CMD_NONE ? (unsigned char *)dpmi_alloc(65536) : 0;
 	if (p != 0) {
 		memset(p, 0x55, 65536);
 		if (p[0] == 0x55 && p[65535] == 0x55) {
@@ -89,7 +96,7 @@ void __stdcall start(unsigned psp)
 		}
 	}
 
-	exe = exe_arg(psp, name, sizeof name);
+	exe = cmd == CMD_RUN ? cmdexe : exe_arg(psp, name, sizeof name);
 	entry = pe_load(exe ? exe : "HELLO.EXE");
 	if (entry != 0) {
 		/* The stub stack is the top of the 64K .COM segment; a Windows

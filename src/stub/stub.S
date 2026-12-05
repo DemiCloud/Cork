@@ -24,6 +24,18 @@ _start:
 	jcxz 9f
 	jmp 3b
 4:	add $3, %di                /* NUL, then the word 0001, then the path */
+	push %di                   /* progpath = the program's path, for the loader: */
+	mov $progpath, %bx         /* the DPMI host turns PSP:2Ch into a selector */
+41:	mov %es:(%di), %al
+	mov %al, (%bx)
+	inc %di
+	inc %bx
+	test %al, %al
+	jz 42f
+	cmp $progpath+127, %bx
+	jb 41b
+	movb $0, (%bx)
+42:	pop %di
 	mov $fpath, %bx
 	mov $fpath, %dx            /* where the file name goes */
 5:	mov %es:(%di), %al
@@ -48,6 +60,71 @@ _start:
 	test %al, %al
 	jnz 10b
 9:
+	/* 0b. Make C:\ findable: append ";C:\" to PATH in the shell's (parent's)
+	 * environment, in place, if the block has room. REGEDIT.COM, START.COM
+	 * and RUNDLL.COM in C:\ are copies of this program; once a batch file
+	 * has changed drive (D:) they are found through PATH only. Idempotent. */
+	mov 0x16, %ax              /* PSP: parent PSP segment */
+	test %ax, %ax
+	jz 29f
+	mov %ax, %es
+	mov %es:0x2c, %ax          /* the parent's environment segment */
+	test %ax, %ax
+	jz 29f
+	mov %ax, %es
+	dec %ax
+	push %ds
+	mov %ax, %ds
+	mov 3, %bp                 /* MCB: size in paragraphs */
+	pop %ds
+	cmp $0x0fff, %bp
+	ja 29f
+	shl $4, %bp                /* bytes */
+	xor %di, %di
+31:	cmpb $0, %es:(%di)
+	je 29f
+	cmpl $0x48544150, %es:(%di) /* "PATH" */
+	jne 32f
+	cmpb $0x3d, %es:4(%di)
+	je 33f
+32:	mov $0xffff, %cx
+	xor %al, %al
+	repne scasb
+	cmp %bp, %di
+	jb 31b
+	jmp 29f
+33:	add $5, %di
+36:	cmpb $0, %es:(%di)         /* DI = the NUL ending the PATH value */
+	je 37f
+	inc %di
+	jmp 36b
+37:	cmpl $0x5c3a433b, %es:-4(%di) /* already ends in ";C:\" */
+	je 29f
+	mov %di, %si
+38:	inc %si                    /* SI = next string, or the final NUL */
+	cmpb $0, %es:(%si)
+	je 40f
+39:	inc %si
+	cmpb $0, %es:(%si)
+	jne 39b
+	jmp 38b
+40:	lea 5(%si), %ax            /* final NUL plus 4 new bytes must fit */
+	cmp %bp, %ax
+	ja 29f
+	mov %si, %cx
+	sub %di, %cx
+	inc %cx                    /* PATH's NUL .. final NUL */
+	mov %di, %bx
+	lea 4(%si), %di
+	push %ds
+	mov %es, %ax
+	mov %ax, %ds
+	std
+	rep movsb
+	cld
+	pop %ds
+	movl $0x5c3a433b, %es:(%bx)
+29:
 	/* 1. Shrink the program block to 64 KB so the host can allocate. */
 	mov %cs, %ax
 	mov %ax, %es
@@ -62,11 +139,30 @@ _start:
 	int $0x21
 1:
 	/* 2. Ask for the DPMI host: INT 2Fh AX=1687h. AX=0 -> installed. */
+dpmi_try:
 	mov $0x1687, %ax
 	int $0x2f
 	test %ax, %ax
 	jz 2f
-	mov $msg_nodpmi, %dx
+	/* Not installed (a game's startup batch file does not load it): once,
+	 * run "C:\CORK\HDPMI32.EXE -r" (resident) and ask again. */
+	cmpb $0, hd_tried
+	jne 20f
+	movb $1, hd_tried
+	mov %cs, %ax
+	mov %ax, pblk+4
+	mov %ax, pblk+8
+	mov %ax, pblk+12
+	mov %ax, %es
+	mov $hd_path, %dx
+	mov $pblk, %bx
+	mov $0x4b00, %ax
+	int $0x21
+	mov %cs, %ax
+	mov %ax, %ds
+	mov %ax, %es
+	jmp dpmi_try
+20:	mov $msg_nodpmi, %dx
 	movb $9, %ah
 	int $0x21
 	mov $0x4c00, %ax
@@ -194,7 +290,12 @@ pm32:
 	lea fpath(%esi), %edx
 	mov $0x3d00, %eax          /* open, read-only */
 	int $0x21
+	jnc ldopen
+	lea fpath2(%esi), %edx     /* aliases in C:\ (REGEDIT.COM...) find it here */
+	mov $0x3d00, %eax
+	int $0x21
 	jc err_load
+ldopen:
 	movzwl %ax, %eax
 	mov %eax, handle(%esi)
 	mov %eax, %ebx
@@ -228,7 +329,9 @@ pm32:
 	mov $0x3e00, %eax          /* close */
 	int $0x21
 	mov hdr+8(%esi), %eax
-	push %esi                  /* argument: linear address of the PSP */
+	lea progpath(%esi), %edx
+	push %edx                  /* second argument: the program's path */
+	push %esi                  /* first argument: linear address of the PSP */
 	call *%eax                 /* the loader exits through INT 21h 4Ch itself */
 	mov $0x4c00, %eax
 	int $0x21
@@ -249,6 +352,12 @@ msg_nodpmi:	.ascii "NO DPMI\r\n$"
 msg_no32:	.ascii "NO 32BIT\r\n$"
 msg_err48:	.ascii "ERR 48\r\n$"
 msg_errsw:	.ascii "ERR SWITCH\r\n$"
+progpath:	.space 128
+hd_tried:	.byte 0
+hd_path:	.asciz "C:\\CORK\\HDPMI32.EXE"
+hd_tail:	.byte 3
+		.ascii " -r\r"
+pblk:		.word 0, hd_tail, 0, 0x5c, 0, 0x6c, 0
 msg_pmok:	.ascii "PM OK\r\n$"
 es_entry:	.space 2
 di_entry:	.space 2
@@ -265,6 +374,7 @@ msg_32ok:    .ascii "32 OK\r\n$"
 handle:      .long 0
 hdr:         .space 16
 fname:       .asciz "LOADER.BIN"
+fpath2:      .asciz "C:\\CORK\\LOADER.BIN"
 fpath:       .asciz "LOADER.BIN"
              .space 140
 msg_errload: .ascii "ERR LOAD\r\n$"

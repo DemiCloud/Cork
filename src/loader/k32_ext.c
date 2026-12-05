@@ -3,6 +3,7 @@
  * info, system info, temp names, interlocked ops, MulDiv, process stubs. */
 #include "k32.h"
 #include "util.h"
+#include "names.h"
 #include "dos.h"
 #include "trace.h"
 
@@ -662,7 +663,7 @@ STD unsigned long GetLogicalDriveStringsA(unsigned long n, char *buf)
 	unsigned long cnt = 0, i;
 	char found[26];
 	for (i = 2; i < 26; i++) {	/* C: onward; INT 21h/4408h fails on an absent drive */
-		found[i] = k32_drive_exists((int)i + 1);
+		found[i] = k32_drive_exists(names_drive((int)i + 1));
 		cnt += found[i];
 	}
 	if (n < cnt * 4 + 1)
@@ -684,7 +685,7 @@ STD unsigned long GetLogicalDrives(void)
 {
 	unsigned long m = 0, i;
 	for (i = 2; i < 26; i++)
-		if (k32_drive_exists((int)i + 1))
+		if (k32_drive_exists(names_drive((int)i + 1)))
 			m |= 1ul << i;
 	return m;
 }
