@@ -648,6 +648,10 @@ static unsigned load_image(const char *path, int is_dll)
 			unsigned char *iat = (unsigned char *)(base + iat_rva);
 			struct module *dm = 0;
 			int builtin = k32_is_builtin(dll);
+			if (u32(ilt) == 0) {	/* linked but nothing imported: nothing to bind */
+				desc += 20;
+				continue;
+			}
 			if (!builtin) {
 				int was = loading_static;
 				loading_static = 1;
