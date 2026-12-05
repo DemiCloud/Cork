@@ -30,6 +30,7 @@ test: $(OUT)/DPMI.COM
 	$(MAKE) -C ../tests/k32
 	$(MAKE) -C ../tests/u32
 	$(MAKE) -C ../tests/gdi32
+	$(MAKE) -C ../tests/ddraw
 	$(MAKE) -C ../tests/winmm
 	$(MAKE) -C ../tests/adv32
 	$(MAKE) -C ../tests/crash
@@ -40,6 +41,7 @@ test: $(OUT)/DPMI.COM
 	cp ../tests/k32/build/K32TEST.EXE $(OUT)/t/
 	cp ../tests/u32/build/U32TEST.EXE $(OUT)/t/
 	cp ../tests/gdi32/build/GDITEST.EXE $(OUT)/t/
+	cp ../tests/ddraw/build/DDTEST.EXE $(OUT)/t/
 	cp ../tests/winmm/build/MMTEST.EXE $(OUT)/t/
 	cp ../tests/adv32/build/ADVTEST.EXE $(OUT)/t/
 	cp ../tests/crash/build/CRASH.EXE $(OUT)/t/
