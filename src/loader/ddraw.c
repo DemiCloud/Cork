@@ -33,14 +33,22 @@ struct surf {
 	unsigned char *bits;
 	struct surf *back;
 	struct pal *pal;
+	struct clip *clip;
 	struct dd *dd;
 	int haskey;
 	unsigned key;
 };
+struct clip {
+	const void *const *vt;
+	int refs, ninit;
+	void *hwnd;
+	unsigned nrects;
+	int rects[64][4];
+};
 struct pal { const void *const *vt; int refs; unsigned char e[256][4]; };
 struct dd { const void *const *vt; int refs, coop, set; };
 
-static const void *const dd_vt[], *const dd2_vt[], *const surf_vt[], *const pal_vt[];
+static const void *const dd_vt[], *const dd2_vt[], *const surf_vt[], *const pal_vt[], *const clip_vt[];
 static struct dd the_dd;
 static struct dd the_dd2;
 static struct surf *primary;
@@ -126,6 +134,118 @@ static HR STD pal_setentries(struct pal *p, unsigned flags, unsigned start, unsi
 static const void *const pal_vt[] = { pal_qi, pal_addref, pal_release, pal_getcaps,
 	pal_getentries, pal_init, pal_setentries };
 
+/* ---- clipper (list and hwnd are stored only; Blt does not clip yet) ---- */
+enum { DDERR_NOCLIPLIST_ = (int)0x887600CD, DDERR_NOCLIPPERATTACHED_ = (int)0x887600CB,
+       DDERR_REGIONTOOSMALL_ = (int)0x887607D0, DDERR_ALREADYINIT_ = (int)0x88760005 };
+static HR STD clip_qi(struct clip *c, const void *iid, void **out)
+{
+	TR("clip_qi");
+	if (guid_is(iid, 0x6C14DB85, 0xA733, 0x11CE, 0xA5)) {
+		c->refs++;
+		*out = c;
+		return DD_OK;
+	}
+	*out = 0;
+	return E_NOINTERFACE;
+}
+static unsigned STD clip_addref(struct clip *c) { TR("clip_addref"); return ++c->refs; }
+static unsigned STD clip_release(struct clip *c)
+{
+	TR("clip_release");
+	if (--c->refs > 0)
+		return c->refs;
+	dfree(c);
+	return 0;
+}
+static HR STD clip_getcliplist(struct clip *c, const int *rect, unsigned char *data, unsigned *size)
+{
+	unsigned need = 32 + c->nrects * 16, i;
+	unsigned *h;
+	TR("clip_getcliplist");
+	(void)rect;
+	if (!size)
+		return E_INVALIDARG;
+	if (!c->nrects)
+		return DDERR_NOCLIPLIST_;
+	if (!data) {
+		*size = need;
+		return DD_OK;
+	}
+	if (*size < need) {
+		*size = need;
+		return DDERR_REGIONTOOSMALL_;
+	}
+	h = (unsigned *)data;
+	h[0] = 32; h[1] = 1; h[2] = c->nrects; h[3] = c->nrects * 16;
+	{
+		int l = c->rects[0][0], t = c->rects[0][1], r = c->rects[0][2], b = c->rects[0][3];
+		for (i = 1; i < c->nrects; i++) {
+			if (c->rects[i][0] < l) l = c->rects[i][0];
+			if (c->rects[i][1] < t) t = c->rects[i][1];
+			if (c->rects[i][2] > r) r = c->rects[i][2];
+			if (c->rects[i][3] > b) b = c->rects[i][3];
+		}
+		h[4] = l; h[5] = t; h[6] = r; h[7] = b;
+	}
+	for (i = 0; i < c->nrects * 4; i++)
+		h[8 + i] = ((int *)c->rects)[i];
+	*size = need;
+	return DD_OK;
+}
+static HR STD clip_gethwnd(struct clip *c, void **hwnd)
+{
+	TR("clip_gethwnd");
+	if (!hwnd)
+		return E_INVALIDARG;
+	*hwnd = c->hwnd;
+	return DD_OK;
+}
+static HR STD clip_init(struct clip *c, void *dd, unsigned flags)
+{
+	TR("clip_init");
+	(void)dd; (void)flags;
+	if (c->ninit)
+		return DDERR_ALREADYINIT_;
+	c->ninit = 1;
+	return DD_OK;
+}
+static HR STD clip_ischanged(struct clip *c, int *changed)
+{
+	TR("clip_ischanged");
+	(void)c;
+	if (!changed)
+		return E_INVALIDARG;
+	*changed = 0;
+	return DD_OK;
+}
+static HR STD clip_setcliplist(struct clip *c, const unsigned char *data, unsigned flags)
+{
+	const unsigned *h = (const unsigned *)data;
+	unsigned i;
+	TR("clip_setcliplist");
+	(void)flags;
+	if (!data) {
+		c->nrects = 0;
+		return DD_OK;
+	}
+	if (h[2] > 64)
+		return E_INVALIDARG;
+	c->nrects = h[2];
+	c->hwnd = 0;
+	for (i = 0; i < c->nrects * 4; i++)
+		((int *)c->rects)[i] = (int)h[8 + i];
+	return DD_OK;
+}
+static HR STD clip_sethwnd(struct clip *c, unsigned flags, void *hwnd)
+{
+	TR("clip_sethwnd");
+	(void)flags;
+	c->hwnd = hwnd;
+	return DD_OK;
+}
+static const void *const clip_vt[] = { clip_qi, clip_addref, clip_release, clip_getcliplist,
+	clip_gethwnd, clip_init, clip_ischanged, clip_setcliplist, clip_sethwnd };
+
 /* ---- surfaces ---- */
 static void present(void)
 {
@@ -182,6 +302,8 @@ static unsigned STD surf_release(struct surf *s)
 		surf_release(s->back);
 	if (s->pal)
 		pal_release(s->pal);
+	if (s->clip)
+		clip_release(s->clip);
 	if (s == primary)
 		primary = 0;
 	if (s->own)
@@ -198,14 +320,12 @@ static HR STD s_delatt(unsigned a0,unsigned a1,unsigned a2) { TR("s_delatt"); re
 static HR STD s_enumatt(unsigned a0,unsigned a1,unsigned a2) { TR("s_enumatt"); return E_NOTIMPL; }
 static HR STD s_enumov(unsigned a0,unsigned a1,unsigned a2,unsigned a3) { TR("s_enumov"); return E_NOTIMPL; }
 static HR STD s_bltstatus(unsigned a0,unsigned a1) { TR("s_bltstatus"); return DD_OK; }
-static HR STD s_getclipper(unsigned a0,unsigned a1) { TR("s_getclipper"); return E_NOTIMPL; }
 static HR STD s_flipstatus(unsigned a0,unsigned a1) { TR("s_flipstatus"); return DD_OK; }
 static HR STD s_getovpos(unsigned a0,unsigned a1,unsigned a2) { TR("s_getovpos"); return E_NOTIMPL; }
 static HR STD s_init(unsigned a0,unsigned a1,unsigned a2) { TR("s_init"); return DD_OK; }
 static HR STD s_islost(unsigned a0) { TR("s_islost"); return DD_OK; }
 static HR STD s_relDC(unsigned a0,unsigned a1) { TR("s_relDC"); return DD_OK; }
 static HR STD s_restore(unsigned a0) { TR("s_restore"); return DD_OK; }
-static HR STD s_setclipper(unsigned a0,unsigned a1) { TR("s_setclipper"); return DD_OK; }
 static HR STD s_setovpos(unsigned a0,unsigned a1,unsigned a2) { TR("s_setovpos"); return E_NOTIMPL; }
 static HR STD s_updov(unsigned a0,unsigned a1,unsigned a2,unsigned a3,unsigned a4,unsigned a5) { TR("s_updov"); return E_NOTIMPL; }
 static HR STD s_updovd(unsigned a0,unsigned a1) { TR("s_updovd"); return E_NOTIMPL; }
@@ -405,6 +525,29 @@ static HR STD surf_setckey(struct surf *s, unsigned flags, const unsigned *k)
 	}
 	return DD_OK;
 }
+static HR STD surf_getclipper(struct surf *s, struct clip **out)
+{
+	TR("surf_getclipper");
+	if (!out)
+		return E_INVALIDARG;
+	if (!s->clip) {
+		*out = 0;
+		return DDERR_NOCLIPPERATTACHED_;
+	}
+	s->clip->refs++;
+	*out = s->clip;
+	return DD_OK;
+}
+static HR STD surf_setclipper(struct surf *s, struct clip *c)
+{
+	TR("surf_setclipper");
+	if (c)
+		c->refs++;
+	if (s->clip)
+		clip_release(s->clip);
+	s->clip = c;
+	return DD_OK;
+}
 static HR STD surf_setpal(struct surf *s, struct pal *p)
 {
 	TR("surf_setpal");
@@ -430,10 +573,10 @@ static const void *const surf_vt[40] = {
 	surf_blt, s_bltbatch, surf_bltfast,
 	s_delatt, s_enumatt, s_enumov,
 	surf_flip, surf_getattached,
-	s_bltstatus, surf_getcaps, s_getclipper,
+	s_bltstatus, surf_getcaps, surf_getclipper,
 	surf_getckey, surf_getdc, s_flipstatus, s_getovpos,
 	surf_getpal, surf_getpixfmt, surf_getdesc,
-	s_init, s_islost, surf_lock, s_relDC, s_restore, s_setclipper,
+	s_init, s_islost, surf_lock, s_relDC, s_restore, surf_setclipper,
 	surf_setckey, s_setovpos, surf_setpal, surf_unlock,
 	s_updov, s_updovd, s_updovz,
 	surf_getdd, s_pagelock, s_pagelock, s_setdesc
@@ -468,9 +611,17 @@ static unsigned STD dd_release(struct dd *d)
 static HR STD dd_createclipper(struct dd *d, unsigned f, void **c, void *u)
 {
 	TR("dd_createclipper");
+	struct clip *k;
 	(void)d; (void)f; (void)u;
 	*c = 0;
-	return E_NOTIMPL;
+	k = dalloc(sizeof *k);
+	if (!k)
+		return E_OUTOFMEM;
+	k->vt = clip_vt;
+	k->refs = 1;
+	k->ninit = 1;
+	*c = k;
+	return DD_OK;
 }
 static HR STD dd_createpalette(struct dd *d, unsigned flags, const unsigned char *e, struct pal **out, void *u)
 {
@@ -668,6 +819,11 @@ STD HR DirectDrawCreate(const void *guid, struct dd **out, void *outer)
 	return DD_OK;
 }
 
+STD HR DirectDrawCreateClipper(unsigned flags, void **out, void *outer)
+{
+	return dd_createclipper(&the_dd, flags, out, outer);
+}
+
 STD HR DirectDrawEnumerateA(int (STD *cb)(void *, const char *, const char *, void *), void *ctx)
 {
 	if (cb)
@@ -677,5 +833,5 @@ STD HR DirectDrawEnumerateA(int (STD *cb)(void *, const char *, const char *, vo
 
 #define E(n) { #n, (void *)n }
 const struct k32_entry ddraw_table[] = {
-	E(DirectDrawCreate), E(DirectDrawEnumerateA), { 0, 0 }
+	E(DirectDrawCreate), E(DirectDrawCreateClipper), E(DirectDrawEnumerateA), { 0, 0 }
 };
