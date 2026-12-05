@@ -92,3 +92,16 @@ addresses found on the stack (module+RVA; only the page holding ESP is
 read), loaded modules, and the last 32 imports called. Resolve RVAs with
 `objdump -d` on the game's own file. A shell that keeps the guest's save
 (`doszer`: `guest/` in the run folder) therefore captures it.
+
+## CORK.REG (registry preseed)
+
+If `CORK.REG` exists in the current directory at run time, the loader reads it
+(REGEDIT4 text) into the in-memory registry before the game's first registry
+call: `[HKEY_...\path]` headers, `"name"="string"` (with `\\` and `\"`),
+`"name"=dword:XXXXXXXX` and `@="default"`. Other lines (`hex:` etc.) are
+ignored. Games that look up their install or CD drive in the registry need it.
+It mirrors the `REGEDIT /S INSTALL.REG` step of a Win98 install package. The
+registry is rebuilt from the file on every run and never saved back (the OS
+side is read-only). Drive letters differ from the Win98 layout: the dosz
+content is C: and the CD is D:, so a Cork copy says `"Data Drive"="D:\\"` and
+install paths on C:.

@@ -1,0 +1,8 @@
+REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Example Corp\Game]
+"Data Drive"="D:\\"
+"Say"="a\"b"
+"Num"=dword:00001a2B
+@="dflt"
+"Blob"=hex:01,02

@@ -188,8 +188,34 @@ static int t_delete(void)
 	return RegOpenKeyExA(HKCU, "Software\\CorkTest", 0, KEY_ALL, &k) == 2 && !k;
 }
 
+/* CORK.REG (staged next to the test) preseeds HKLM\Software\Example Corp\Game. */
+static int t_preseed(void)
+{
+	HANDLE k;
+	unsigned char buf[32];
+	unsigned long type, n = sizeof buf, z = 0;
+
+	if (RegOpenKeyExA(HKLM, "Software\\Example Corp\\Game", 0, KEY_ALL, &k) != 0)
+		return 0;
+	if (RegQueryValueExA(k, "Data Drive", 0, &type, buf, &n) != 0 || type != 1 ||
+	    !seq((char *)buf, "D:\\"))
+		return 0;
+	n = sizeof buf;
+	if (RegQueryValueExA(k, "Say", 0, &type, buf, &n) != 0 || !seq((char *)buf, "a\"b"))
+		return 0;
+	n = 4;
+	if (RegQueryValueExA(k, "Num", 0, &type, (unsigned char *)&z, &n) != 0 || type != 4 ||
+	    z != 0x1A2b)
+		return 0;
+	n = sizeof buf;
+	if (RegQueryValueExA(k, 0, 0, &type, buf, &n) != 0 || !seq((char *)buf, "dflt"))
+		return 0;
+	return 1;
+}
+
 void __stdcall start(void)
 {
+	report("preseed", t_preseed());
 	report("keys", t_keys());
 	report("values", t_values());
 	report("enum", t_enum());

@@ -2,14 +2,17 @@
 /* ADVAPI32 built-ins: an in-memory registry (ANSI functions, Windows 98
  * semantics; error codes from Wine's kernelbase/registry.c).
  *
- * Limits: nothing persists and nothing is preseeded (no measured game reads
- * it); values are stored as given (no Unicode); HKCR, HKU, HKCC and HKDD are
+ * Limits: nothing persists. The registry starts empty unless CORK.REG
+ * (REGEDIT4 text: [HKEY_...\\path] headers, "name"="str", "name"=dword:XXXXXXXX,
+ * @="str"; other lines ignored) exists in the current directory. Values are stored as given (no Unicode); HKCR, HKU, HKCC and HKDD are
  * independent trees (no alias of HKLM\SOFTWARE\Classes); security
  * attributes, classes and the access mask are ignored; RegDeleteKeyA removes
  * subkeys too, as on Windows 9x; deleted key memory is not freed, so handles
  * to it stay safe and fail with ERROR_INVALID_HANDLE. */
 #include "k32.h"
 #include "util.h"
+#include "trace.h"
+#include "dos.h"
 
 #define STD __attribute__((stdcall))
 #define HEAP_ZERO 8
@@ -40,10 +43,17 @@ struct key {
 #define NROOTS 7
 static struct key roots[NROOTS];	/* index = hkey - 0x80000000 */
 
+static void reg_load(void);
+
 static struct key *root_of(void *h)
 {
 	unsigned v = (unsigned)h - 0x80000000u;
+	static int loaded;
 
+	if (!loaded) {
+		loaded = 1;
+		reg_load();
+	}
 	if (v >= NROOTS || v == 4)
 		return 0;
 	roots[v].magic = KEY_MAGIC;
@@ -170,6 +180,11 @@ STD long RegOpenKeyExA(void *h, const char *sub, unsigned opt, unsigned sam, voi
 
 	(void)opt;
 	(void)sam;
+	if (trace_on && sub) {
+		dos_puts("  RegOpenKeyExA ");
+		dos_puts(sub);
+		dos_puts("\r\n");
+	}
 	if (!out)
 		return ERR_INVALID_PARAMETER;
 	*out = 0;
@@ -271,6 +286,106 @@ STD long RegSetValueExA(void *h, const char *name, unsigned reserved, unsigned t
 	v->len = n;
 	v->data = copy;
 	return ERR_OK;
+}
+
+/* ---- CORK.REG preseed ---- */
+static const struct { const char *n; unsigned i; } hk_names[] = {
+	{ "HKEY_CLASSES_ROOT", 0 }, { "HKEY_CURRENT_USER", 1 }, { "HKEY_LOCAL_MACHINE", 2 },
+	{ "HKEY_USERS", 3 }, { "HKEY_CURRENT_CONFIG", 5 }, { "HKEY_DYN_DATA", 6 }
+};
+
+/* Unescape the quoted string at *pp into out; *pp ends after the closing quote. */
+static unsigned reg_str(char **pp, char *out, unsigned n)
+{
+	char *p = *pp + 1;
+	unsigned o = 0;
+
+	while (*p && *p != '"') {
+		if (*p == '\\' && p[1])
+			p++;
+		if (o + 1 < n)
+			out[o++] = *p;
+		p++;
+	}
+	out[o] = 0;
+	*pp = *p ? p + 1 : p;
+	return o;
+}
+
+static void reg_line(char *p, struct key **cur)
+{
+	char name[256], val[512];
+	char *e;
+	unsigned n, i, d = 0;
+	int made;
+	long err;
+
+	if (*p == '[') {
+		for (e = p + 1; *e && *e != ']'; e++)
+			;
+		*e = 0;
+		*cur = 0;
+		for (i = 0; i < 6; i++) {
+			n = strlen(hk_names[i].n);
+			if (strlen(p + 1) >= n && (p[1 + n] == '\\' || !p[1 + n])) {
+				char sv = p[1 + n];
+
+				p[1 + n] = 0;
+				d = ieq(p + 1, hk_names[i].n, n);
+				p[1 + n] = sv;
+				if (!d)
+					continue;
+				*cur = walk(&roots[hk_names[i].i], p + 1 + n, 1, &made, &err);
+				break;
+			}
+		}
+		return;
+	}
+	if (!*cur)
+		return;
+	if (*p == '@') {
+		name[0] = 0;
+		p++;
+	} else if (*p == '"') {
+		reg_str(&p, name, sizeof name);
+	} else {
+		return;
+	}
+	if (*p++ != '=')
+		return;
+	if (*p == '"') {
+		n = reg_str(&p, val, sizeof val);
+		RegSetValueExA(*cur, name, 0, REG_SZ, (unsigned char *)val, n + 1);
+	} else if (!memcmp(p, "dword:", 6)) {
+		for (p += 6; (*p >= '0' && *p <= '9') || (lc(*p) >= 'a' && lc(*p) <= 'f'); p++)
+			d = d * 16 + (*p <= '9' ? *p - '0' : lc(*p) - 'a' + 10);
+		RegSetValueExA(*cur, name, 0, 4, (unsigned char *)&d, 4);
+	}
+}
+
+static void reg_load(void)
+{
+	static char buf[32768];
+	struct key *cur = 0;
+	char *p, *e;
+	int h = dos_open("CORK.REG"), n;
+
+	if (h < 0)
+		return;
+	n = dos_read(h, buf, sizeof buf - 1);
+	dos_close(h);
+	if (n <= 0)
+		return;
+	buf[n] = 0;
+	for (p = buf; *p; p = e) {
+		for (e = p; *e && *e != '\n'; e++)
+			;
+		if (*e)
+			*e++ = 0;
+		if (e - 2 >= p && e[-2] == '\r')
+			e[-2] = 0;
+		reg_line(p, &cur);
+	}
 }
 
 /* Copy a value out. In/out *count is the buffer size; ERROR_MORE_DATA leaves

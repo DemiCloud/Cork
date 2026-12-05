@@ -44,6 +44,7 @@ test: $(OUT)/DPMI.COM
 	cp ../tests/ddraw/build/DDTEST.EXE $(OUT)/t/
 	cp ../tests/winmm/build/MMTEST.EXE $(OUT)/t/
 	cp ../tests/adv32/build/ADVTEST.EXE $(OUT)/t/
+	cp ../tests/adv32/CORK.REG $(OUT)/t/
 	cp ../tests/crash/build/CRASH.EXE $(OUT)/t/
 	mv $(OUT)/t/HELLO.EXE $(OUT)/t/GREET.EXE
 	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\nDPMI.COM $(PROG) > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
