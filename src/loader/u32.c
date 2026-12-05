@@ -1125,7 +1125,7 @@ STD void *LoadCursorA(void *hinst, const char *name)
 	return (void *)(next_cursor += 4);
 }
 
-/* Real icons: COLORREF pixels, 0xff000000 = transparent (AND mask set). */
+/* Real icons: 0xRRGGBB pixels, 0xff000000 = transparent (AND mask set). */
 struct icon { int w, h; unsigned px[]; };
 static struct icon *icons[16];
 
@@ -1203,7 +1203,7 @@ static struct icon *icon_from_res(void *hinst, const char *name)
 				p = pal + (ix < ncol ? ix : 0) * 4;
 			} else
 				p = xr + x * (bpp / 8);
-			c = p[2] | p[1] << 8 | (unsigned)p[0] << 16;
+			c = (unsigned)p[2] << 16 | p[1] << 8 | p[0];	/* 0xRRGGBB for gdi_fill_dc */
 			ic->px[y * w + x] = c;
 		}
 	}

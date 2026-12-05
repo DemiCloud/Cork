@@ -77,8 +77,11 @@ static void yield(void)
 	__asm__ volatile ("pushfl\n\tpushl %%cs\n\tcall _sw_entry" ::: "memory", "cc");
 }
 
+static void thr_init(void);
+
 void thr_yield(void)
 {
+	thr_init();	/* thread 0 must be READY or sched_pick exits */
 	yield();
 }
 

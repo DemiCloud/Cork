@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+10 ICON "test.ico"
+20 CURSOR "test.cur"

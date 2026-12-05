@@ -77,6 +77,16 @@ API(int) IsWindowEnabled(HANDLE);
 API(int) EnableWindow(HANDLE, int);
 API(long) CallWindowProcA(WNDPROC, HANDLE, unsigned, unsigned, long);
 API(int) PostMessageA(HANDLE, unsigned, unsigned, long);
+API(HANDLE) GetModuleHandleA(const char *);
+API(HANDLE) LoadIconA(HANDLE, const char *);
+API(int) DrawIcon(HANDLE, int, int, HANDLE);
+API(int) DrawIconEx(HANDLE, int, int, HANDLE, int, int, unsigned, HANDLE, unsigned);
+API(int) DestroyIcon(HANDLE);
+API(HANDLE) CreateCompatibleDC(HANDLE);
+API(int) DeleteDC(HANDLE);
+API(int) DeleteObject(HANDLE);
+API(HANDLE) SelectObject(HANDLE, HANDLE);
+API(HANDLE) CreateDIBSection(HANDLE, const void *, unsigned, void **, HANDLE, unsigned);
 
 #define WS_OVERLAPPEDWINDOW 0x00CF0000u
 #define WS_POPUP 0x80000000u
@@ -258,6 +268,56 @@ static int t_cursor(void)
 	SetCursorPos(11, 22);
 	GetCursorPos(&p);
 	return p.x == 11 && p.y == 22;
+}
+
+/* ICON/CURSOR resources from u32test.rc: group 10 (16x16 4bpp, red left half,
+ * green right half, pixel (0,0) transparent) and cursor group 20 (32x32 mono). */
+static int t_icon(void)
+{
+	HANDLE inst = GetModuleHandleA(0), ic, ic2, cu, cu2, dc, bm, old;
+	struct { unsigned sz; int w, h; unsigned short pl, bpp; unsigned c, si, xp, yp, cu, ci; } bi =
+		{ 40, 32, -32, 1, 32, 0, 0, 0, 0, 0, 0 };
+	unsigned *px = 0, i;
+	long r;
+	ic = LoadIconA(inst, (const char *)10);
+	ic2 = LoadIconA(inst, (const char *)10);
+	cu = LoadCursorA(inst, (const char *)20);
+	cu2 = LoadCursorA(inst, (const char *)20);
+	if (!ic || !ic2 || ic == ic2 || !cu || !cu2 || cu == cu2)
+		return 0;
+	bm = CreateDIBSection(0, &bi, 0, (void **)&px, 0, 0);
+	dc = CreateCompatibleDC(0);
+	if (!bm || !px || !dc)
+		return 0;
+	old = SelectObject(dc, bm);
+	for (i = 0; i < 32 * 32; i++)
+		px[i] = 0x00123456;
+	if (!DrawIcon(dc, 4, 4, ic))
+		return 0;
+	if (px[4 * 32 + 4] != 0x00123456 ||		/* transparent */
+	    px[5 * 32 + 5] != 0x00FF0000 ||		/* red, left half */
+	    px[5 * 32 + 11] != 0x00FF0000 ||
+	    px[5 * 32 + 12] != 0x0000FF00 ||		/* green, right half */
+	    px[19 * 32 + 19] != 0x0000FF00 ||
+	    px[3 * 32 + 3] != 0x00123456 || px[20 * 32 + 20] != 0x00123456)
+		return 0;
+	for (i = 0; i < 32 * 32; i++)
+		px[i] = 0x00123456;
+	if (!DrawIconEx(dc, 10, 12, ic, 0, 0, 0, 0, 3) || px[12 * 32 + 10] != 0x00123456 ||
+	    px[13 * 32 + 10] != 0x00FF0000 || px[13 * 32 + 25] != 0x0000FF00)
+		return 0;
+	SelectObject(dc, old);
+	DeleteDC(dc);
+	DeleteObject(bm);
+	/* WM_SETICON / WM_GETICON: small (0) and big (1) slots are independent */
+	if (SendMessageA(win, 0x7F, 1, 0) != 0 || SendMessageA(win, 0x80, 1, (long)ic) != 0 ||
+	    SendMessageA(win, 0x7F, 1, 0) != (long)ic || SendMessageA(win, 0x7F, 0, 0) != 0 ||
+	    SendMessageA(win, 0x80, 0, (long)cu) != 0 || SendMessageA(win, 0x7F, 0, 0) != (long)cu ||
+	    SendMessageA(win, 0x80, 1, 0) != (long)ic || SendMessageA(win, 0x7F, 1, 0) != 0)
+		return 0;
+	SendMessageA(win, 0x80, 0, 0);
+	r = DestroyIcon(ic);
+	return r && DestroyIcon(ic2);
 }
 
 static int t_misc(void)
@@ -458,6 +518,7 @@ void __stdcall start(void)
 	report("focus", t_focus());
 	report("cursor", t_cursor());
 	report("dc", t_dc());
+	report("icon", t_icon());
 	report("misc", t_misc());
 	report("keys", t_keys());
 	report("more", t_more());
