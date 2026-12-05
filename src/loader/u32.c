@@ -569,7 +569,12 @@ STD int ShowWindow(void *hwnd, int cmd)
 	if (now != was)
 		w->proc(w, WM_SHOWWINDOW, now, 0);
 	if (now && !was && !(w->style & 0x40000000) && !(w->style & 0x08000000)) {	/* shown top-level: activate */
+		static int app_active;
 		active_w = w;
+		if (!app_active) {	/* first top-level shown: the app becomes active */
+			app_active = 1;
+			w->proc(w, 0x1c, 1, 0);	/* WM_ACTIVATEAPP */
+		}
 		w->proc(w, 0x6, 1, 0);	/* WM_ACTIVATE */
 		if (W(w)) {	/* focus the first tab stop, as DefDlgProc does */
 			struct wnd *t = w;
