@@ -204,6 +204,8 @@ static void wait_key(void)
 {
 	struct dosregs r;
 	unsigned t0, s, n;
+	r.ax = 0x0c00;		/* drop keys typed during play */
+	dos_call(&r);
 	r.ax = 0x2c00;
 	dos_call(&r);
 	t0 = (r.dx >> 8) & 0xff;
