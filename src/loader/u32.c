@@ -50,6 +50,7 @@ struct wnd {
 	int visible, invalid;
 	unsigned id, hinst;
 	long userdata;
+	unsigned check;		/* stock Button BM_GETCHECK state */
 	long extra[8];		/* cbWndExtra bytes (first 32) */
 	struct { unsigned atom; char name[24]; void *data; } props[8];
 	char title[NAME_MAX];
@@ -610,6 +611,13 @@ STD int DestroyWindow(void *hwnd)
 STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp)
 {
 	struct wnd *w = W(hwnd);
+	if (w && w->cls && (msg == 0xF0 || msg == 0xF1) && ci_eq(w->cls->name, "Button")) {
+		if (msg == 0xF0)	/* BM_GETCHECK */
+			return w->check;
+		w->check = wp <= 2 ? wp : 0;	/* BM_SETCHECK */
+		w->invalid = 1;
+		return 0;
+	}
 	if (w && w->parent && (msg == 0x7 || msg == 0x8 || msg == 0x201 || msg == 0x202 || msg == 0x203) &&
 	    ci_eq(w->cls->name, "Button")) {
 		/* stock Button: focus on press, BN_CLICKED on release inside,
@@ -629,8 +637,21 @@ STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp)
 			long cw, ch, x = (short)(lp & 0xffff), y = (short)((lp >> 16) & 0xffff);
 			capture_w = 0;
 			client_origin(w, &o, &cw, &ch);
-			if (x >= 0 && y >= 0 && x < cw && y < ch)
+			if (x >= 0 && y >= 0 && x < cw && y < ch) {
+				unsigned bt = w->style & 0xf;
+				if (bt == 3)	/* BS_AUTOCHECKBOX */
+					SendMessageA(w, 0xF1, !w->check, 0);
+				else if (bt == 9) {	/* BS_AUTORADIOBUTTON */
+					unsigned i;
+					for (i = 0; i < NWIN; i++)
+						if (wins[i].used && &wins[i] != w && wins[i].parent == w->parent &&
+						    wins[i].cls && ci_eq(wins[i].cls->name, "Button") &&
+						    (wins[i].style & 0xf) == 9)
+							SendMessageA(&wins[i], 0xF1, 0, 0);
+					SendMessageA(w, 0xF1, 1, 0);
+				}
 				SendMessageA(w->parent, 0x111, w->id & 0xffff, (long)w);
+			}
 		}
 		return 0;
 	}
