@@ -90,6 +90,7 @@ API(HANDLE) CreateDIBSection(HANDLE, const void *, unsigned, void **, HANDLE, un
 
 #define WS_OVERLAPPEDWINDOW 0x00CF0000u
 #define WS_POPUP 0x80000000u
+API(unsigned) RegisterWindowMessageA(const char *);
 static int failed;
 static int n_create, n_paint, n_destroy, n_user, n_ncdestroy;
 
@@ -505,6 +506,12 @@ static int t_destroy(void)
 	return FindWindowA("U32Class", 0) == 0 && GetFocus() == 0 && SendMessageA(win, 0x400, 1, 1) == 0;
 }
 
+static int t_regmsg(void)
+{
+	unsigned a = RegisterWindowMessageA("Cork Test A"), b = RegisterWindowMessageA("Cork Test B");
+	return a >= 0xC000 && b >= 0xC000 && a != b && RegisterWindowMessageA("Cork Test A") == a;
+}
+
 void __stdcall start(void)
 {
 	report("class", t_class());
@@ -523,6 +530,7 @@ void __stdcall start(void)
 	report("keys", t_keys());
 	report("more", t_more());
 	report("destroy", t_destroy());
+	report("regmsg", t_regmsg());
 	if (!failed)
 		out("U32 ALL OK\r\n");
 	ExitProcess(failed);

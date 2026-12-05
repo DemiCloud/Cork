@@ -374,6 +374,28 @@ STD long DispatchMessageA(const struct msg *m)
 	return SendMessageA(m->hwnd, m->message, m->wparam, m->lparam);
 }
 
+/* ---- registered window messages ---- */
+static char regmsg[32][64];
+
+STD unsigned RegisterWindowMessageA(const char *name)
+{
+	unsigned i, j;
+	if (!name || !*name)
+		return 0;
+	for (i = 0; i < 32 && regmsg[i][0]; i++) {
+		for (j = 0; j < 63 && regmsg[i][j] == name[j] && name[j]; j++)
+			;
+		if (regmsg[i][j] == name[j] || (j == 63 && !regmsg[i][63]))
+			return 0xC000 + i;
+	}
+	if (i == 32)
+		return 0;
+	for (j = 0; j < 63 && name[j]; j++)
+		regmsg[i][j] = name[j];
+	regmsg[i][j] = 0;
+	return 0xC000 + i;
+}
+
 /* ---- classes ---- */
 STD unsigned RegisterClassA(const unsigned *wc)
 {
@@ -2574,7 +2596,7 @@ const struct k32_entry u32_table[] = {
 	E(GetDlgItem), E(GetFocus), E(GetKeyboardState), E(GetKeyState), E(GetMessageA),
 	E(GetSystemMetrics), E(GetWindowPlacement), E(GetWindowRect), E(InvalidateRect),
 	E(IsIconic), E(LoadCursorA), E(LoadIconA), E(DrawIcon), E(DrawIconEx), E(DestroyIcon), E(MessageBoxA), E(MoveWindow),
-	E(OemToCharBuffA), E(OpenClipboard), E(PeekMessageA), E(RegisterClassA),
+	E(OemToCharBuffA), E(OpenClipboard), E(PeekMessageA), E(RegisterClassA), E(RegisterWindowMessageA),
 	E(ReleaseCapture), E(ReleaseDC), E(ScreenToClient), E(SendMessageA), E(SetCapture),
 	E(SetClipboardData), E(SetCursor), E(SetCursorPos), E(SetFocus),
 	E(SetForegroundWindow), E(SetWindowPlacement), E(SetWindowPos), E(ShowCursor),
