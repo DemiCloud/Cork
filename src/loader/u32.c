@@ -50,6 +50,7 @@ struct wnd {
 	int visible, invalid;
 	unsigned id, hinst;
 	long userdata;
+	void *icon[2];		/* WM_SETICON small/big */
 	unsigned check;		/* stock Button BM_GETCHECK state */
 	long extra[8];		/* cbWndExtra bytes (first 32) */
 	struct { unsigned atom; char name[24]; void *data; } props[8];
@@ -666,6 +667,15 @@ STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp)
 		return 0;
 	}
 	switch (msg) {
+	case 0x80:	/* WM_SETICON */
+	case 0x7F:	/* WM_GETICON */
+		if (w) {
+			void *old = w->icon[wp ? 1 : 0];
+			if (msg == 0x80)
+				w->icon[wp ? 1 : 0] = (void *)lp;
+			return (long)old;
+		}
+		return 0;
 	case WM_NCCREATE:
 	case WM_ERASEBKGND:
 		return 1;
@@ -1115,10 +1125,143 @@ STD void *LoadCursorA(void *hinst, const char *name)
 	return (void *)(next_cursor += 4);
 }
 
+/* Real icons: COLORREF pixels, 0xff000000 = transparent (AND mask set). */
+struct icon { int w, h; unsigned px[]; };
+static struct icon *icons[16];
+
+extern STD void *HeapAlloc(void *, unsigned long, unsigned long);
+extern STD int HeapFree(void *, unsigned long, void *);
+
+static struct icon *real_icon(void *h)
+{
+	int i;
+	for (i = 0; i < 16; i++)
+		if (icons[i] && (void *)icons[i] == h)
+			return icons[i];
+	return 0;
+}
+
+/* Best RT_ICON of RT_GROUP_ICON `name` (prefers 32x32) as a new icon; 0 on failure. */
+static struct icon *icon_from_res(void *hinst, const char *name)
+{
+	void *r = FindResourceA(hinst, name, (const char *)14);
+	const unsigned char *g, *d, *pal, *xi, *am;
+	unsigned n, k, best = 0, hsz, bpp, ncol, xs, as, id;
+	int bs = 1 << 30, w, h, x, y;
+	struct icon *ic;
+	if (!r || !(g = LoadResource(hinst, r)))
+		return 0;
+	n = cur_le(g + 4, 2);
+	for (k = 0; k < n && k < 32; k++) {
+		const unsigned char *e = g + 6 + k * 14;
+		int ew = e[0] ? e[0] : 256, sc = ew > 32 ? ew - 32 + 1000 : 32 - ew;
+		if (sc < bs) { bs = sc; best = k; }
+	}
+	if (!n)
+		return 0;
+	id = cur_le(g + 6 + best * 14 + 12, 2);
+	r = FindResourceA(hinst, (const char *)id, (const char *)3);
+	if (!r || !(d = LoadResource(hinst, r)))
+		return 0;
+	hsz = cur_le(d, 4);
+	if (hsz < 40 || cur_le(d + 16, 4) != 0)
+		return 0;
+	w = (int)cur_le(d + 4, 4);
+	h = (int)cur_le(d + 8, 4) / 2;
+	bpp = cur_le(d + 14, 2);
+	if (w < 1 || h < 1 || w > 64 || h > 64 || (bpp != 1 && bpp != 4 && bpp != 8 && bpp != 24 && bpp != 32))
+		return 0;
+	ncol = 0;
+	if (bpp <= 8) {
+		ncol = cur_le(d + 32, 4);
+		if (!ncol || ncol > (1u << bpp))
+			ncol = 1u << bpp;
+	}
+	pal = d + hsz;
+	xi = pal + ncol * 4;
+	xs = ((w * bpp + 31) / 32) * 4;
+	as = ((w + 31) / 32) * 4;
+	am = xi + xs * h;
+	ic = HeapAlloc(0, 0, sizeof *ic + w * h * 4);
+	if (!ic)
+		return 0;
+	ic->w = w; ic->h = h;
+	for (y = 0; y < h; y++) {
+		const unsigned char *xr = xi + xs * (h - 1 - y);
+		const unsigned char *ar = am + as * (h - 1 - y);
+		for (x = 0; x < w; x++) {
+			const unsigned char *p;
+			unsigned c;
+			if (ar[x / 8] & (0x80 >> (x & 7))) {
+				ic->px[y * w + x] = 0xff000000u;
+				continue;
+			}
+			if (bpp <= 8) {
+				unsigned ix = bpp == 8 ? xr[x] : bpp == 4 ?
+					(xr[x / 2] >> (x & 1 ? 0 : 4)) & 15 :
+					(xr[x / 8] >> (7 - (x & 7))) & 1;
+				p = pal + (ix < ncol ? ix : 0) * 4;
+			} else
+				p = xr + x * (bpp / 8);
+			c = p[2] | p[1] << 8 | (unsigned)p[0] << 16;
+			ic->px[y * w + x] = c;
+		}
+	}
+	return ic;
+}
+
 STD void *LoadIconA(void *hinst, const char *name)
 {
-	(void)hinst; (void)name;
+	if (hinst && name) {
+		int i;
+		for (i = 0; i < 16 && icons[i]; i++)
+			;
+		if (i < 16) {
+			struct icon *ic = icon_from_res(hinst, name);
+			if (ic)
+				return icons[i] = ic;
+		}
+	}
 	return (void *)(next_icon += 4);
+}
+
+STD int DrawIconEx(void *hdc, int x, int y, void *hicon, int cx, int cy, unsigned step, void *br, unsigned fl)
+{
+	struct icon *ic = real_icon(hicon);
+	int px, py;
+	(void)cx; (void)cy; (void)step; (void)br; (void)fl;
+	if (!ic)
+		return 1;
+	for (py = 0; py < ic->h; py++)
+		for (px = 0; px < ic->w; ) {
+			unsigned c = ic->px[py * ic->w + px];
+			int e = px + 1;
+			if (c & 0xff000000u) {
+				px++;
+				continue;
+			}
+			while (e < ic->w && ic->px[py * ic->w + e] == c)
+				e++;
+			gdi_fill_dc(hdc, x + px, y + py, x + e, y + py + 1, c);
+			px = e;
+		}
+	return 1;
+}
+
+STD int DrawIcon(void *hdc, int x, int y, void *hicon)
+{
+	return DrawIconEx(hdc, x, y, hicon, 0, 0, 0, 0, 3);
+}
+
+STD int DestroyIcon(void *hicon)
+{
+	int i;
+	for (i = 0; i < 16; i++)
+		if (icons[i] && (void *)icons[i] == hicon) {
+			HeapFree(0, 0, icons[i]);
+			icons[i] = 0;
+		}
+	return 1;
 }
 
 STD void *CreateCursor(void *hinst, int xh, int yh, int w, int h, const void *a, const void *x)
@@ -2429,7 +2572,7 @@ const struct k32_entry u32_table[] = {
 	E(FindWindowA), E(GetActiveWindow), E(GetClientRect), E(GetCursorPos), E(GetDC),
 	E(GetDlgItem), E(GetFocus), E(GetKeyboardState), E(GetKeyState), E(GetMessageA),
 	E(GetSystemMetrics), E(GetWindowPlacement), E(GetWindowRect), E(InvalidateRect),
-	E(IsIconic), E(LoadCursorA), E(LoadIconA), E(MessageBoxA), E(MoveWindow),
+	E(IsIconic), E(LoadCursorA), E(LoadIconA), E(DrawIcon), E(DrawIconEx), E(DestroyIcon), E(MessageBoxA), E(MoveWindow),
 	E(OemToCharBuffA), E(OpenClipboard), E(PeekMessageA), E(RegisterClassA),
 	E(ReleaseCapture), E(ReleaseDC), E(ScreenToClient), E(SendMessageA), E(SetCapture),
 	E(SetClipboardData), E(SetCursor), E(SetCursorPos), E(SetFocus),
