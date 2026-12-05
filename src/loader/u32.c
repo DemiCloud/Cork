@@ -299,12 +299,19 @@ STD void CorkInjectScancode(unsigned scancode)
 	input_inject(scancode);
 }
 
+static unsigned last_msg_time;
+static struct point last_msg_pt;
+
 STD int PeekMessageA(struct msg *m, void *hwnd, unsigned lo, unsigned hi, unsigned flags)
 {
 	int r;
 
 	in_poll();
 	r = fetch(m, hwnd, lo, hi, flags & 1);
+	if (r && (flags & 1)) {
+		last_msg_time = GetTickCount();
+		last_msg_pt = cursor_pos;
+	}
 	if (!r) {
 		/* idle poll: let cooperative threads (music, mixer) run */
 		static unsigned idle;
@@ -323,8 +330,11 @@ STD int GetMessageA(struct msg *m, void *hwnd, unsigned lo, unsigned hi)
 {
 	for (;;) {
 		in_poll();
-		if (fetch(m, hwnd, lo, hi, 1))
+		if (fetch(m, hwnd, lo, hi, 1)) {
+			last_msg_time = GetTickCount();
+			last_msg_pt = cursor_pos;
 			break;
+		}
 		thr_yield();
 	}
 	return m->message != WM_QUIT;
@@ -2212,7 +2222,195 @@ STD void *GetNextDlgTabItem(void *hdlg, void *hctl, int prev)
 	return n;
 }
 
+/* ---- misc USER32 additions ---- */
+STD int CopyRect(struct rect *d, const struct rect *s)
+{
+	if (!d || !s)
+		return 0;
+	*d = *s;
+	return 1;
+}
+
+STD int IsRectEmpty(const struct rect *r)
+{
+	return !r || r->left >= r->right || r->top >= r->bottom;
+}
+
+STD int EqualRect(const struct rect *a, const struct rect *b)
+{
+	return a && b && a->left == b->left && a->top == b->top &&
+	       a->right == b->right && a->bottom == b->bottom;
+}
+
+STD int InflateRect(struct rect *r, long dx, long dy)
+{
+	if (!r)
+		return 0;
+	r->left -= dx; r->right += dx; r->top -= dy; r->bottom += dy;
+	return 1;
+}
+
+STD int UnionRect(struct rect *d, const struct rect *a, const struct rect *b)
+{
+	struct rect t;
+	int ea = IsRectEmpty(a), eb = IsRectEmpty(b);
+	if (ea && eb) {
+		d->left = d->top = d->right = d->bottom = 0;
+		return 0;
+	}
+	if (ea) { *d = *b; return 1; }
+	if (eb) { *d = *a; return 1; }
+	t.left = a->left < b->left ? a->left : b->left;
+	t.top = a->top < b->top ? a->top : b->top;
+	t.right = a->right > b->right ? a->right : b->right;
+	t.bottom = a->bottom > b->bottom ? a->bottom : b->bottom;
+	*d = t;
+	return 1;
+}
+
+STD unsigned GetDoubleClickTime(void) { return 500; }
+
+STD long GetMessageTime(void) { return (long)last_msg_time; }
+
+STD unsigned long GetMessagePos(void)
+{
+	return ((unsigned long)last_msg_pt.x & 0xFFFF) | ((unsigned long)last_msg_pt.y << 16);
+}
+
+STD void *WindowFromPoint(long x, long y)
+{
+	int i;
+	for (i = NWIN - 1; i >= 0; i--) {
+		struct wnd *c = &wins[i];
+		if (c->used && IsWindowVisible(c) && x >= c->rect.left && x < c->rect.right &&
+		    y >= c->rect.top && y < c->rect.bottom)
+			return c;
+	}
+	return 0;
+}
+
+static struct rect clip_rect;
+static int clip_on;
+
+STD int ClipCursor(const struct rect *r)
+{
+	clip_on = r != 0;
+	if (r)
+		clip_rect = *r;
+	return 1;
+}
+
+STD short GetAsyncKeyState(int vk)
+{
+	return GetKeyState(vk) & (short)0x8000;
+}
+
+STD unsigned MapVirtualKeyA(unsigned code, unsigned type)
+{
+	if (type == 2) {	/* VK -> char (unshifted) */
+		if (code >= '0' && code <= '9')
+			return code;
+		if (code >= 'A' && code <= 'Z')
+			return code;
+		if (code == 0x20)
+			return ' ';
+		return 0;
+	}
+	if (type == 0) {	/* VK -> set-1 scancode */
+		static const unsigned char row[3][10] = {
+			{ 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19 },	/* QWERTYUIOP */
+			{ 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0 },	/* ASDFGHJKL */
+			{ 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0, 0, 0 }		/* ZXCVBNM */
+		};
+		static const char *const rows[3] = { "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
+		int r, c;
+		if (code >= '1' && code <= '9')
+			return code - '1' + 2;
+		if (code == '0')
+			return 0x0B;
+		for (r = 0; r < 3; r++)
+			for (c = 0; rows[r][c]; c++)
+				if (rows[r][c] == (char)code)
+					return row[r][c];
+		switch (code) {
+		case 0x1B: return 0x01;
+		case 0x08: return 0x0E;
+		case 0x09: return 0x0F;
+		case 0x0D: return 0x1C;
+		case 0x20: return 0x39;
+		case 0x10: return 0x2A;
+		case 0x11: return 0x1D;
+		case 0x12: return 0x38;
+		case 0x70: case 0x71: case 0x72: case 0x73: case 0x74:
+		case 0x75: case 0x76: case 0x77: case 0x78: case 0x79:
+			return code - 0x70 + 0x3B;
+		}
+	}
+	return 0;
+}
+
+STD int ValidateRect(void *hwnd, const struct rect *r)
+{
+	struct wnd *w = W(hwnd);
+	struct rect c;
+	if (!w)
+		return 0;
+	if (!r || (GetClientRect(hwnd, &c), r->left <= c.left && r->top <= c.top &&
+	           r->right >= c.right && r->bottom >= c.bottom))
+		w->invalid = 0;
+	return 1;
+}
+
+STD int GetUpdateRect(void *hwnd, struct rect *r, int erase)
+{
+	struct wnd *w = W(hwnd);
+	(void)erase;
+	if (!w)
+		return 0;
+	if (w->invalid) {
+		if (r)
+			GetClientRect(hwnd, r);
+		return 1;
+	}
+	if (r)
+		r->left = r->top = r->right = r->bottom = 0;
+	return 0;
+}
+
+STD int ScrollWindow(void *hwnd, long dx, long dy, const struct rect *r, const struct rect *clip)
+{
+	(void)dx; (void)dy; (void)r; (void)clip;
+	if (!W(hwnd))
+		return 0;
+	((struct wnd *)hwnd)->invalid = 1;
+	return 1;
+}
+
+STD int EnumWindows(int (STD *cb)(void *, long), long lp)
+{
+	int i;
+	for (i = NWIN - 1; i >= 0; i--)
+		if (wins[i].used && !wins[i].parent && wins[i].visible &&
+		    !cb(&wins[i], lp))
+			break;
+	return 1;
+}
+
+STD void *SetParent(void *hwnd, void *parent)
+{
+	struct wnd *w = W(hwnd), *old;
+	if (!w)
+		return 0;
+	old = w->parent;
+	w->parent = (parent && parent != DESKTOP) ? W(parent) : 0;
+	return old;
+}
+
 const struct k32_entry u32_table[] = {
+	E(CopyRect), E(IsRectEmpty), E(EqualRect), E(InflateRect), E(UnionRect),
+	E(GetDoubleClickTime), E(GetMessageTime), E(GetMessagePos), E(WindowFromPoint),
+	E(ClipCursor), E(GetAsyncKeyState), E(MapVirtualKeyA), E(ValidateRect),
+	E(GetUpdateRect), E(ScrollWindow), E(EnumWindows), E(SetParent),
 	E(AdjustWindowRectEx), E(CallWindowProcA), E(DefDlgProcA), E(DrawEdge), E(DrawFocusRect),
 	E(DrawTextA), E(EnableWindow), E(FindWindowExA), E(GetClassInfoA), E(GetClassLongA),
 	E(SetClassLongA), E(GetClassNameA), E(GetDesktopWindow), E(GetDlgCtrlID),
