@@ -542,6 +542,12 @@ STD unsigned WaitForSingleObject(void *h, unsigned ms)
 	return WaitForMultipleObjects(1, &h, 0, ms);
 }
 
+STD unsigned WaitForSingleObjectEx(void *h, unsigned ms, int alertable)
+{
+	(void)alertable;
+	return WaitForSingleObject(h, ms);
+}
+
 STD void Sleep(unsigned ms)
 {
 	unsigned start;
@@ -680,6 +686,7 @@ const struct k32_entry k32_thread_table[] = {
 	{ "ReleaseMutex", (void *)ReleaseMutex },
 	{ "ReleaseSemaphore", (void *)ReleaseSemaphore },
 	{ "WaitForSingleObject", (void *)WaitForSingleObject },
+	{ "WaitForSingleObjectEx", (void *)WaitForSingleObjectEx },
 	{ "WaitForMultipleObjects", (void *)WaitForMultipleObjects },
 	{ "Sleep", (void *)Sleep },
 	{ "GetTickCount", (void *)GetTickCount },

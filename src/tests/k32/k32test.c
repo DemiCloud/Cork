@@ -148,6 +148,15 @@ API(unsigned long) GetTimeZoneInformation(void *);
 #define C1_DIGIT 4
 #define C1_SPACE 8
 
+API(unsigned long) WaitForSingleObjectEx(HANDLE, unsigned long, int);
+API(int) SetConsoleCtrlHandler(void *, int);
+API(HANDLE) LocalAlloc(unsigned, unsigned long);
+API(void *) LocalLock(HANDLE);
+API(int) LocalUnlock(HANDLE);
+API(unsigned) LocalSize(HANDLE);
+API(HANDLE) LocalReAlloc(HANDLE, unsigned long, unsigned);
+API(HANDLE) LocalHandle(const void *);
+API(HANDLE) LocalFree(HANDLE);
 static int failed;
 
 static void out(const char *s)
@@ -1404,6 +1413,36 @@ static int t_sync(void)
 	return cnt[2] == 2;
 }
 
+static int t_local(void)
+{
+	HANDLE ev = CreateEventA(0, 1, 1, 0), h;
+	unsigned char *p;
+	int i;
+
+	if (WaitForSingleObjectEx(ev, 0, 1) != 0 || !SetConsoleCtrlHandler(0, 1))
+		return 0;
+	h = LocalAlloc(0x40, 16);
+	if (!h || !(p = LocalLock(h)) || LocalHandle(p) != h || LocalSize(h) < 16)
+		return 0;
+	for (i = 0; i < 16; i++)
+		if (p[i])
+			return 0;
+	for (i = 0; i < 16; i++)
+		p[i] = (unsigned char)(i + 1);
+	LocalUnlock(h);
+	h = LocalReAlloc(h, 64, 0x42);
+	if (!h || LocalSize(h) < 64)
+		return 0;
+	p = LocalLock(h);
+	for (i = 0; i < 16; i++)
+		if (p[i] != i + 1)
+			return 0;
+	for (i = 16; i < 64; i++)
+		if (p[i])
+			return 0;
+	return LocalFree(h) == 0;
+}
+
 void __stdcall start(void)
 {
 	report("heap", t_heap());
@@ -1444,6 +1483,7 @@ void __stdcall start(void)
 	report("process", t_process());
 	report("thread", t_thread());
 	report("sync", t_sync());
+	report("local", t_local());
 	if (!failed)
 		out("K32 ALL OK\r\n");
 	ExitProcess(failed);

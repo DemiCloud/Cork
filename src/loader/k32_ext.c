@@ -817,6 +817,31 @@ STD void *LocalFree(void *h)
 	return GlobalFree(h);
 }
 
+STD void *HeapReAlloc(void *h, unsigned long flags, void *p, unsigned long n);
+STD unsigned long HeapSize(void *h, unsigned long flags, void *p);
+
+/* LMEM_MOVEABLE is treated as fixed: the handle is the pointer. */
+STD void *LocalLock(void *h) { return h; }
+STD int LocalUnlock(void *h) { (void)h; return 0; }
+STD void *LocalHandle(void *p) { return p; }
+STD unsigned LocalSize(void *h) { return h ? (unsigned)HeapSize(0, 0, h) : 0; }
+
+STD void *LocalReAlloc(void *h, unsigned long n, unsigned flags)
+{
+	if (!h)
+		return 0;
+	if (flags & 0x80)	/* LMEM_MODIFY */
+		return h;
+	return HeapReAlloc(0, (flags & 0x40) ? 8 : 0, h, n);
+}
+
+STD int SetConsoleCtrlHandler(void *fn, int add)
+{
+	(void)fn;
+	(void)add;
+	return 1;
+}
+
 STD int QueryPerformanceFrequency(unsigned long long *f)
 {
 	*f = 1193182;
@@ -937,6 +962,12 @@ const struct k32_entry k32_ext_table[] = {
 	{ "GetTempFileNameA", (void *)GetTempFileNameA },
 	{ "LocalAlloc", (void *)LocalAlloc },
 	{ "LocalFree", (void *)LocalFree },
+	{ "LocalLock", (void *)LocalLock },
+	{ "LocalUnlock", (void *)LocalUnlock },
+	{ "LocalHandle", (void *)LocalHandle },
+	{ "LocalSize", (void *)LocalSize },
+	{ "LocalReAlloc", (void *)LocalReAlloc },
+	{ "SetConsoleCtrlHandler", (void *)SetConsoleCtrlHandler },
 	{ "QueryPerformanceFrequency", (void *)QueryPerformanceFrequency },
 	{ "QueryPerformanceCounter", (void *)QueryPerformanceCounter },
 	{ "DuplicateHandle", (void *)DuplicateHandle },
