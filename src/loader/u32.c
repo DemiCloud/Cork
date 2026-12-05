@@ -225,7 +225,20 @@ static void in_poll(void)
 
 void *u32_key_target(void)
 {
-	return focus_w ? (void *)focus_w : (void *)active_w;
+	unsigned i;
+	struct wnd *any = 0;
+	if (focus_w)
+		return focus_w;
+	if (active_w)
+		return active_w;
+	for (i = 0; i < NWIN; i++)	/* nothing active: the first top-level window, visible preferred */
+		if (wins[i].used && !wins[i].parent && !(wins[i].style & 0x40000000)) {
+			if (wins[i].visible)
+				return &wins[i];
+			if (!any)
+				any = &wins[i];
+		}
+	return any;
 }
 
 /* Window for a mouse event at screen (x, y); returns client coordinates. */
@@ -512,6 +525,15 @@ STD int DestroyWindow(void *hwnd)
 	if (active_w == w) active_w = 0;
 	if (capture_w == w) capture_w = 0;
 	w->used = 0;
+	if (!active_w && !w->parent) {	/* activation passes to another visible top-level window */
+		unsigned i;
+		for (i = 0; i < NWIN; i++)
+			if (wins[i].used && wins[i].visible && !wins[i].parent &&
+			    !(wins[i].style & 0x40000000)) {
+				active_w = &wins[i];
+				break;
+			}
+	}
 	return 1;
 }
 
