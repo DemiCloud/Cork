@@ -1260,7 +1260,7 @@ int gdi_brush_rgb(void *h, unsigned *rgb)
 	if ((unsigned)h < 0x1000)
 		return 0;
 	if (o->type == OT_BRUSH) {
-		*rgb = ((struct brush *)h)->rgb;
+		*rgb = cr_rgb(((struct brush *)h)->rgb);
 		return 1;
 	}
 	if (o->type == OT_STOCK && o - stock <= 4) {
@@ -1299,7 +1299,7 @@ static int pen_rgb(const struct dc *d, unsigned *rgb)
 		const struct pen *p = d->pen;
 		if (p->style == 5)
 			return 0;
-		*rgb = p->rgb;
+		*rgb = cr_rgb(p->rgb);
 		return 1;
 	}
 	if (o - stock == 8)

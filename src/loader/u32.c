@@ -517,7 +517,8 @@ STD unsigned GetSysColor(int i);
 static int brush_color(void *h, unsigned *rgb)
 {
 	if ((unsigned)h >= 1 && (unsigned)h <= 31) {
-		*rgb = GetSysColor((int)(unsigned)h - 1);
+		unsigned c = GetSysColor((int)(unsigned)h - 1);
+		*rgb = (c & 255) << 16 | (c & 0xFF00) | (c >> 16 & 255);	/* COLORREF -> 0xRRGGBB */
 		return 1;
 	}
 	return gdi_brush_rgb(h, rgb);
