@@ -43,6 +43,16 @@ struct pal {
 	struct gdi_rgbquad e[256];	/* b,g,r,flags; r/g/b order of PALETTEENTRY converted */
 };
 
+struct point { long x, y; };
+struct rect { long l, t, r, b; };
+
+struct dcstate {
+	void *brush, *pen, *font;
+	int mapmode, rop2, bkmode, textalign, hasclip;
+	unsigned textcolor, bkcolor;
+	struct rect clip;
+};
+
 struct dc {
 	struct obj o;
 	int mem, is_screen;
@@ -52,10 +62,10 @@ struct dc {
 	int mapmode;
 	unsigned textcolor, bkcolor;	/* COLORREF */
 	int bkmode, textalign, curx, cury;
+	int rop2, hasclip, nsaved;	/* rop2 0 = default R2_COPYPEN */
+	struct rect clip;
+	struct dcstate saved[8];
 };
-
-struct point { long x, y; };
-struct rect { long l, t, r, b; };
 
 struct rgn {
 	struct obj o;
@@ -1344,6 +1354,155 @@ STD unsigned SetBkColor(void *hdc, unsigned c)
 	return p;
 }
 
+STD unsigned GetTextColor(void *hdc)
+{
+	struct dc *d = DCOF(hdc);
+	return d ? d->textcolor : 0xFFFFFFFF;
+}
+
+STD unsigned GetBkColor(void *hdc)
+{
+	struct dc *d = DCOF(hdc);
+	return d ? d->bkcolor : 0xFFFFFFFF;
+}
+
+STD int SetROP2(void *hdc, int m)
+{
+	struct dc *d = DCOF(hdc);
+	int p;
+	if (!d || m < 1 || m > 16)
+		return 0;
+	p = d->rop2 ? d->rop2 : 13;	/* R2_COPYPEN */
+	d->rop2 = m;
+	return p;
+}
+
+STD int SaveDC(void *hdc)
+{
+	struct dc *d = DCOF(hdc);
+	struct dcstate *s;
+	if (!d || d->nsaved >= 8)
+		return 0;
+	s = &d->saved[d->nsaved++];
+	s->brush = d->brush;
+	s->pen = d->pen;
+	s->font = d->font;
+	s->mapmode = d->mapmode;
+	s->rop2 = d->rop2;
+	s->bkmode = d->bkmode;
+	s->textalign = d->textalign;
+	s->hasclip = d->hasclip;
+	s->textcolor = d->textcolor;
+	s->bkcolor = d->bkcolor;
+	s->clip = d->clip;
+	return d->nsaved;
+}
+
+STD int RestoreDC(void *hdc, int n)
+{
+	struct dc *d = DCOF(hdc);
+	struct dcstate *s;
+	int level;
+	if (!d)
+		return 0;
+	level = n < 0 ? d->nsaved + n + 1 : n;
+	if (level < 1 || level > d->nsaved)
+		return 0;
+	s = &d->saved[level - 1];
+	d->brush = s->brush;
+	d->pen = s->pen;
+	d->font = s->font;
+	d->mapmode = s->mapmode;
+	d->rop2 = s->rop2;
+	d->bkmode = s->bkmode;
+	d->textalign = s->textalign;
+	d->hasclip = s->hasclip;
+	d->textcolor = s->textcolor;
+	d->bkcolor = s->bkcolor;
+	d->clip = s->clip;
+	d->nsaved = level - 1;
+	return 1;
+}
+
+static void dc_bounds(struct dc *d, struct rect *r)
+{
+	r->l = r->t = 0;
+	r->r = d->bmp ? (long)d->bmp->w : SCR_W;
+	r->b = d->bmp ? (long)d->bmp->h : SCR_H;
+}
+
+static int clip_type(struct dc *d)
+{
+	return d->clip.l >= d->clip.r || d->clip.t >= d->clip.b ? 1 : 2;
+}
+
+STD int IntersectClipRect(void *hdc, int l, int t, int r, int b)
+{
+	struct dc *d = DCOF(hdc);
+	if (!d)
+		return 0;
+	if (!d->hasclip) {
+		dc_bounds(d, &d->clip);
+		d->hasclip = 1;
+	}
+	if (l > d->clip.l)
+		d->clip.l = l;
+	if (t > d->clip.t)
+		d->clip.t = t;
+	if (r < d->clip.r)
+		d->clip.r = r;
+	if (b < d->clip.b)
+		d->clip.b = b;
+	if (d->clip.r < d->clip.l)
+		d->clip.r = d->clip.l;
+	if (d->clip.b < d->clip.t)
+		d->clip.b = d->clip.t;
+	return clip_type(d);
+}
+
+STD int SelectClipRgn(void *hdc, void *hrgn)
+{
+	struct dc *d = DCOF(hdc);
+	struct rgn *g = hrgn ? chk(hrgn, OT_RGN) : 0;
+	int i;
+	if (!d || (hrgn && !g))
+		return 0;
+	if (!g) {
+		d->hasclip = 0;
+		return 2;
+	}
+	d->hasclip = 1;
+	d->clip.l = d->clip.t = d->clip.r = d->clip.b = 0;
+	for (i = 0; i < g->n; i++) {
+		if (i == 0)
+			d->clip = g->r[0];
+		else {
+			if (g->r[i].l < d->clip.l)
+				d->clip.l = g->r[i].l;
+			if (g->r[i].t < d->clip.t)
+				d->clip.t = g->r[i].t;
+			if (g->r[i].r > d->clip.r)
+				d->clip.r = g->r[i].r;
+			if (g->r[i].b > d->clip.b)
+				d->clip.b = g->r[i].b;
+		}
+	}
+	return clip_type(d);
+}
+
+STD int GetClipBox(void *hdc, struct rect *r)
+{
+	struct dc *d = DCOF(hdc);
+	if (!d || !r)
+		return 0;
+	if (d->hasclip) {
+		*r = d->clip;
+		return clip_type(d);
+	}
+	dc_bounds(d, r);
+	return 2;
+}
+
 STD int SetBkMode(void *hdc, int m)
 {
 	struct dc *d = DCOF(hdc);
@@ -1814,6 +1973,6 @@ const struct k32_entry gdi_table[] = {
 	E(CorkVbeReadPixel), E(CorkVbeStatus), E(DPtoLP), E(SetDIBits), E(LPtoDP), E(CreateDIBSection), E(PtInRegion), E(GetDeviceCaps),
 	E(GetMapMode), E(GetStockObject), E(CreateSolidBrush), E(CreatePen), E(CreateBrushIndirect), E(LineTo), E(Ellipse), E(CreatePatternBrush), E(CreateBitmap), E(RealizePalette), E(SelectObject),
 	E(SelectPalette), E(SetDIBitsToDevice), E(SetMapMode), E(UnrealizeObject),
-	E(CombineRgn), E(CreateFontA), E(CreateFontIndirectA), E(CreateRectRgn), E(ExtTextOutA), E(GdiFlush), E(GetCharABCWidthsA), E(GetCurrentObject), E(GetCurrentPositionEx), E(GetDIBits), E(GetObjectA), E(GetPaletteEntries), E(GetRegionData), E(GetSystemPaletteEntries), E(GetTextExtentExPointA), E(GetTextExtentPoint32A), E(GetTextMetricsA), E(MoveToEx), E(Rectangle), E(RectInRegion), E(SetBkColor), E(SetBkMode), E(SetPaletteEntries), E(SetTextAlign), E(SetTextColor), E(TextOutA),
+	E(CombineRgn), E(CreateFontA), E(CreateFontIndirectA), E(CreateRectRgn), E(ExtTextOutA), E(GdiFlush), E(GetCharABCWidthsA), E(GetCurrentObject), E(GetCurrentPositionEx), E(GetDIBits), E(GetObjectA), E(GetPaletteEntries), E(GetRegionData), E(GetSystemPaletteEntries), E(GetTextExtentExPointA), E(GetTextExtentPoint32A), E(GetTextMetricsA), E(MoveToEx), E(Rectangle), E(RectInRegion), E(SetBkColor), E(SetBkMode), E(GetBkColor), E(GetTextColor), E(SetROP2), E(SaveDC), E(RestoreDC), E(IntersectClipRect), E(SelectClipRgn), E(GetClipBox), E(SetPaletteEntries), E(SetTextAlign), E(SetTextColor), E(TextOutA),
 	{ 0, 0 }
 };

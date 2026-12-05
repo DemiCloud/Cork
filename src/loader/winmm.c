@@ -1013,6 +1013,33 @@ static int word_is(const char *s, const char *w)
 	return *s == 0 || *s == ' ' || *s == '\t';
 }
 
+STD unsigned mciSendCommandA(unsigned id, unsigned msg, unsigned flags, unsigned param)
+{
+	(void)id; (void)msg; (void)flags; (void)param;
+	return MCIERR_INVALID_DEVICE_ID;
+}
+
+STD int PlaySoundA(const char *name, void *hmod, unsigned flags)
+{
+	(void)name; (void)hmod; (void)flags;
+	return 1;
+}
+
+STD int sndPlaySoundA(const char *name, unsigned flags)
+{
+	(void)name; (void)flags;
+	return 1;
+}
+
+STD unsigned timeGetDevCaps(unsigned *caps, unsigned size)
+{
+	if (!caps || size < 8)
+		return MMSYSERR_INVALPARAM;
+	caps[0] = 1;		/* wPeriodMin */
+	caps[1] = 1000000;	/* wPeriodMax */
+	return MMSYSERR_NOERROR;
+}
+
 STD unsigned mciSendStringA(const char *cmd, char *ret, unsigned len, void *hwnd)
 {
 	static const char *const verbs[] = {
@@ -1101,7 +1128,7 @@ const struct k32_entry winmm_table[] = {
 	E(waveInOpen),
 	E(waveInStart),
 	E(waveInStop),
-	E(mciGetErrorStringA), E(mciSendStringA), E(midiOutGetErrorTextA),
+	E(mciGetErrorStringA), E(mciSendCommandA), E(PlaySoundA), E(sndPlaySoundA), E(timeGetDevCaps), E(mciSendStringA), E(midiOutGetErrorTextA),
 	E(midiOutPrepareHeader), E(midiOutSetVolume), E(midiOutShortMsg),
 	E(midiOutUnprepareHeader), E(midiStreamClose), E(midiStreamOpen),
 	E(midiStreamOut), E(midiStreamPause), E(midiStreamProperty),
