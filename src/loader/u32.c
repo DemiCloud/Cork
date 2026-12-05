@@ -245,7 +245,7 @@ void *u32_key_target(void)
 int u32_wants_dblclk(void *hwnd)
 {
 	struct wnd *w = hwnd;
-	return w && w->cls && (w->cls->style & 0x8);
+	return w && w->cls && ((w->cls->style & 0x8) || ci_eq(w->cls->name, "Button"));
 }
 
 /* Window for a mouse event at screen (x, y); returns client coordinates. */
@@ -601,6 +601,8 @@ STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp)
 			if (focus_w != w)
 				SetFocus(w);
 			capture_w = w;
+			if (msg == 0x203 && (w->style & 0x4000))	/* BS_NOTIFY: BN_DOUBLECLICKED */
+				SendMessageA(w->parent, 0x111, (w->id & 0xffff) | (5u << 16), (long)w);
 		} else if (capture_w == w) {
 			struct point o;
 			long cw, ch, x = (short)(lp & 0xffff), y = (short)((lp >> 16) & 0xffff);
