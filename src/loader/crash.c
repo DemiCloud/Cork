@@ -198,6 +198,31 @@ static void write_file(const char *path)
 
 /* Print the dump, write it to CORKCRSH.TXT (cwd, then C:\: the cwd may be a
  * read-only archive) and exit with code 3. */
+/* Interactive runs close the window the moment we exit, so the dump is never
+ * seen: after a guard hit keep it on screen until a key or ~30 s. */
+static void wait_key(void)
+{
+	struct dosregs r;
+	unsigned t0, s, n;
+	r.ax = 0x2c00;
+	dos_call(&r);
+	t0 = (r.dx >> 8) & 0xff;
+	for (;;) {
+		r.ax = 0x0b00;
+		dos_call(&r);
+		if ((r.ax & 0xff) == 0xff)
+			break;
+		r.ax = 0x2c00;
+		dos_call(&r);
+		s = (r.dx >> 8) & 0xff;
+		n = (s + 60 - t0) % 60;
+		if (n >= 30)
+			break;
+	}
+}
+
+static int pause_exit;
+
 static void finish(void) __attribute__((noreturn));
 static void finish(void)
 {
@@ -206,6 +231,8 @@ static void finish(void)
 	dos_puts(buf);
 	write_file("CORKCRSH.TXT");
 	write_file("C:\\CORKCRSH.TXT");
+	if (pause_exit)
+		wait_key();
 	dos_exit(3);
 	for (;;)
 		;
@@ -241,6 +268,7 @@ void crash_guard(const char *what, unsigned addr, const unsigned char *was,
 	str(" SS0="); hex(guard_ss0, 4);
 	nl();
 	dump_tail();
+	pause_exit = 1;
 	finish();
 }
 
