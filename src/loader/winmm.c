@@ -1057,8 +1057,50 @@ STD int mciGetErrorStringA(unsigned err, char *buf, unsigned len)
 	return 1;
 }
 
+/* no joystick, aux, MIDI-out, mixer or wave-in devices */
+STD unsigned joyGetNumDevs(void) { return 0; }
+STD unsigned auxGetNumDevs(void) { return 0; }
+STD unsigned joyGetDevCapsA(unsigned id, void *caps, unsigned size) { (void)id; (void)caps; (void)size; return MMSYSERR_NODRIVER; }
+STD unsigned joyGetPos(unsigned id, void *info) { (void)id; (void)info; return 167; /* JOYERR_UNPLUGGED */ }
+STD unsigned joyGetPosEx(unsigned id, void *info) { (void)id; (void)info; return 167; }
+STD unsigned auxGetDevCapsA(unsigned id, void *caps, unsigned size) { (void)id; (void)caps; (void)size; return MMSYSERR_BADDEVICEID; }
+STD unsigned midiOutOpen(void **ph, unsigned dev, unsigned cb, unsigned inst, unsigned flags) { (void)ph; (void)dev; (void)cb; (void)inst; (void)flags; return MMSYSERR_NODRIVER; }
+STD unsigned mixerOpen(void **ph, unsigned id, unsigned cb, unsigned inst, unsigned flags) { (void)ph; (void)id; (void)cb; (void)inst; (void)flags; return MMSYSERR_NODRIVER; }
+STD unsigned waveInOpen(void **ph, unsigned dev, const void *fmt, unsigned cb, unsigned inst, unsigned flags) { (void)ph; (void)dev; (void)fmt; (void)cb; (void)inst; (void)flags; return MMSYSERR_NODRIVER; }
+STD unsigned midiOutClose(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
+STD unsigned midiOutLongMsg(void *h, void *hdr, unsigned size) { (void)h; (void)hdr; (void)size; return MMSYSERR_INVALHANDLE; }
+STD unsigned mixerClose(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
+STD unsigned mixerGetDevCapsA(unsigned id, void *caps, unsigned size) { (void)id; (void)caps; (void)size; return MMSYSERR_INVALHANDLE; }
+STD unsigned mixerGetLineInfoA(void *h, void *li, unsigned flags) { (void)h; (void)li; (void)flags; return MMSYSERR_INVALHANDLE; }
+STD unsigned mixerGetLineControlsA(void *h, void *lc, unsigned flags) { (void)h; (void)lc; (void)flags; return MMSYSERR_INVALHANDLE; }
+STD unsigned mixerGetControlDetailsA(void *h, void *cd, unsigned flags) { (void)h; (void)cd; (void)flags; return MMSYSERR_INVALHANDLE; }
+STD unsigned mixerSetControlDetailsA(void *h, void *cd, unsigned flags) { (void)h; (void)cd; (void)flags; return MMSYSERR_INVALHANDLE; }
+STD unsigned waveInClose(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
+STD unsigned waveInStart(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
+STD unsigned waveInStop(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
+
 #define E(n) { #n, (void *)n }
 const struct k32_entry winmm_table[] = {
+	E(auxGetDevCapsA),
+	E(auxGetNumDevs),
+	E(joyGetDevCapsA),
+	E(joyGetNumDevs),
+	E(joyGetPos),
+	E(joyGetPosEx),
+	E(midiOutClose),
+	E(midiOutLongMsg),
+	E(midiOutOpen),
+	E(mixerClose),
+	E(mixerGetControlDetailsA),
+	E(mixerGetDevCapsA),
+	E(mixerGetLineControlsA),
+	E(mixerGetLineInfoA),
+	E(mixerOpen),
+	E(mixerSetControlDetailsA),
+	E(waveInClose),
+	E(waveInOpen),
+	E(waveInStart),
+	E(waveInStop),
 	E(mciGetErrorStringA), E(mciSendStringA), E(midiOutGetErrorTextA),
 	E(midiOutPrepareHeader), E(midiOutSetVolume), E(midiOutShortMsg),
 	E(midiOutUnprepareHeader), E(midiStreamClose), E(midiStreamOpen),
