@@ -282,6 +282,11 @@ static struct surf *surf_new(struct dd *dd, int w, int h, int caps)
 static HR STD surf_qi(struct surf *s, const void *iid, void **out)
 {
 	TR("surf_qi");
+	if (trace_on) {
+		dos_puts(" iid ");
+		put_hex(*(const unsigned *)iid);
+		dos_puts("\r\n");
+	}
 	/* IDirectDrawSurface, ...2, ...3 share one vtable. */
 	if (guid_is(iid, 0x6C14DB81, 0xA733, 0x11CE, 0xA5) || guid_is(iid, 0x57805885, 0x6EEC, 0x11CF, 0x94) ||
 	    guid_is(iid, 0xDA044E00, 0x69B2, 0x11D0, 0xA1)) {
@@ -451,10 +456,20 @@ static HR blt_clipped(struct surf *d, const int *dr, struct surf *src, const int
 
 static HR STD surf_blt(struct surf *d, const int *dr, struct surf *src, const int *sr, unsigned flags, const unsigned *fx)
 {
+	HR hr;
 	TR("surf_blt");
 	if (flags & BLT_COLORFILL)
-		return blt_clipped(d, dr, 0, 0, 0, 1, fx ? fx[20] : 0);
-	return blt_clipped(d, dr, src, sr, (flags & BLT_KEYSRC) != 0, 0, 0);
+		hr = blt_clipped(d, dr, 0, 0, 0, 1, fx ? fx[20] : 0);
+	else
+		hr = blt_clipped(d, dr, src, sr, (flags & BLT_KEYSRC) != 0, 0, 0);
+	if (trace_on) {
+		dos_puts(" flags ");
+		put_hex(flags);
+		dos_puts(" hr ");
+		put_hex((unsigned)hr);
+		dos_puts("\r\n");
+	}
+	return hr;
 }
 static HR STD surf_bltfast(struct surf *d, int x, int y, struct surf *src, const int *sr, unsigned flags)
 {
@@ -551,7 +566,14 @@ static HR STD surf_getdesc(struct surf *s, unsigned *d) { TR("surf_getdesc"); fi
 static HR STD surf_lock(struct surf *s, const int *r, unsigned *d, unsigned flags, void *ev)
 {
 	TR("surf_lock");
-	(void)flags; (void)ev;
+	if (trace_on) {
+		dos_puts(" flags ");
+		put_hex(flags);
+		dos_puts(" r ");
+		put_hex((unsigned)r);
+		dos_puts("\r\n");
+	}
+	(void)ev;
 	s->locked = 1;
 	fill_desc(s, d);
 	if (r)

@@ -425,6 +425,7 @@ STD unsigned RegisterClassA(const unsigned *wc)
 
 STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp);
 STD void *SetFocus(void *hwnd);
+static void activate_top(struct wnd *w);
 static struct wclass *find_class(const char *name)
 {
 	unsigned i;
@@ -506,6 +507,11 @@ STD void *CreateWindowExA(unsigned exstyle, const char *cname, const char *title
 		active_w = w;
 	if (!focus_w && !w->parent)
 		focus_w = w;
+	if (w->visible) {	/* WS_VISIBLE at creation: Windows shows and activates it now */
+		w->proc(w, WM_SHOWWINDOW, 1, 0);
+		if (W(w))
+			activate_top(w);
+	}
 	return w;
 }
 
@@ -712,6 +718,31 @@ STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp)
 	return 0;
 }
 
+/* A top-level window became visible: activate the app/window and focus it. */
+static void activate_top(struct wnd *w)
+{
+	if ((w->style & 0x40000000) || (w->style & 0x08000000))
+		return;
+	static int app_active;
+	active_w = w;
+	if (!app_active) {	/* first top-level shown: the app becomes active */
+		app_active = 1;
+		w->proc(w, 0x1c, 1, 0);	/* WM_ACTIVATEAPP */
+	}
+	w->proc(w, 0x6, 1, 0);	/* WM_ACTIVATE */
+	if (W(w)) {	/* focus the first tab stop, as DefDlgProc does */
+		struct wnd *t = w;
+		unsigned i;
+		for (i = 0; i < NWIN; i++)
+			if (wins[i].used && wins[i].parent == w && wins[i].visible &&
+			    (wins[i].style & 0x10000) && !(wins[i].style & 0x08000000)) {
+				t = &wins[i];
+				break;
+			}
+		SetFocus(t);
+	}
+}
+
 STD int ShowWindow(void *hwnd, int cmd)
 {
 	struct wnd *w = W(hwnd);
@@ -729,26 +760,8 @@ STD int ShowWindow(void *hwnd, int cmd)
 	}
 	if (now != was)
 		w->proc(w, WM_SHOWWINDOW, now, 0);
-	if (now && !was && !(w->style & 0x40000000) && !(w->style & 0x08000000)) {	/* shown top-level: activate */
-		static int app_active;
-		active_w = w;
-		if (!app_active) {	/* first top-level shown: the app becomes active */
-			app_active = 1;
-			w->proc(w, 0x1c, 1, 0);	/* WM_ACTIVATEAPP */
-		}
-		w->proc(w, 0x6, 1, 0);	/* WM_ACTIVATE */
-		if (W(w)) {	/* focus the first tab stop, as DefDlgProc does */
-			struct wnd *t = w;
-			unsigned i;
-			for (i = 0; i < NWIN; i++)
-				if (wins[i].used && wins[i].parent == w && wins[i].visible &&
-				    (wins[i].style & 0x10000) && !(wins[i].style & 0x08000000)) {
-					t = &wins[i];
-					break;
-				}
-			SetFocus(t);
-		}
-	}
+	if (now && !was)
+		activate_top(w);
 	return was;
 }
 

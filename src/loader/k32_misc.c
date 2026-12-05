@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* KERNEL32 misc functions. */
 #include "k32.h"
+#include "trace.h"
+#include "dos.h"
 
 #define STD __attribute__((stdcall))
 
@@ -62,7 +64,11 @@ STD unsigned SetHandleCount(unsigned n)
 
 STD void OutputDebugStringA(const char *s)
 {
-	(void)s;
+	if (trace_on && s) {
+		dos_puts("  ODS ");
+		dos_puts(s);
+		dos_puts("\r\n");
+	}
 }
 
 STD void *SetUnhandledExceptionFilter(void *f)
