@@ -135,7 +135,7 @@ static const void *const pal_vt[] = { pal_qi, pal_addref, pal_release, pal_getca
 	pal_getentries, pal_init, pal_setentries };
 
 /* ---- clipper (list and hwnd are stored only; Blt does not clip yet) ---- */
-enum { DDERR_NOCLIPLIST_ = (int)0x887600CD, DDERR_NOCLIPPERATTACHED_ = (int)0x887600CB,
+enum { DDERR_NOCLIPLIST_ = (int)0x887600CD, DDERR_NOCLIPPERATTACHED_ = (int)0x88760238,
        DDERR_REGIONTOOSMALL_ = (int)0x887607D0, DDERR_ALREADYINIT_ = (int)0x88760005 };
 static HR STD clip_qi(struct clip *c, const void *iid, void **out)
 {
