@@ -51,6 +51,8 @@ void dsmix_add(struct dsmix_src *s, int *acc, int frames, unsigned out_rate) {
                 s->pos %= s->size;
             } else {
                 s->playing = 0;
+                s->pos = 0;
+                s->fp = 0;
                 break;
             }
         }
