@@ -241,6 +241,13 @@ void *u32_key_target(void)
 	return any;
 }
 
+/* Does the window's class have CS_DBLCLKS (double-click messages wanted)? */
+int u32_wants_dblclk(void *hwnd)
+{
+	struct wnd *w = hwnd;
+	return w && w->cls && (w->cls->style & 0x8);
+}
+
 /* Window for a mouse event at screen (x, y); returns client coordinates. */
 void *u32_mouse_target(long x, long y, long *cx, long *cy)
 {
@@ -556,13 +563,6 @@ STD int DestroyWindow(void *hwnd)
 	if (!w->parent)
 		erase_exposed(w);
 	inval_under(w);
-	if (focus_w == w) focus_w = 0;
-	if (active_w == w) active_w = 0;
-	if (capture_w == w) capture_w = 0;
-	w->used = 0;
-	if (!active_w && !w->parent) {	/* activation passes to another visible top-level window */
-		unsigned i;
-		for (i = 0; i < NWIN; i++)
 	{	/* posted messages die with their window */
 		unsigned i, j = 0;
 		for (i = 0; i < qcount; i++)
@@ -570,6 +570,13 @@ STD int DestroyWindow(void *hwnd)
 				queue[j++] = queue[i];
 		qcount = j;
 	}
+	if (focus_w == w) focus_w = 0;
+	if (active_w == w) active_w = 0;
+	if (capture_w == w) capture_w = 0;
+	w->used = 0;
+	if (!active_w && !w->parent) {	/* activation passes to another visible top-level window */
+		unsigned i;
+		for (i = 0; i < NWIN; i++)
 			if (wins[i].used && wins[i].visible && !wins[i].parent &&
 			    !(wins[i].style & 0x40000000)) {
 				active_w = &wins[i];
@@ -582,7 +589,7 @@ STD int DestroyWindow(void *hwnd)
 STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp)
 {
 	struct wnd *w = W(hwnd);
-	if (w && w->parent && (msg == 0x7 || msg == 0x8 || msg == 0x201 || msg == 0x202) &&
+	if (w && w->parent && (msg == 0x7 || msg == 0x8 || msg == 0x201 || msg == 0x202 || msg == 0x203) &&
 	    ci_eq(w->cls->name, "Button")) {
 		/* stock Button: focus on press, BN_CLICKED on release inside,
 		 * BN_SETFOCUS/BN_KILLFOCUS when BS_NOTIFY */
@@ -590,7 +597,7 @@ STD long DefWindowProcA(void *hwnd, unsigned msg, unsigned wp, long lp)
 			if (w->style & 0x4000)
 				SendMessageA(w->parent, 0x111, (w->id & 0xffff) | ((msg == 0x7 ? 6u : 7u) << 16), (long)w);
 			w->invalid = 1;
-		} else if (msg == 0x201) {
+		} else if (msg == 0x201 || msg == 0x203) {
 			if (focus_w != w)
 				SetFocus(w);
 			capture_w = w;
@@ -1458,6 +1465,7 @@ STD void *FindWindowExA(void *parent, void *after, const char *cname, const char
 
 STD unsigned GetWindowThreadProcessId(void *hwnd, unsigned *pid)
 {
+	extern STD unsigned long GetCurrentProcessId(void);
 	if (pid)
 		*pid = GetCurrentProcessId();	/* must match, apps skip foreign windows */
 	return IsWindow(hwnd) ? 1 : 0;
@@ -1465,7 +1473,6 @@ STD unsigned GetWindowThreadProcessId(void *hwnd, unsigned *pid)
 
 STD int GetUpdateRgn(void *hwnd, void *rgn, int erase)
 {
-	extern STD unsigned long GetCurrentProcessId(void);
 	struct wnd *w = W(hwnd);
 	extern STD void *CreateRectRgn(int, int, int, int);
 	extern STD int CombineRgn(void *, void *, void *, int);

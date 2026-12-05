@@ -13,6 +13,7 @@ void *u32_key_target(void);
 void *u32_mouse_target(long x, long y, long *cx, long *cy);
 void u32_set_cursor(long x, long y);
 void u32_post_move(void *hwnd, unsigned wp, long lp);
+int u32_wants_dblclk(void *hwnd);
 
 enum {
 	RING = 64,
@@ -354,6 +355,9 @@ static void mouse_poll(void)
 	static const unsigned dn[3] = { WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN };
 	static const unsigned upm[3] = { WM_LBUTTONUP, WM_RBUTTONUP, WM_MBUTTONUP };
 	static const unsigned mkf[3] = { 1, 2, 0x10 };
+	static void *dc_win[3];
+	static unsigned dc_time[3];
+	static long dc_x[3], dc_y[3];
 	if (!inp_ok)
 		inp_load();
 	if (!mouse_ok)
@@ -388,9 +392,22 @@ static void mouse_poll(void)
 			u32_post_move(w, mk, lp);
 		for (i = 0; i < 3; i++) {
 			unsigned bit = 1u << i;
-			if ((b & bit) && !(mouse_btn & bit))
-				u32_post(w, dn[i], mk, lp);
-			else if (!(b & bit) && (mouse_btn & bit))
+			if ((b & bit) && !(mouse_btn & bit)) {
+				unsigned msg = dn[i];
+				/* second press on the same window within 500 ms and
+				 * 4 px: WM_xBUTTONDBLCLK, if the class asks for it */
+				if (u32_wants_dblclk(w) && dc_win[i] == w &&
+				    irq_ticks - dc_time[i] < 512 &&
+				    x - dc_x[i] <= 4 && dc_x[i] - x <= 4 &&
+				    y - dc_y[i] <= 4 && dc_y[i] - y <= 4) {
+					msg = dn[i] + 2;
+					dc_win[i] = 0;
+				} else {
+					dc_win[i] = w; dc_time[i] = irq_ticks;
+					dc_x[i] = x; dc_y[i] = y;
+				}
+				u32_post(w, msg, mk, lp);
+			} else if (!(b & bit) && (mouse_btn & bit))
 				u32_post(w, upm[i], mk, lp);
 		}
 	}
