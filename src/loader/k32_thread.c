@@ -38,6 +38,7 @@ struct thread {
 	int prio;
 	unsigned id;
 	void *stack;
+	unsigned stack_size;
 	void *tls[64];
 };
 
@@ -54,6 +55,9 @@ struct sobj {
 	int abandoned;		/* mutex: owner died */
 	char name[32];
 };
+
+#define CANARY 32
+#define CANARY_BYTE 0xA5
 
 static struct thread threads[MAX_THREADS];
 static struct sobj objs[MAX_OBJS];
@@ -203,6 +207,9 @@ STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *star
 	((unsigned *)t->fpu)[2] = 0xFFFF;
 	t->esp = (unsigned)sp;
 	t->stack = mem;
+	t->stack_size = stack;
+	for (i = 0; i < CANARY; i++)
+		((unsigned char *)mem)[i] = CANARY_BYTE;
 	t->susp = (flags & CREATE_SUSPENDED) ? 1 : 0;
 	t->prio = 0;
 	t->id = 0x100 + 4 * (unsigned)(t - threads);
@@ -701,3 +708,37 @@ const struct k32_entry k32_thread_table[] = {
 	{ "TlsSetValue", (void *)TlsSetValue },
 	{ 0, 0 }
 };
+
+/* Guard hook (guard.c): a thread stack must keep its low-end canary, and the
+ * running thread's ESP must lie inside its own stack. Returns the offending
+ * address (0 = fine; 1 = ESP out of range); now[] gets 8 bytes found there. */
+unsigned thr_guard(unsigned char *now)
+{
+	unsigned i, j, k, esp;
+
+	for (i = 1; i < MAX_THREADS; i++) {
+		const unsigned char *st;
+		struct thread *t = &threads[i];
+		if (t->state == T_FREE || !t->stack)
+			continue;
+		st = t->stack;
+		for (j = 0; j < CANARY; j++)
+			if (st[j] != CANARY_BYTE) {
+				for (k = 0; k < 8; k++)
+					now[k] = st[(j & ~7u) + k];
+				return (unsigned)st + (j & ~7u);
+			}
+	}
+	if (sched_cur != &threads[0] && sched_cur->stack) {
+		__asm__ volatile ("movl %%esp, %0" : "=r"(esp));
+		if (esp < (unsigned)sched_cur->stack ||
+		    esp > (unsigned)sched_cur->stack + sched_cur->stack_size) {
+			for (k = 0; k < 8; k++)
+				now[k] = 0;
+			*(unsigned *)now = esp;
+			*(unsigned *)(now + 4) = (unsigned)sched_cur->stack;
+			return 1;
+		}
+	}
+	return 0;
+}

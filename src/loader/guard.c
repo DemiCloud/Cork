@@ -38,9 +38,11 @@ static void add(const char *name, const unsigned char *p, unsigned char accmask,
 }
 
 static void init(void);
+static void status_file(void);
 void guard_init(void)
 {
 	init();
+	status_file();
 	if (trace_on) {
 		dos_puts(nw ? "guard: on GDT=" : "guard: off");
 		if (nw) {
@@ -90,6 +92,13 @@ static void init(void)
 void guard_check(void)
 {
 	unsigned i, j;
+	unsigned char now[8];
+	unsigned a;
+	if ((a = thr_guard(now)) != 0) {
+		static const unsigned char pat[8] = { 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5 };
+		crash_guard(a == 1 ? "thread ESP outside its stack (now: esp, stack base)"
+				   : "thread stack canary", a, pat, now);
+	}
 	if (!nw)
 		return;
 	for (i = 0; i < nw; i++)
@@ -106,4 +115,46 @@ void guard_check(void)
 				 * the host's stack descriptor. */
 				crash_guard(w[i].name, (unsigned)w[i].p, w[i].raw, now);
 			}
+}
+
+/* C:\\CORKGRD.TXT: whether the guard is on, written once at start-up. */
+static void status_file(void)
+{
+	char line[96];
+	char *o = line;
+	const char *s = nw ? "guard on GDT=" : "guard off";
+	struct dosregs r;
+	unsigned v[3], k, d;
+
+	while (*s)
+		*o++ = *s++;
+	if (nw) {
+		v[0] = guard_gdt; v[1] = guard_tss; v[2] = guard_ss0;
+		for (k = 0; k < 3; k++) {
+			if (k) {
+				s = k == 1 ? " TSS=" : " SS0=";
+				while (*s)
+					*o++ = *s++;
+			}
+			for (d = 8; d--; )
+				*o++ = "0123456789abcdef"[(v[k] >> (4 * d)) & 15];
+		}
+	}
+	*o++ = '\r';
+	*o++ = '\n';
+	*o = 0;
+	r.ax = 0x3c00;
+	r.cx = 0;
+	r.dx = (unsigned)"C:\\CORKGRD.TXT";
+	if (dos_call(&r) == 0) {
+		unsigned h = r.ax;
+		r.ax = 0x4000;
+		r.bx = h;
+		r.cx = (unsigned)(o - line);
+		r.dx = (unsigned)line;
+		dos_call(&r);
+		r.ax = 0x3e00;
+		r.bx = h;
+		dos_call(&r);
+	}
 }

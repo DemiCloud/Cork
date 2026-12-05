@@ -3,5 +3,6 @@
 #define CORK_LOADER_GUARD_H
 void guard_init(void);
 void guard_check(void);
+unsigned thr_guard(unsigned char *now);	/* k32_thread.c */
 extern unsigned guard_gdt, guard_tss, guard_ss0;	/* 0 when disabled */
 #endif
