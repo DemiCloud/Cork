@@ -1,3 +1,5 @@
 name = "cork"
 provides = ["win98", "win95", "cork"]
 license = "LGPL-2.1-or-later"
+version = "@VERSION@"
+redistributable = true

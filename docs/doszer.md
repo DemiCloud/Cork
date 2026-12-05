@@ -73,7 +73,9 @@ These stay in doszer:
 ## What Cork.dosz declares
 
 - `RUNTIME.TOML`: `name = "cork"`, `provides = ["win98", "win95", "cork"]`,
-  `license = "LGPL-2.1-or-later"`. cork targets Windows 98 behaviour (`win98`
+  `license = "LGPL-2.1-or-later"`, `version` (the `VERSION` file at the repo
+  root, substituted into `@VERSION@` by `src/stub/Makefile`) and
+  `redistributable = true` (so doszer may embed it with `--embed`). cork targets Windows 98 behaviour (`win98`
   implies `win95`), so doszer accepts games whose PE header asks for 4.0 or
   4.10. The custom `cork` tag marks it as a subset. It does not claim `win31`.
 - Archive per spec section 8: sorted entries, 1980-01-01 timestamps, no

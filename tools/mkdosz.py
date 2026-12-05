@@ -35,7 +35,12 @@ def main():
                 data = pad(data)
             zi = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
             zi.external_attr = 0
+            zi.create_system = 0
             zi.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(zi, data)
+            with z.open(zi, "w") as f:
+                f.write(data)
+            # zipfile forces 0o600<<16 onto a zero value while writing; the
+            # central directory is written at close, so reset it here.
+            zi.external_attr = 0
 
 main()

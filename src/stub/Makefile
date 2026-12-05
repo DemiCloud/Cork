@@ -57,12 +57,14 @@ test: $(OUT)/DPMI.COM
 # game's archive supplies the startup batch file.
 SYSDIR := $(ROOT)/.scratch/system
 DOSZ   := $(OUT)/Cork.dosz
+VERSION := $(shell cat $(ROOT)/VERSION)
 shell dosz: $(OUT)/DPMI.COM
 	$(MAKE) -C ../loader
 	rm -rf $(OUT)/shell && mkdir -p $(OUT)/shell/CORK $(SYSDIR)/cork
 	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(ROOT)/third_party/hx/HXRT.TXT $(OUT)/shell/CORK/
 	cp $(ROOT)/COPYING $(OUT)/shell/CORK/COPYING
-	cp runtime/RUNTIME.TOML runtime/DOSZ.TOML $(OUT)/shell/
+	cp runtime/DOSZ.TOML $(OUT)/shell/
+	sed 's/@VERSION@/$(VERSION)/' runtime/RUNTIME.TOML > $(OUT)/shell/RUNTIME.TOML
 	rm -f $(DOSZ)
 	python3 -I $(ROOT)/tools/mkdosz.py $(DOSZ) $(OUT)/shell
 	cp $(DOSZ) $(SYSDIR)/cork/Cork.dosz
