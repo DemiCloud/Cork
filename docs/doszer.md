@@ -120,3 +120,14 @@ Windows 98 drive view (START only): the game's D: is the archive (DOSBox C:)
 and E: the CD (DOSBox D:). Paths the game passes in are mapped and shortened
 (`src/loader/names.c`, DBP 8.3 rule); GetCurrentDirectory maps back;
 GetFullPathName is pure string work in the game's view.
+
+## Host guard
+
+`src/loader/guard.c` records the TSS descriptor, the TSS SS0 descriptor and the
+TSS SS0 field at start and compares them on every import call. DOSBox Pure
+aborts with `Stack segment not writable` (`cpu.cpp`, `CPU_Interrupt`) when SS0 is
+damaged, and the next timer interrupt does it within a millisecond, so the
+guard repairs the bytes first, then writes the usual dump (`host structure
+overwritten`, was/now bytes, last imports) and exits with code 3. The dump is
+also written to `C:\CORKCRSH.TXT` when the current directory is read-only.
+Test: `make -C src/loader test PROG=GUARD.EXE EXPECT=overwritten`.

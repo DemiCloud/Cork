@@ -10,6 +10,7 @@
 #include "trace.h"
 #include "irq.h"
 #include "crash.h"
+#include "guard.h"
 #include "cmd.h"
 
 #define STACK_SIZE (1024 * 1024)
@@ -67,6 +68,7 @@ void __stdcall start(unsigned psp, const char *prog)
 	loader_psp = psp;
 	trace_init();
 	crash_init();
+	guard_init();
 	{	/* the PSP handle table holds 20; Win32 games keep far more open */
 		struct dosregs hr;
 		hr.ax = 0x6700;

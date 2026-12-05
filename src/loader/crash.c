@@ -7,6 +7,7 @@
 #include "bpt.h"
 #include "crash.h"
 #include "dos.h"
+#include "guard.h"
 #include "pe.h"
 #include "util.h"
 #include "vbe.h"
@@ -21,6 +22,7 @@ static unsigned ring_pos;
 void crash_note(const char *name)
 {
 	ring[ring_pos++ % RING] = name;
+	guard_check();
 	bpt_poll();
 }
 
@@ -133,6 +135,115 @@ static void reg(const char *n, unsigned v)
 	ch(' ');
 }
 
+static void dump_tail(void)
+{
+	unsigned i;
+	str("modules:");
+	nl();
+	{
+		unsigned a;
+		for (a = 0; a < 2; a++) {
+			unsigned base = a ? 0 : pe_main_base();
+			if (base) {
+				str("  ");
+				hex(base, 8);
+				str(" ");
+				str(pe_module_path(base));
+				nl();
+			}
+		}
+	}
+	str("last imports called (oldest first):");
+	nl();
+	for (i = 0; i < RING; i++) {
+		const char *s = ring[(ring_pos + i) % RING];
+		if (s) {
+			str("  ");
+			str(s);
+			nl();
+		}
+	}
+	str("last failed file opens (oldest first):");
+	nl();
+	for (i = 0; i < NFAIL; i++) {
+		unsigned k = (fail_pos + i) % NFAIL;
+		if (fail_path[k][0]) {
+			str("  ");
+			str(fail_path[k]);
+			str(" err=");
+			hex((unsigned)fail_err[k], 2);
+			nl();
+		}
+	}
+}
+
+static void write_file(const char *path)
+{
+	struct dosregs r;
+	r.ax = 0x3c00;
+	r.cx = 0;
+	r.dx = (unsigned)path;
+	if (dos_call(&r) == 0) {
+		unsigned h = r.ax;
+		r.ax = 0x4000;
+		r.bx = h;
+		r.cx = blen;
+		r.dx = (unsigned)buf;
+		dos_call(&r);
+		r.ax = 0x3e00;
+		r.bx = h;
+		dos_call(&r);
+	}
+}
+
+/* Print the dump, write it to CORKCRSH.TXT (cwd, then C:\: the cwd may be a
+ * read-only archive) and exit with code 3. */
+static void finish(void) __attribute__((noreturn));
+static void finish(void)
+{
+	buf[blen] = 0;
+	vbe_shutdown();
+	dos_puts(buf);
+	write_file("CORKCRSH.TXT");
+	write_file("C:\\CORKCRSH.TXT");
+	dos_exit(3);
+	for (;;)
+		;
+}
+
+/* Host structure changed under us (see guard.c). */
+void crash_guard(const char *what, unsigned addr, const unsigned char *was,
+		 const unsigned char *now)
+{
+	unsigned i;
+	if (blen)
+		dos_exit(3);
+	dos_puts("\r\nCORK CRASH\r\n");
+	str("CORK CRASH: host structure overwritten: ");
+	str(what);
+	str(" at ");
+	hex(addr, 8);
+	nl();
+	str("was:");
+	for (i = 0; i < 8; i++) {
+		ch(' ');
+		hex(was[i], 2);
+	}
+	nl();
+	str("now:");
+	for (i = 0; i < 8; i++) {
+		ch(' ');
+		hex(now[i], 2);
+	}
+	nl();
+	str("GDT="); hex(guard_gdt, 8);
+	str(" TSS="); hex(guard_tss, 8);
+	str(" SS0="); hex(guard_ss0, 4);
+	nl();
+	dump_tail();
+	finish();
+}
+
 void crash_report(struct frame *f) __attribute__((noreturn, used));
 void crash_report(struct frame *f)
 {
@@ -198,64 +309,8 @@ void crash_report(struct frame *f)
 			n++;
 		}
 	}
-	str("modules:");
-	nl();
-	{
-		unsigned a;
-		for (a = 0; a < 2; a++) {
-			unsigned base = a ? 0 : pe_main_base();
-			if (base) {
-				str("  ");
-				hex(base, 8);
-				str(" ");
-				str(pe_module_path(base));
-				nl();
-			}
-		}
-	}
-	str("last imports called (oldest first):");
-	nl();
-	for (i = 0; i < RING; i++) {
-		const char *s = ring[(ring_pos + i) % RING];
-		if (s) {
-			str("  ");
-			str(s);
-			nl();
-		}
-	}
-	str("last failed file opens (oldest first):");
-	nl();
-	for (i = 0; i < NFAIL; i++) {
-		unsigned k = (fail_pos + i) % NFAIL;
-		if (fail_path[k][0]) {
-			str("  ");
-			str(fail_path[k]);
-			str(" err=");
-			hex((unsigned)fail_err[k], 2);
-			nl();
-		}
-	}
-	buf[blen] = 0;
-
-	vbe_shutdown();
-	dos_puts(buf);
-	r.ax = 0x3c00;
-	r.cx = 0;
-	r.dx = (unsigned)"CORKCRSH.TXT";
-	if (dos_call(&r) == 0) {
-		h = (int)r.ax;
-		r.ax = 0x4000;
-		r.bx = (unsigned)h;
-		r.cx = blen;
-		r.dx = (unsigned)buf;
-		dos_call(&r);
-		r.ax = 0x3e00;
-		r.bx = (unsigned)h;
-		dos_call(&r);
-	}
-	dos_exit(3);
-	for (;;)
-		;
+	dump_tail();
+	finish();
 }
 
 /* One stub per vector pushes its number and joins the common entry, which

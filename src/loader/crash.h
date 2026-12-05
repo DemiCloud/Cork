@@ -12,4 +12,8 @@ void crash_note(const char *name);
 /* Record a failed file open (DOS path, Win32 error) for the dump. */
 void crash_note_open(const char *path, int err);
 
+/* A watched host structure changed (guard.c): dump and exit. */
+void crash_guard(const char *what, unsigned addr, const unsigned char *was,
+		 const unsigned char *now) __attribute__((noreturn));
+
 #endif
