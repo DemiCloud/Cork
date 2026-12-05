@@ -528,6 +528,32 @@ static void erase_exposed(struct wnd *w)
 			scr[y * sw + x] = (unsigned char)idx;
 }
 
+/* A child window was hidden or destroyed: Windows repaints the parent over
+ * it with the class brush (erase background). Brushes are stubs, so only a
+ * black stock brush on the child's nearest ancestor that has one is honoured. */
+static void erase_child(struct wnd *w)
+{
+	struct wnd *a;
+	unsigned sw, sh, ci;
+	long x, y;
+	unsigned char *scr;
+	const struct gdi_rgbquad *pal;
+	int bs = 1 << 30, idx = 0;
+	for (a = w->parent; a; a = a->parent)
+		if (a->cls && a->cls->wc[7] == (unsigned)GetStockObject(4))
+			break;
+	if (!a || !(scr = gdi_screen_buffer(&sw, &sh)))
+		return;
+	pal = gdi_screen_palette();
+	for (ci = 0; ci < 256; ci++) {
+		int sum = pal[ci].r + pal[ci].g + pal[ci].b;
+		if (sum < bs) { bs = sum; idx = (int)ci; }
+	}
+	for (y = w->rect.top < 0 ? 0 : w->rect.top; y < w->rect.bottom && y < (long)sh; y++)
+		for (x = w->rect.left < 0 ? 0 : w->rect.left; x < w->rect.right && x < (long)sw; x++)
+			scr[y * sw + x] = (unsigned char)idx;
+}
+
 /* A window went away: what was under it must repaint. */
 static void inval_under(struct wnd *w)
 {
@@ -562,6 +588,8 @@ STD int DestroyWindow(void *hwnd)
 	w->proc(w, WM_NCDESTROY, 0, 0);
 	if (!w->parent)
 		erase_exposed(w);
+	else if (w->visible)
+		erase_child(w);
 	inval_under(w);
 	{	/* posted messages die with their window */
 		unsigned i, j = 0;
@@ -637,8 +665,11 @@ STD int ShowWindow(void *hwnd, int cmd)
 	w->visible = now;
 	if (now && !was)
 		w->invalid = 1;
-	if (!now && was)
+	if (!now && was) {
+		if (w->parent)
+			erase_child(w);
 		inval_under(w);
+	}
 	if (now != was)
 		w->proc(w, WM_SHOWWINDOW, now, 0);
 	if (now && !was && !(w->style & 0x40000000) && !(w->style & 0x08000000)) {	/* shown top-level: activate */
