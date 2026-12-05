@@ -1017,9 +1017,91 @@ STD int GetSystemMetrics(int idx)
 }
 
 /* ---- cursors and icons ---- */
+static struct { void *h; struct vbe_cursor c; } curs[8];
+
+extern STD void *FindResourceA(void *, const char *, const char *);
+extern STD void *LoadResource(void *, void *);
+
+static unsigned cur_le(const unsigned char *p, int n)
+{
+	unsigned v = 0;
+	while (n--)
+		v = v << 8 | p[n];
+	return v;
+}
+
+/* Parse the first image of RT_GROUP_CURSOR `name` into curs[i]; 0 on failure. */
+static int cursor_from_res(void *hinst, const char *name, int i)
+{
+	void *r = FindResourceA(hinst, name, (const char *)12);
+	const unsigned char *g, *d, *pal, *xi, *am;
+	unsigned id, hsz, bpp, ncol, xs, as;
+	int w, h, x, y, stride;
+	if (!r || !(g = LoadResource(hinst, r)))
+		return 0;
+	if (cur_le(g + 4, 2) < 1)
+		return 0;
+	id = cur_le(g + 6 + 12, 2);
+	r = FindResourceA(hinst, (const char *)id, (const char *)1);
+	if (!r || !(d = LoadResource(hinst, r)))
+		return 0;
+	hsz = cur_le(d + 4, 4);
+	if (hsz < 40 || cur_le(d + 4 + 16, 4) != 0)	/* BI_RGB only */
+		return 0;
+	w = (int)cur_le(d + 4 + 4, 4);
+	h = (int)cur_le(d + 4 + 8, 4) / 2;
+	bpp = cur_le(d + 4 + 14, 2);
+	if (w < 1 || h < 1 || w > 32 || h > 32)
+		return 0;
+	if (bpp != 1 && bpp != 4 && bpp != 8 && bpp != 24 && bpp != 32)
+		return 0;
+	ncol = 0;
+	if (bpp <= 8) {
+		ncol = cur_le(d + 4 + 32, 4);
+		if (!ncol || ncol > (1u << bpp))
+			ncol = 1u << bpp;
+	}
+	pal = d + 4 + hsz;
+	xi = pal + ncol * 4;
+	xs = ((w * bpp + 31) / 32) * 4;
+	as = ((w + 31) / 32) * 4;
+	am = xi + xs * h;
+	stride = ((w + 15) / 16) * 2;
+	memset(&curs[i].c, 0, sizeof curs[i].c);
+	curs[i].c.w = w; curs[i].c.h = h;
+	curs[i].c.hx = (int)cur_le(d, 2); curs[i].c.hy = (int)cur_le(d + 2, 2);
+	for (y = 0; y < h; y++) {
+		const unsigned char *xr = xi + xs * (h - 1 - y);
+		const unsigned char *ar = am + as * (h - 1 - y);
+		for (x = 0; x < w; x++) {
+			int on;
+			if (bpp <= 8) {
+				unsigned ix = bpp == 8 ? xr[x] : bpp == 4 ?
+					(xr[x / 2] >> (x & 1 ? 0 : 4)) & 15 :
+					(xr[x / 8] >> (7 - (x & 7))) & 1;
+				on = ix < ncol && (pal[ix * 4] | pal[ix * 4 + 1] | pal[ix * 4 + 2]);
+			} else {
+				const unsigned char *p = xr + x * (bpp / 8);
+				on = (p[0] | p[1] | p[2]) != 0;
+			}
+			if (on)
+				curs[i].c.xorm[y * stride + x / 8] |= 0x80 >> (x & 7);
+			if (ar[x / 8] & (0x80 >> (x & 7)))
+				curs[i].c.andm[y * stride + x / 8] |= 0x80 >> (x & 7);
+		}
+	}
+	return 1;
+}
+
 STD void *LoadCursorA(void *hinst, const char *name)
 {
-	(void)hinst; (void)name;
+	if (hinst && name) {
+		int i;
+		for (i = 0; i < 8 && curs[i].h; i++)
+			;
+		if (i < 8 && cursor_from_res(hinst, name, i))
+			return curs[i].h = (void *)(next_cursor += 4);
+	}
 	return (void *)(next_cursor += 4);
 }
 
@@ -1028,8 +1110,6 @@ STD void *LoadIconA(void *hinst, const char *name)
 	(void)hinst; (void)name;
 	return (void *)(next_icon += 4);
 }
-
-static struct { void *h; struct vbe_cursor c; } curs[8];
 
 STD void *CreateCursor(void *hinst, int xh, int yh, int w, int h, const void *a, const void *x)
 {
