@@ -323,6 +323,25 @@ STD long InterlockedIncrement(long *p)
 	return v + 1;
 }
 
+STD long InterlockedExchange(long *p, long v)
+{
+	__asm__ volatile ("xchgl %0, %1" : "+r"(v), "+m"(*p) : : "memory");
+	return v;
+}
+
+STD long InterlockedExchangeAdd(long *p, long v)
+{
+	__asm__ volatile ("lock xaddl %0, %1" : "+r"(v), "+m"(*p) : : "memory", "cc");
+	return v;
+}
+
+STD long InterlockedCompareExchange(long *p, long x, long c)
+{
+	long old;
+	__asm__ volatile ("lock cmpxchgl %2, %1" : "=a"(old), "+m"(*p) : "r"(x), "0"(c) : "memory", "cc");
+	return old;
+}
+
 STD long InterlockedDecrement(long *p)
 {
 	long v = -1;
@@ -661,6 +680,15 @@ STD unsigned long GetLogicalDriveStringsA(unsigned long n, char *buf)
 	return cnt * 4;
 }
 
+STD unsigned long GetLogicalDrives(void)
+{
+	unsigned long m = 0, i;
+	for (i = 2; i < 26; i++)
+		if (k32_drive_exists((int)i + 1))
+			m |= 1ul << i;
+	return m;
+}
+
 STD int SetFileAttributesA(const char *name, unsigned long attr)
 {
 	(void)attr;
@@ -895,6 +923,10 @@ const struct k32_entry k32_ext_table[] = {
 	{ "GetProcessHeap", (void *)GetProcessHeap },
 	{ "GetSystemInfo", (void *)GetSystemInfo },
 	{ "InterlockedIncrement", (void *)InterlockedIncrement },
+	{ "InterlockedExchange", (void *)InterlockedExchange },
+	{ "InterlockedExchangeAdd", (void *)InterlockedExchangeAdd },
+	{ "InterlockedCompareExchange", (void *)InterlockedCompareExchange },
+	{ "GetLogicalDrives", (void *)GetLogicalDrives },
 	{ "InterlockedDecrement", (void *)InterlockedDecrement },
 	{ "MulDiv", (void *)MulDiv },
 	{ "SystemTimeToFileTime", (void *)SystemTimeToFileTime },

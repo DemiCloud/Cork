@@ -390,6 +390,39 @@ STD int DeleteFileA(const char *name)
 	return e ? failed(e) : 1;
 }
 
+STD int CreateDirectoryA(const char *name, void *sa)
+{
+	char p[MAXP];
+	struct dosregs r;
+	int e, ea;
+	(void)sa;
+	if (norm(name, p))
+		return failed(ERR_INVALID_PARAMETER);
+	strip_trailing(p);
+	r.ax = 0x3900;
+	r.bx = r.cx = 0;
+	r.dx = (unsigned)p;
+	e = dos_call(&r);
+	if (e == ERR_ACCESS_DENIED && dos_attr(p, &ea) >= 0)
+		e = ERR_ALREADY_EXISTS;
+	return e ? failed(e) : 1;
+}
+
+STD int RemoveDirectoryA(const char *name)
+{
+	char p[MAXP];
+	struct dosregs r;
+	int e;
+	if (norm(name, p))
+		return failed(ERR_INVALID_PARAMETER);
+	strip_trailing(p);
+	r.ax = 0x3a00;
+	r.bx = r.cx = 0;
+	r.dx = (unsigned)p;
+	e = dos_call(&r);
+	return e ? failed(e) : 1;
+}
+
 STD int MoveFileA(const char *from, const char *to)
 {
 	char a[MAXP], b[MAXP];
@@ -865,6 +898,8 @@ const struct k32_entry k32_file_table[] = {
 	{ "GetFileType", (void *)GetFileType },
 	{ "GetFileAttributesA", (void *)GetFileAttributesA },
 	{ "DeleteFileA", (void *)DeleteFileA },
+	{ "CreateDirectoryA", (void *)CreateDirectoryA },
+	{ "RemoveDirectoryA", (void *)RemoveDirectoryA },
 	{ "MoveFileA", (void *)MoveFileA },
 	{ "GetCurrentDirectoryA", (void *)GetCurrentDirectoryA },
 	{ "SetCurrentDirectoryA", (void *)SetCurrentDirectoryA },
