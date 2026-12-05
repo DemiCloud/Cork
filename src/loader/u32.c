@@ -1842,6 +1842,70 @@ STD long SendDlgItemMessageA(void *hdlg, int id, unsigned msg, unsigned wp, long
 	return SendMessageA(GetDlgItem(hdlg, id), msg, wp, lp);
 }
 
+STD int CheckDlgButton(void *hdlg, int id, unsigned state)
+{
+	void *h = GetDlgItem(hdlg, id);
+	if (!h)
+		return 0;
+	SendMessageA(h, 0xF1, state, 0);	/* BM_SETCHECK */
+	return 1;
+}
+
+STD unsigned IsDlgButtonChecked(void *hdlg, int id)
+{
+	void *h = GetDlgItem(hdlg, id);
+	return h ? (unsigned)SendMessageA(h, 0xF0, 0, 0) : 0;	/* BM_GETCHECK */
+}
+
+STD int CheckRadioButton(void *hdlg, int first, int last, int check)
+{
+	int i;
+	for (i = first; i <= last; i++)
+		CheckDlgButton(hdlg, i, i == check);
+	return 1;
+}
+
+STD unsigned GetDlgItemInt(void *hdlg, int id, int *ok, int is_signed)
+{
+	char buf[16];
+	const char *p = buf;
+	unsigned v = 0;
+	int neg = 0, digits = 0;
+	if (ok)
+		*ok = 0;
+	if (GetDlgItemTextA(hdlg, id, buf, sizeof buf) <= 0)
+		return 0;
+	while (*p == ' ')
+		p++;
+	if (is_signed && *p == '-') {
+		neg = 1;
+		p++;
+	}
+	for (; *p >= '0' && *p <= '9'; p++, digits++)
+		v = v * 10 + (unsigned)(*p - '0');
+	if (!digits || *p)
+		return 0;
+	if (ok)
+		*ok = 1;
+	return neg ? (unsigned)-(int)v : v;
+}
+
+STD int SetDlgItemInt(void *hdlg, int id, unsigned value, int is_signed)
+{
+	char buf[16];
+	int i = 15;
+	int neg = is_signed && (int)value < 0;
+	unsigned v = neg ? (unsigned)-(int)value : value;
+	buf[i] = 0;
+	do {
+		buf[--i] = (char)('0' + v % 10);
+		v /= 10;
+	} while (v);
+	if (neg)
+		buf[--i] = '-';
+	return SetDlgItemTextA(hdlg, id, buf + i);
+}
+
 /* Next/previous child of the dialog in z order, wrapping; groups ignored. */
 STD void *GetNextDlgGroupItem(void *hdlg, void *hctl, int prev)
 {
@@ -2051,7 +2115,7 @@ const struct k32_entry u32_table[] = {
 	E(AdjustWindowRectEx), E(CallWindowProcA), E(DefDlgProcA), E(DrawEdge), E(DrawFocusRect),
 	E(DrawTextA), E(EnableWindow), E(FindWindowExA), E(GetClassInfoA), E(GetClassLongA),
 	E(SetClassLongA), E(GetClassNameA), E(GetDesktopWindow), E(GetDlgCtrlID),
-	E(GetDlgItemTextA), E(SetDlgItemTextA), E(SendDlgItemMessageA), E(GetNextDlgGroupItem),
+	E(CheckDlgButton), E(IsDlgButtonChecked), E(CheckRadioButton), E(GetDlgItemInt), E(SetDlgItemInt), E(GetDlgItemTextA), E(SetDlgItemTextA), E(SendDlgItemMessageA), E(GetNextDlgGroupItem),
 	E(GetForegroundWindow), E(GetParent), E(GetPropA), E(SetPropA), E(RemovePropA),
 	E(GetTopWindow), E(GetUpdateRgn), E(GetWindow), E(GetWindowLongA), E(SetWindowLongA),
 	E(GetWindowTextA), E(SetWindowTextA), E(GetWindowTextLengthA), E(GetWindowThreadProcessId),
