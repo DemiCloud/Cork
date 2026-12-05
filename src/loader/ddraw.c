@@ -334,8 +334,26 @@ static HR STD s_pagelock(unsigned a0,unsigned a1) { TR("s_pagelock"); return DD_
 static HR STD s_setdesc(unsigned a0,unsigned a1,unsigned a2) { TR("s_setdesc"); return E_NOTIMPL; }
 static HR STD d_compact(unsigned a0) { TR("d_compact"); return DD_OK; }
 static HR STD d_dup(unsigned a0,unsigned a1,unsigned a2) { TR("d_dup"); return E_NOTIMPL; }
-static HR STD d_enumsurf(unsigned a0,unsigned a1,unsigned a2,unsigned a3,unsigned a4) { TR("d_enumsurf"); return E_NOTIMPL; }
-static HR STD d_monfreq(unsigned a0,unsigned a1) { TR("d_monfreq"); return E_NOTIMPL; }
+static void fill_desc(struct surf *s, unsigned *d);
+/* Only the primary and its back buffer are tracked; ENUMSURFACES flags are applied loosely. */
+static HR STD d_enumsurf(unsigned a0,unsigned flags,unsigned a2,unsigned ctx,unsigned cb)
+{
+	typedef unsigned (STD *enumcb)(void *, unsigned *, void *);
+	struct surf *s;
+	unsigned d[27];
+	TR("d_enumsurf");
+	(void)a0; (void)a2;
+	if (!cb || !(flags & 0x11))	/* ALL | DOESEXIST */
+		return DD_OK;
+	for (s = primary; s; s = s->back) {
+		fill_desc(s, d);
+		s->refs++;
+		if (!((enumcb)cb)(s, d, (void *)ctx))
+			break;
+	}
+	return DD_OK;
+}
+static HR STD d_monfreq(unsigned a0,unsigned *out) { TR("d_monfreq"); (void)a0; if (out) *out = 60; return DD_OK; }
 static HR STD d_init(unsigned a0,unsigned a1) { TR("d_init"); return DD_OK; }
 static HR STD d_restoremode(unsigned a0) { TR("d_restoremode"); return DD_OK; }
 static HR STD d_waitvbl(unsigned a0,unsigned a1,unsigned a2) { TR("d_waitvbl"); return DD_OK; }
