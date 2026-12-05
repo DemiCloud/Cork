@@ -11,12 +11,17 @@
 #define STD __attribute__((stdcall))
 
 enum {
-	OT_DC = 0x47440001, OT_BMP, OT_PAL, OT_STOCK, OT_RGN, OT_FONT,
+	OT_DC = 0x47440001, OT_BMP, OT_PAL, OT_STOCK, OT_RGN, OT_FONT, OT_BRUSH,
 	SCR_W = 640, SCR_H = 480,
 	SRCCOPY = 0x00CC0020, BLACKNESS = 0x42, WHITENESS = 0x00FF0062
 };
 
 struct obj { unsigned type; int stock; };
+
+struct brush {
+	struct obj o;
+	unsigned rgb;		/* COLORREF */
+};
 
 struct bmp {
 	struct obj o;
@@ -365,7 +370,7 @@ STD int DeleteObject(void *h)
 			return 1;
 	} else if (o->type == OT_RGN) {
 		HeapFree(0, 0, ((struct rgn *)h)->r);
-	} else if (o->type == OT_FONT) {
+	} else if (o->type == OT_FONT || o->type == OT_BRUSH) {
 		;
 	} else {
 		return 0;
@@ -408,6 +413,11 @@ STD void *SelectObject(void *hdc, void *h)
 	}
 	if (o->type == OT_RGN)
 		return (void *)2;	/* SIMPLEREGION; clipping is not modelled */
+	if (o->type == OT_BRUSH) {
+		prev = d->brush;
+		d->brush = h;
+		return prev;
+	}
 	if (o->type == OT_STOCK) {
 		unsigned i = (unsigned)((struct obj *)h - stock);
 		void **slot = (i <= 5) ? &d->brush : (i <= 8) ? &d->pen : &d->font;
@@ -499,7 +509,8 @@ STD int UnrealizeObject(void *h)
 	init_once();
 	if ((unsigned)h < 0x1000)
 		return 0;
-	return ((struct obj *)h)->type == OT_PAL || ((struct obj *)h)->type == OT_STOCK;
+	return ((struct obj *)h)->type == OT_PAL || ((struct obj *)h)->type == OT_STOCK ||
+	       ((struct obj *)h)->type == OT_BRUSH;
 }
 
 /* ---- mapping ---- */
@@ -1155,10 +1166,47 @@ static void fill_rect(struct bmp *b, int l, int t, int r, int bt, unsigned raw)
 
 static const unsigned brush_rgb[5] = { 0xFFFFFF, 0xC0C0C0, 0x808080, 0x404040, 0 };
 
+/* A GDI brush handle's solid colour; 0 for NULL_BRUSH or anything else. */
+int gdi_brush_rgb(void *h, unsigned *rgb)
+{
+	struct obj *o = h;
+	init_once();
+	if ((unsigned)h < 0x1000)
+		return 0;
+	if (o->type == OT_BRUSH) {
+		*rgb = ((struct brush *)h)->rgb;
+		return 1;
+	}
+	if (o->type == OT_STOCK && o - stock <= 4) {
+		*rgb = brush_rgb[o - stock];
+		return 1;
+	}
+	return 0;
+}
+
+/* Fill a rectangle of a DC's bitmap (device coordinates). */
+void gdi_fill_dc(void *hdc, long l, long t, long r, long b, unsigned rgb)
+{
+	struct dc *d = DCOF(hdc);
+	if (!d || !d->bmp)
+		return;
+	if (d->bmp == &screen_bmp)
+		gdi_screen_buffer(0, 0);
+	fill_rect(d->bmp, (int)l, (int)t, (int)r, (int)b, rgb_raw(d->bmp, rgb));
+	present(d, (int)l, (int)t, (int)(r - l), (int)(b - t));
+}
+
+/* Fill a rectangle of the screen surface with the nearest palette colour. */
+void gdi_fill_screen(long l, long t, long r, long b, unsigned rgb)
+{
+	if (gdi_screen_buffer(0, 0))
+		fill_rect(&screen_bmp, (int)l, (int)t, (int)r, (int)b, rgb_raw(&screen_bmp, rgb));
+}
+
 STD int Rectangle(void *hdc, int l, int t, int r, int b)
 {
 	struct dc *d = DCOF(hdc);
-	unsigned bi, pi;
+	unsigned pi, brgb;
 	int tmp;
 	if (!d || !d->bmp)
 		return 0;
@@ -1166,10 +1214,9 @@ STD int Rectangle(void *hdc, int l, int t, int r, int b)
 		gdi_screen_buffer(0, 0);
 	if (l > r) { tmp = l; l = r; r = tmp; }
 	if (t > b) { tmp = t; t = b; b = tmp; }
-	bi = (unsigned)((struct obj *)d->brush - stock);
 	pi = (unsigned)((struct obj *)d->pen - stock);
-	if (bi <= 4)		/* all but NULL_BRUSH */
-		fill_rect(d->bmp, l + 1, t + 1, r - 1, b - 1, rgb_raw(d->bmp, brush_rgb[bi]));
+	if (gdi_brush_rgb(d->brush, &brgb))
+		fill_rect(d->bmp, l + 1, t + 1, r - 1, b - 1, rgb_raw(d->bmp, brgb));
 	if (pi != 8) {		/* anything but NULL_PEN: 1-pixel border */
 		unsigned raw = rgb_raw(d->bmp, pi == 6 ? 0xFFFFFF : 0);
 		fill_rect(d->bmp, l, t, r, t + 1, raw);
@@ -1549,7 +1596,15 @@ STD void *CreateCompatibleBitmap(void *hdc, int w, int h)
 #define E(n) { #n, (void *)n }
 STD unsigned GdiSetBatchLimit(unsigned n) { (void)n; return 1; }
 
-STD void *CreateSolidBrush(unsigned rgb) { (void)rgb; return GetStockObject(4); }
+STD void *CreateSolidBrush(unsigned rgb)
+{
+	struct brush *b = HeapAlloc(0, 8, sizeof *b);
+	if (!b)
+		return 0;
+	b->o.type = OT_BRUSH;
+	b->rgb = rgb & 0xffffff;
+	return b;
+}
 STD void *CreatePatternBrush(void *bmp) { (void)bmp; return GetStockObject(4); }
 STD void *CreateBitmap(int w, int h, unsigned planes, unsigned bpp, const void *bits)
 {

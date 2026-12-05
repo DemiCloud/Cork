@@ -12,4 +12,12 @@ struct gdi_rgbquad *gdi_screen_palette(void);
 /* The DC representing the whole screen (never freed). */
 void *gdi_get_screen_dc(void);
 
+/* Solid colour of a brush handle (0 if NULL_BRUSH/unknown). */
+int gdi_brush_rgb(void *h, unsigned *rgb);
+/* Fill a screen-surface rectangle with the nearest palette colour. */
+void gdi_fill_screen(long l, long t, long r, long b, unsigned rgb);
+
+/* Fill a rectangle of a DC's bitmap with a COLORREF. */
+void gdi_fill_dc(void *hdc, long l, long t, long r, long b, unsigned rgb);
+
 #endif

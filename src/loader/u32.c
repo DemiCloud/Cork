@@ -498,60 +498,53 @@ static void inval_tree(struct wnd *w)
 
 STD void *GetStockObject(int i);
 
+STD unsigned GetSysColor(int i);
+
+/* Solid colour of a brush handle as WNDCLASS.hbrBackground or FillRect take
+ * it: a GDI brush, or a COLOR_xxx + 1 system colour. 0 if there is none. */
+static int brush_color(void *h, unsigned *rgb)
+{
+	if ((unsigned)h >= 1 && (unsigned)h <= 31) {
+		*rgb = GetSysColor((int)(unsigned)h - 1);
+		return 1;
+	}
+	return gdi_brush_rgb(h, rgb);
+}
+
 /* A top-level window went away: its area reverts to what the window under
- * it shows. Windows would erase it with that window's class brush; only the
- * black stock brush is honoured (brushes are stubs). */
+ * it shows, erased with that window's class brush (the last overlapping
+ * window that has one; it repaints over the fill if it is invalid). */
 static void erase_exposed(struct wnd *w)
 {
-	unsigned i, sw, sh, ci;
-	long x, y;
-	unsigned char *scr;
-	const struct gdi_rgbquad *pal;
-	int bs = 1 << 30, idx = 0, found = 0;
+	unsigned i, rgb = 0;
+	int found = 0;
 	for (i = 0; i < NWIN; i++) {
 		struct wnd *o = &wins[i];
+		unsigned c;
 		if (o->used && o != w && !o->parent && o->visible && o->cls &&
-		    o->cls->wc[7] == (unsigned)GetStockObject(4) &&
 		    o->rect.left < w->rect.right && o->rect.right > w->rect.left &&
-		    o->rect.top < w->rect.bottom && o->rect.bottom > w->rect.top)
+		    o->rect.top < w->rect.bottom && o->rect.bottom > w->rect.top &&
+		    brush_color((void *)o->cls->wc[7], &c)) {
+			rgb = c;
 			found = 1;
+		}
 	}
-	if (!found || !(scr = gdi_screen_buffer(&sw, &sh)))
-		return;
-	pal = gdi_screen_palette();
-	for (ci = 0; ci < 256; ci++) {
-		int sum = pal[ci].r + pal[ci].g + pal[ci].b;
-		if (sum < bs) { bs = sum; idx = (int)ci; }
-	}
-	for (y = w->rect.top < 0 ? 0 : w->rect.top; y < w->rect.bottom && y < (long)sh; y++)
-		for (x = w->rect.left < 0 ? 0 : w->rect.left; x < w->rect.right && x < (long)sw; x++)
-			scr[y * sw + x] = (unsigned char)idx;
+	if (found)
+		gdi_fill_screen(w->rect.left, w->rect.top, w->rect.right, w->rect.bottom, rgb);
 }
 
 /* A child window was hidden or destroyed: Windows repaints the parent over
- * it with the class brush (erase background). Brushes are stubs, so only a
- * black stock brush on the child's nearest ancestor that has one is honoured. */
+ * it with the class brush (erase background). The brush of the child's
+ * nearest ancestor that has one is used. */
 static void erase_child(struct wnd *w)
 {
 	struct wnd *a;
-	unsigned sw, sh, ci;
-	long x, y;
-	unsigned char *scr;
-	const struct gdi_rgbquad *pal;
-	int bs = 1 << 30, idx = 0;
+	unsigned rgb = 0;
 	for (a = w->parent; a; a = a->parent)
-		if (a->cls && a->cls->wc[7] == (unsigned)GetStockObject(4))
+		if (a->cls && brush_color((void *)a->cls->wc[7], &rgb))
 			break;
-	if (!a || !(scr = gdi_screen_buffer(&sw, &sh)))
-		return;
-	pal = gdi_screen_palette();
-	for (ci = 0; ci < 256; ci++) {
-		int sum = pal[ci].r + pal[ci].g + pal[ci].b;
-		if (sum < bs) { bs = sum; idx = (int)ci; }
-	}
-	for (y = w->rect.top < 0 ? 0 : w->rect.top; y < w->rect.bottom && y < (long)sh; y++)
-		for (x = w->rect.left < 0 ? 0 : w->rect.left; x < w->rect.right && x < (long)sw; x++)
-			scr[y * sw + x] = (unsigned char)idx;
+	if (a)
+		gdi_fill_screen(w->rect.left, w->rect.top, w->rect.right, w->rect.bottom, rgb);
 }
 
 /* A window went away: what was under it must repaint. */
@@ -976,7 +969,10 @@ STD int ReleaseDC(void *hwnd, void *hdc)
 
 STD int FillRect(void *hdc, const struct rect *r, void *brush)
 {
-	(void)hdc; (void)r; (void)brush;
+	unsigned rgb;
+	if (!r || !brush_color(brush, &rgb))
+		return 0;
+	gdi_fill_dc(hdc, r->left, r->top, r->right, r->bottom, rgb);
 	return 1;
 }
 
