@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* KERNEL32 odds and ends: file mappings (in memory), VirtualAlloc, locale
  * info, system info, temp names, interlocked ops, MulDiv, process stubs. */
+#include "guard.h"
 #include "k32.h"
 #include "util.h"
 #include "names.h"
@@ -263,6 +264,20 @@ STD int CreateProcessA(const char *app, char *cmd, void *pa, void *ta, int inher
 	}
 	(void)pa; (void)ta; (void)inherit; (void)flags;
 	(void)env; (void)dir; (void)si;
+	{
+		char n[80] = "CreateProcessA app=";
+		unsigned o = 19, i;
+		const char *q = app ? app : "(null)";
+		for (i = 0; q[i] && o < 50; i++)
+			n[o++] = q[i];
+		for (q = " cmd="; *q; q++)
+			n[o++] = *q;
+		q = cmd ? cmd : "(null)";
+		for (i = 0; q[i] && o < 76; i++)
+			n[o++] = q[i];
+		n[o] = 0;
+		guard_note(n);
+	}
 	if (app && !cmd_is_other(app)) {
 		/* One process only: a program starting a copy of itself (Diablo
 		 * does, to get a clean address space) becomes that copy. */
