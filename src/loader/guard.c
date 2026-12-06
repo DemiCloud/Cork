@@ -326,3 +326,23 @@ void guard_note(const char *msg)
 	r.dx = (unsigned)line;
 	dos_call(&r);
 }
+
+/* Debug-console line "<tag> <a> <b>" (hex) when CORK.E9 is on. */
+void guard_e9_line(const char *tag, unsigned a, unsigned b)
+{
+	char m[48], *o = m;
+	unsigned d;
+	if (!guard_e9)
+		return;
+	while (*tag && o < m + 16)
+		*o++ = *tag++;
+	*o++ = ' ';
+	for (d = 8; d--; )
+		*o++ = "0123456789abcdef"[(a >> (4 * d)) & 15];
+	*o++ = ' ';
+	for (d = 8; d--; )
+		*o++ = "0123456789abcdef"[(b >> (4 * d)) & 15];
+	*o++ = '\n';
+	for (d = 0; m + d < o; d++)
+		__asm__ volatile ("outb %b0, $0xe9" : : "a"(m[d]));
+}
