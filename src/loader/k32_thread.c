@@ -8,6 +8,7 @@
 #include "util.h"
 #include "dos.h"
 #include "trace.h"
+#include "dpmi.h"
 
 #define STD __attribute__((stdcall))
 
@@ -34,6 +35,8 @@ enum { T_FREE, T_READY, T_DEAD };
 struct thread {
 	unsigned esp;
 	unsigned char fpu[108];
+	unsigned fs;		/* selector of the thread's TEB (sw_entry loads FS, offset 112) */
+	unsigned *teb;
 	int state;
 	int susp;
 	int prio;
@@ -104,6 +107,39 @@ void thr_yield(void)
 {
 	thr_init();	/* thread 0 must be READY or sched_pick exits */
 	yield();
+}
+
+/* Minimal Win32 TEB, one page per thread, behind FS: games' SEH prologues
+ * read and write fs:[0] (exception chain); with FS at base 0 those writes
+ * land in the real-mode vector table. */
+static void teb_fill(struct thread *t, unsigned top, unsigned low)
+{
+	unsigned i;
+	if (!t->teb) {
+		t->teb = HeapAlloc(0, 0, 0x1000);
+		if (!t->teb)
+			return;
+		t->fs = dpmi_selector((unsigned)t->teb, 0xfff);
+	}
+	for (i = 0; i < 0x400; i++)
+		t->teb[i] = 0;
+	t->teb[0] = 0xFFFFFFFFu;	/* end of the SEH chain */
+	t->teb[1] = top;
+	t->teb[2] = low;
+	t->teb[6] = (unsigned)t->teb;	/* 0x18 self */
+	t->teb[8] = 0x200;		/* 0x20 process id */
+	t->teb[9] = t->id;		/* 0x24 thread id */
+	t->teb[11] = (unsigned)t->tls;	/* 0x2C TLS array */
+}
+
+void thr_teb_init(void)
+{
+	unsigned esp;
+	thr_init();
+	__asm__ volatile ("movl %%esp, %0" : "=r"(esp));
+	teb_fill(&threads[0], (esp + 0xfff) & ~0xfffu, esp - 0x100000);
+	if (threads[0].fs)
+		__asm__ volatile ("movw %w0, %%fs" : : "r"(threads[0].fs));
 }
 
 static void thr_init(void)
@@ -232,6 +268,7 @@ STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *star
 	t->id = 0x100 + 4 * (unsigned)(t - threads);
 	for (i = 0; i < 64; i++)
 		t->tls[i] = 0;
+	teb_fill(t, (unsigned)mem + stack, (unsigned)mem);
 	t->state = T_READY;
 	if (tid)
 		*tid = t->id;

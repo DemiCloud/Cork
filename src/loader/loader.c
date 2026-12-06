@@ -69,6 +69,7 @@ void __stdcall start(unsigned psp, const char *prog)
 	trace_init();
 	crash_init();
 	guard_init();
+	thr_teb_init();
 	{	/* the PSP handle table holds 20; Win32 games keep far more open */
 		struct dosregs hr;
 		hr.ax = 0x6700;

@@ -22,4 +22,7 @@ unsigned dpmi_dos_alloc(unsigned paras);
 /* Map physical memory to linear (AX=0800h); NULL on failure. */
 void *dpmi_map_phys(unsigned phys, unsigned size);
 
+/* New LDT data selector (AX=0000h/0007h/0008h); 0 on failure. */
+unsigned dpmi_selector(unsigned base, unsigned limit);
+
 #endif

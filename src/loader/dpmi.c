@@ -99,3 +99,37 @@ unsigned dpmi_largest_free(unsigned *free_pages)
 		*free_pages = info[5];	/* free pages of memory (linear space) */
 	return info[0];
 }
+
+/* New LDT data selector with the given base and byte limit; 0 on failure. */
+unsigned dpmi_selector(unsigned base, unsigned limit)
+{
+	unsigned ax, sel;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x31\n\t"
+		"setc %1"
+		: "=a"(ax), "=m"(cf)
+		: "0"(0x0000), "c"(1)
+		: "memory", "cc"
+	);
+	if (cf)
+		return 0;
+	sel = ax & 0xffff;
+	__asm__ volatile (
+		"int $0x31\n\t"
+		"setc %0"
+		: "=m"(cf)
+		: "a"(0x0007), "b"(sel), "c"(base >> 16), "d"(base & 0xffff)
+		: "memory", "cc"
+	);
+	if (cf)
+		return 0;
+	__asm__ volatile (
+		"int $0x31\n\t"
+		"setc %0"
+		: "=m"(cf)
+		: "a"(0x0008), "b"(sel), "c"(limit >> 16), "d"(limit & 0xffff)
+		: "memory", "cc"
+	);
+	return cf ? 0 : sel;
+}

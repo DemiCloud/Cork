@@ -456,6 +456,23 @@ static int t_mainstack(void)
 	return deep(150);	/* ~300 KB of stack */
 }
 
+/* FS points at a per-thread TEB: self pointer at fs:[0x18], SEH chain at
+ * fs:[0] must not alias the real-mode vector table. */
+static int t_teb(void)
+{
+	unsigned self, chain, old;
+	__asm__ volatile ("movl %%fs:0x18, %0" : "=r"(self));
+	if (self == 0)
+		return 0;
+	__asm__ volatile ("movl %%fs:0x0, %0" : "=r"(old));
+	chain = 0x12345678;
+	__asm__ volatile ("movl %0, %%fs:0x0" : : "r"(chain));
+	if (*(volatile unsigned *)0 == chain)
+		return 0;
+	__asm__ volatile ("movl %0, %%fs:0x0" : : "r"(old));
+	return 1;
+}
+
 #define F1 "K32T1.TMP"
 #define F2 "K32T2.TMP"
 
@@ -1459,6 +1476,7 @@ void __stdcall start(void)
 	report("stringtype", t_stringtype());
 	report("lstr", t_lstr());
 	report("mainstack", t_mainstack());
+	report("teb", t_teb());
 	report("file", t_file_rw());
 	report("filedispo", t_file_dispo());
 	report("filenames", t_file_names());

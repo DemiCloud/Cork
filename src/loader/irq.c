@@ -257,7 +257,11 @@ __asm__(
 	"fnsave 4(%eax)\n\t"
 	"call _sched_pick\n\t"
 	"frstor 4(%eax)\n\t"
-	"movl (%eax), %esp\n\t"
+	"movl 112(%eax), %ecx\n\t"
+	"testl %ecx, %ecx\n\t"
+	"jz 1f\n\t"
+	"movw %cx, %fs\n"
+	"1:\tmovl (%eax), %esp\n\t"
 	"popal\n\t"
 	"iretl\n"
 );
