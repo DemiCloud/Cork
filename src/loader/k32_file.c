@@ -266,7 +266,7 @@ STD int ReadFile(void *h, void *buf, unsigned long n, unsigned long *got, void *
 		r.bx = (unsigned)(int)h;
 		r.cx = (unsigned)c;
 		r.dx = (unsigned)buf + (unsigned)total;
-		guard_e9_line("rd", r.dx, r.cx);
+		guard_e9_line("rd", r.dx, *(volatile unsigned *)0x84);
 		e = dos_call(&r);
 		guard_e9_line("rd=", e, r.ax);
 		if (e) {

@@ -41,7 +41,7 @@ static void add(const char *name, const unsigned char *p, unsigned char accmask,
  * reflects protected-mode interrupts through it; a stray write there sends
  * the reflection into garbage and resets the machine. Watch and repair. */
 static unsigned ivt_ref[256];
-static unsigned ivt_cnt, ivt_logged;
+static unsigned ivt_cnt, ivt_logged, ivt_logged2;
 unsigned guard_e9;		/* CORK.E9: every import name goes to port 0xE9 */
 static int ivt_ro;		/* CORK.NUL: page 0 is read-only, no repair */
 
@@ -60,12 +60,12 @@ static void ivt_check(void)
 	 * every 128th. */
 	if (ivt_ro)
 		return;
-	if ((++ivt_cnt & 127) && iv[0] == ivt_ref[0])
+	if ((++ivt_cnt & 15) && iv[0] == ivt_ref[0])
 		return;
 	for (i = 0; i < 256; i++) {
 		if (iv[i] == ivt_ref[i])
 			continue;
-		if (ivt_logged < 12) {
+		if (iv[i] == 0xFFC50000u || (i < 8 ? ivt_logged < 12 : ivt_logged2 < 60)) {
 			char m[80] = "IVT 00 xxxxxxxx->xxxxxxxx ";
 			char *o = m + 26;
 			const char *n;
@@ -82,7 +82,10 @@ static void ivt_check(void)
 					*o++ = '<';
 			}
 			*o = 0;
-			ivt_logged++;
+			if (i < 8)
+				ivt_logged++;
+			else
+				ivt_logged2++;
 			guard_note(m);
 		}
 		/* Only the CPU-exception vectors can never change legitimately;
