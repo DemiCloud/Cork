@@ -84,6 +84,22 @@ static void yield(void)
 
 static void thr_init(void);
 
+/* CORK.NOP (cwd or C:\) disables the RTC preemption: threads switch only when
+ * the running one waits, sleeps or yields. A debugging aid. */
+static int no_preempt(void)
+{
+	static int v = -1;
+	if (v < 0) {
+		int h = dos_open("CORK.NOP");
+		if (h < 0)
+			h = dos_open("C:\\CORK.NOP");
+		v = h >= 0;
+		if (h >= 0)
+			dos_close(h);
+	}
+	return v;
+}
+
 void thr_yield(void)
 {
 	thr_init();	/* thread 0 must be READY or sched_pick exits */
@@ -186,7 +202,7 @@ STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *star
 		SetLastError(ERR_NOT_ENOUGH_MEMORY);
 		return 0;
 	}
-	if (!irq_active && irq_start() != 0) {
+	if (!irq_active && !no_preempt() && irq_start() != 0) {
 		HeapFree(0, 0, mem);
 		SetLastError(ERR_NOT_ENOUGH_MEMORY);
 		return 0;
@@ -220,7 +236,8 @@ STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *star
 	if (tid)
 		*tid = t->id;
 	if (!irq_active)
-		guard_note("preemption on (first CreateThread)");
+		guard_note(no_preempt() ? "preemption OFF (CORK.NOP): cooperative threads"
+					: "preemption on (first CreateThread)");
 	irq_active = 1;
 	return t;
 }
