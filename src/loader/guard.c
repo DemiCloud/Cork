@@ -42,6 +42,7 @@ static void add(const char *name, const unsigned char *p, unsigned char accmask,
  * the reflection into garbage and resets the machine. Watch and repair. */
 static unsigned ivt_ref[256];
 static unsigned ivt_cnt, ivt_logged;
+static int ivt_ro;		/* CORK.NUL: page 0 is read-only, no repair */
 
 static void ivt_hex(char *o, unsigned v)
 {
@@ -56,6 +57,8 @@ static void ivt_check(void)
 	unsigned i;
 	/* Vector 0 every call (a stray write there is the known case), the rest
 	 * every 128th. */
+	if (ivt_ro)
+		return;
 	if ((++ivt_cnt & 127) && iv[0] == ivt_ref[0])
 		return;
 	for (i = 0; i < 256; i++) {
@@ -90,6 +93,31 @@ static void ivt_check(void)
 	}
 }
 
+/* CORK.NUL (cwd or C:\): make linear page 0 read-only (DPMI 0507h) so the
+ * first stray write through a NULL-based pointer faults and the crash dump
+ * names the writing EIP. A debugging aid; turns the IVT repair off. */
+static void null_page_ro(void)
+{
+	static const unsigned short attr = 0x0001;	/* committed, read-only */
+	unsigned char cf;
+	unsigned ax;
+	int h = dos_open("CORK.NUL");
+	if (h < 0)
+		h = dos_open("C:\\CORK.NUL");
+	if (h < 0)
+		return;
+	dos_close(h);
+	__asm__ volatile (
+		"int $0x31\n\t"
+		"setc %1"
+		: "=a"(ax), "=m"(cf)
+		: "0"(0x0507), "S"(0), "c"(1), "d"(&attr)
+		: "memory", "cc"
+	);
+	ivt_ro = !cf;
+	guard_note(cf ? "CORK.NUL: page 0 read-only FAILED" : "CORK.NUL: page 0 read-only");
+}
+
 static void init(void);
 static void status_file(void);
 static void note_open(void);
@@ -101,6 +129,7 @@ void guard_init(void)
 	init();
 	status_file();
 	note_open();
+	null_page_ro();
 	if (trace_on) {
 		dos_puts(nw ? "guard: on GDT=" : "guard: off");
 		if (nw) {
