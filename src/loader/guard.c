@@ -54,23 +54,39 @@ static void ivt_check(void)
 {
 	volatile unsigned *iv = (volatile unsigned *)0;
 	unsigned i;
-	if (++ivt_cnt & 127)
+	/* Vector 0 every call (a stray write there is the known case), the rest
+	 * every 128th. */
+	if ((++ivt_cnt & 127) && iv[0] == ivt_ref[0])
 		return;
 	for (i = 0; i < 256; i++) {
 		if (iv[i] == ivt_ref[i])
 			continue;
-		if (ivt_logged < 8) {
-			char m[40] = "IVT 00 xxxxxxxx->xxxxxxxx";
+		if (ivt_logged < 12) {
+			char m[80] = "IVT 00 xxxxxxxx->xxxxxxxx ";
+			char *o = m + 26;
+			const char *n;
+			unsigned k;
 			m[4] = "0123456789abcdef"[i >> 4];
 			m[5] = "0123456789abcdef"[i & 15];
 			ivt_hex(m + 7, ivt_ref[i]);
 			ivt_hex(m + 17, iv[i]);
 			m[15] = '-'; m[16] = '>';
-			m[25] = 0;
+			for (k = 0; k < 3; k++) {
+				for (n = crash_recent(k); *n && o < m + 76; )
+					*o++ = *n++;
+				if (k < 2)
+					*o++ = '<';
+			}
+			*o = 0;
 			ivt_logged++;
 			guard_note(m);
 		}
-		iv[i] = ivt_ref[i];
+		/* Only the CPU-exception vectors can never change legitimately;
+		 * DOS, HDPMI and the video BIOS move the others. */
+		if (i < 8)
+			iv[i] = ivt_ref[i];
+		else
+			ivt_ref[i] = iv[i];
 	}
 }
 

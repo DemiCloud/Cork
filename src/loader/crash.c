@@ -23,6 +23,13 @@ static char fail_path[NFAIL][80];
 static int fail_err[NFAIL];
 static unsigned fail_pos;
 
+/* The k-th most recent import name (0 = latest), for the guard's notes. */
+const char *crash_recent(unsigned k)
+{
+	const char *n = ring[(ring_pos - 1 - k) % RING];
+	return n ? n : "-";
+}
+
 void crash_note(const char *name)
 {
 	ring[ring_pos++ % RING] = name;

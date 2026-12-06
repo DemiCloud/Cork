@@ -7,6 +7,7 @@
 
 void crash_init(void);
 /* Record an import call in the ring of recent calls (name is a static string). */
+const char *crash_recent(unsigned k);
 void crash_note(const char *name);
 void crash_exit_note(int code, unsigned caller);
 
