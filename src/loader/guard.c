@@ -37,11 +37,51 @@ static void add(const char *name, const unsigned char *p, unsigned char accmask,
 		x->ref[i] &= x->mask[i];
 }
 
+/* Real-mode IVT (linear 0, reachable through the flat selectors). HDPMI
+ * reflects protected-mode interrupts through it; a stray write there sends
+ * the reflection into garbage and resets the machine. Watch and repair. */
+static unsigned ivt_ref[256];
+static unsigned ivt_cnt, ivt_logged;
+
+static void ivt_hex(char *o, unsigned v)
+{
+	unsigned d;
+	for (d = 8; d--; )
+		*o++ = "0123456789abcdef"[(v >> (4 * d)) & 15];
+}
+
+static void ivt_check(void)
+{
+	volatile unsigned *iv = (volatile unsigned *)0;
+	unsigned i;
+	if (++ivt_cnt & 127)
+		return;
+	for (i = 0; i < 256; i++) {
+		if (iv[i] == ivt_ref[i])
+			continue;
+		if (ivt_logged < 8) {
+			char m[40] = "IVT 00 xxxxxxxx->xxxxxxxx";
+			m[4] = "0123456789abcdef"[i >> 4];
+			m[5] = "0123456789abcdef"[i & 15];
+			ivt_hex(m + 7, ivt_ref[i]);
+			ivt_hex(m + 17, iv[i]);
+			m[15] = '-'; m[16] = '>';
+			m[25] = 0;
+			ivt_logged++;
+			guard_note(m);
+		}
+		iv[i] = ivt_ref[i];
+	}
+}
+
 static void init(void);
 static void status_file(void);
 static void note_open(void);
 void guard_init(void)
 {
+	unsigned i;
+	for (i = 0; i < 256; i++)
+		ivt_ref[i] = ((volatile unsigned *)0)[i];
 	init();
 	status_file();
 	note_open();
@@ -112,6 +152,7 @@ void guard_check(void)
 		crash_guard(a == 1 ? "thread ESP outside its stack (now: esp, stack base)"
 				   : "thread stack canary", a, pat, now);
 	}
+	ivt_check();
 	if (!nw)
 		return;
 	for (i = 0; i < nw; i++)
