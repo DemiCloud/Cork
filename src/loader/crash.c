@@ -16,8 +16,12 @@
 #define SCAN 512		/* stack dwords scanned for return addresses */
 #define MAXRET 24
 
+#define NFAIL 6
 static const char *ring[RING];
 static unsigned ring_pos;
+static char fail_path[NFAIL][80];
+static int fail_err[NFAIL];
+static unsigned fail_pos;
 
 void crash_note(const char *name)
 {
@@ -26,10 +30,61 @@ void crash_note(const char *name)
 	bpt_poll();
 }
 
-#define NFAIL 6
-static char fail_path[NFAIL][80];
-static int fail_err[NFAIL];
-static unsigned fail_pos;
+/* Breadcrumb for every process exit: code, caller, last imports and failed
+ * opens, into C:\\CORKGRD.TXT (an exit with no dump is otherwise unexplained). */
+void crash_exit_note(int code, unsigned caller)
+{
+	char line[80], *o = line;
+	const char *m = "exit code=";
+	unsigned i, k;
+
+	while (*m)
+		*o++ = *m++;
+	*o++ = '0' + (code / 100) % 10;
+	*o++ = '0' + (code / 10) % 10;
+	*o++ = '0' + code % 10;
+	m = " from=";
+	while (*m)
+		*o++ = *m++;
+	for (i = 8; i--; )
+		*o++ = "0123456789abcdef"[(caller >> (4 * i)) & 15];
+	*o = 0;
+	guard_note(line);
+	o = line;
+	m = "last:";
+	while (*m)
+		*o++ = *m++;
+	for (i = 6; i >= 1 && i <= 6; i--) {
+		const char *s = ring[(ring_pos - i) % RING];
+		if (!s)
+			continue;
+		if (o - line + 1 + 24 > 76) {
+			*o = 0;
+			guard_note(line);
+			o = line;
+		}
+		*o++ = ' ';
+		for (k = 0; *s && k < 24; k++)
+			*o++ = *s++;
+	}
+	*o = 0;
+	guard_note(line);
+	for (i = 0; i < NFAIL; i++) {
+		k = (fail_pos + i) % NFAIL;
+		if (fail_path[k][0]) {
+			const char *p = fail_path[k];
+			o = line;
+			m = "failed open: ";
+			while (*m)
+				*o++ = *m++;
+			while (*p && o < line + 76)
+				*o++ = *p++;
+			*o = 0;
+			guard_note(line);
+		}
+	}
+}
+
 
 void crash_note_open(const char *path, int err)
 {

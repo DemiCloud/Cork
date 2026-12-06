@@ -9,6 +9,7 @@
 #include "dpmi.h"
 #include "input.h"
 #include "vbe.h"
+#include "crash.h"
 
 int dos_open(const char *path)
 {
@@ -96,6 +97,7 @@ void dos_report_mem(const char *when)
 void dos_exit(int code)
 {
 	int restored;
+	crash_exit_note(code, (unsigned)__builtin_return_address(0));
 	trace_flush();
 	restored = vbe_shutdown();
 	if (trace_on) {
