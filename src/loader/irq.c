@@ -3,6 +3,7 @@
  * on the host's interrupt stack with the interrupted code's selectors, so it
  * loads the flat data selector from a CS-relative variable. */
 #include "irq.h"
+#include "guard.h"
 #include "dos.h"
 #include "trace.h"
 #include "util.h"
@@ -75,6 +76,17 @@ unsigned wd_limit, wd_eip;
 void wd_tramp(void);
 void wd_exit(void)
 {
+	{
+		char buf[40], *o = buf;
+		const char *p;
+		unsigned k;
+		for (p = "watchdog: hung at eip="; *p; p++)
+			*o++ = *p;
+		for (k = 8; k--; )
+			*o++ = "0123456789abcdef"[(wd_eip >> (4 * k)) & 15];
+		*o = 0;
+		guard_note(buf);
+	}
 	trace_flush();
 	dos_puts("WDOG eip=");
 	put_hex(wd_eip);

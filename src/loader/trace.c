@@ -59,6 +59,13 @@ void trace_init(void)
 		prof_on = 1;
 	wd_limit = 60 * 1024;
 	}
+	h = dos_open("CORK.WDG");
+	if (h < 0)
+		h = dos_open("C:\\CORK.WDG");
+	if (h >= 0) {
+		dos_close(h);
+		wd_limit = 60 * 1024;	/* hang watchdog only, no trace */
+	}
 #endif
 }
 
