@@ -60,7 +60,7 @@ static void ivt_check(void)
 	 * every 128th. */
 	if (ivt_ro)
 		return;
-	if ((++ivt_cnt & 15) && iv[0] == ivt_ref[0])
+	if ((++ivt_cnt & 15) && iv[0] == ivt_ref[0] && iv[8] == ivt_ref[8])
 		return;
 	for (i = 0; i < 256; i++) {
 		if (iv[i] == ivt_ref[i])
@@ -90,7 +90,7 @@ static void ivt_check(void)
 		}
 		/* Only the CPU-exception vectors can never change legitimately;
 		 * DOS, HDPMI and the video BIOS move the others. */
-		if (i < 8)
+		if (i <= 8)
 			iv[i] = ivt_ref[i];
 		else
 			ivt_ref[i] = iv[i];
