@@ -4,6 +4,7 @@
  * is atomic.  Blocking calls yield explicitly. */
 #include "k32.h"
 #include "irq.h"
+#include "guard.h"
 #include "util.h"
 #include "dos.h"
 #include "trace.h"
@@ -218,6 +219,8 @@ STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *star
 	t->state = T_READY;
 	if (tid)
 		*tid = t->id;
+	if (!irq_active)
+		guard_note("preemption on (first CreateThread)");
 	irq_active = 1;
 	return t;
 }

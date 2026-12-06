@@ -158,3 +158,36 @@ static void status_file(void)
 		dos_call(&r);
 	}
 }
+
+/* Append a breadcrumb line to C:\CORKGRD.TXT (survives a native process death). */
+void guard_note(const char *msg)
+{
+	char line[80];
+	char *o = line;
+	struct dosregs r;
+
+	while (*msg && o < line + 76)
+		*o++ = *msg++;
+	*o++ = '\r';
+	*o++ = '\n';
+	r.ax = 0x3d01;
+	r.dx = (unsigned)"C:\\CORKGRD.TXT";
+	if (dos_call(&r))
+		return;
+	{
+		unsigned h = r.ax;
+		r.ax = 0x4202;
+		r.bx = h;
+		r.cx = 0;
+		r.dx = 0;
+		dos_call(&r);
+		r.ax = 0x4000;
+		r.bx = h;
+		r.cx = (unsigned)(o - line);
+		r.dx = (unsigned)line;
+		dos_call(&r);
+		r.ax = 0x3e00;
+		r.bx = h;
+		dos_call(&r);
+	}
+}
