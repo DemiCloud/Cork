@@ -178,6 +178,8 @@ static const char *vecname(unsigned v)
 	case 12: return "stack fault";
 	case 13: return "general protection";
 	case 14: return "page fault";
+	case 0x18: return "INT 18h (BIOS reboot)";
+	case 0x19: return "INT 19h (BIOS reboot)";
 	}
 	return "exception";
 }
@@ -407,7 +409,19 @@ unsigned short crash_dsel;
 void crash_common(void);
 void crash_x0(void); void crash_x6(void); void crash_x12(void);
 void crash_x13(void); void crash_x14(void);
+void crash_x3(void); void crash_x4(void); void crash_x5(void); void crash_x7(void);
+void crash_x8(void); void crash_x10(void); void crash_x11(void); void crash_x16(void);
+void crash_x17(void); void crash_i24(void); void crash_i25(void);
+#define XSTUB(n) ".globl _crash_x" #n "\n_crash_x" #n ":\n\tpushl $" #n "\n\tjmp _crash_common\n"
+/* A plain interrupt frame (eip, cs, eflags) is padded out to the exception
+ * layout below (ret eip, ret cs, err, eip, cs, eflags, esp, ss). */
+#define ISTUB(n) ".globl _crash_i" #n "\n_crash_i" #n ":\n\t" \
+	"popl %eax\n\tpopl %ecx\n\tpopl %edx\n\t" \
+	"pushl %ss\n\tpushl %esp\n\tpushl %edx\n\tpushl %ecx\n\tpushl %eax\n\t" \
+	"pushl $0\n\tpushl $0\n\tpushl $0\n\tpushl $" #n "\n\tjmp _crash_common\n"
 __asm__(
+	XSTUB(3) XSTUB(4) XSTUB(5) XSTUB(7) XSTUB(8) XSTUB(10) XSTUB(11)
+	XSTUB(16) XSTUB(17) ISTUB(24) ISTUB(25)
 	".text\n"
 	".globl _crash_x0\n_crash_x0:\n\tpushl $0\n\tjmp _crash_common\n"
 	".globl _crash_x6\n_crash_x6:\n\tpushl $6\n\tjmp _crash_common\n"
@@ -449,6 +463,20 @@ static int set_exc(unsigned char n, void (*h)(void))
 	return cf;
 }
 
+static void set_int(unsigned char n, void (*h)(void))
+{
+	unsigned short cs;
+	unsigned ax, cx, dx = (unsigned)h;
+	__asm__ volatile ("movw %%cs, %0" : "=r"(cs));
+	cx = cs;
+	__asm__ volatile (
+		"int $0x31"
+		: "=&a"(ax), "+c"(cx), "+d"(dx)
+		: "0"(0x0205u), "b"((unsigned)n)
+		: "memory", "cc"
+	);
+}
+
 void crash_init(void)
 {
 	__asm__ volatile ("movw %%ds, %0" : "=m"(crash_dsel));
@@ -457,4 +485,15 @@ void crash_init(void)
 	set_exc(12, crash_x12);
 	set_exc(13, crash_x13);
 	set_exc(14, crash_x14);
+	set_exc(3, crash_x3);
+	set_exc(4, crash_x4);
+	set_exc(5, crash_x5);
+	set_exc(7, crash_x7);
+	set_exc(8, crash_x8);
+	set_exc(10, crash_x10);
+	set_exc(11, crash_x11);
+	set_exc(16, crash_x16);
+	set_exc(17, crash_x17);
+	set_int(0x18, crash_i24);
+	set_int(0x19, crash_i25);
 }
