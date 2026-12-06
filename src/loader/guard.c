@@ -63,6 +63,17 @@ static void init(void)
 	const unsigned char *gdt, *t, *tss, *ss0;
 	unsigned tbase, ssel;
 
+	/* CORK.NOG: skip the host-structure watch. It reads HDPMI's GDT/TSS from
+	 * ring 3, which a CPU core that enforces supervisor pages faults on. */
+	{
+		int h = dos_open("CORK.NOG");
+		if (h < 0)
+			h = dos_open("C:\\CORK.NOG");
+		if (h >= 0) {
+			dos_close(h);
+			return;
+		}
+	}
 	__asm__ volatile("sgdt %0" : "=m"(g));
 	__asm__ volatile("str %0" : "=r"(tr));
 	if (!tr || (tr & 7) || tr > g.lim || g.base < 0x1000)
