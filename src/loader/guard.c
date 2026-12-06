@@ -128,7 +128,7 @@ void guard_check(void)
 			}
 }
 
-/* C:\\CORKGRD.TXT: whether the guard is on, written once at start-up. */
+/* C:\\CORKGRD.TXT: whether the guard is on, one line per boot, appended. */
 static void status_file(void)
 {
 	char line[96];
@@ -154,11 +154,24 @@ static void status_file(void)
 	*o++ = '\r';
 	*o++ = '\n';
 	*o = 0;
-	r.ax = 0x3c00;
-	r.cx = 0;
+	/* Append: a machine reset restarts the boot, and the earlier boot's
+	 * breadcrumbs are the evidence. */
+	r.ax = 0x3d01;
 	r.dx = (unsigned)"C:\\CORKGRD.TXT";
-	if (dos_call(&r) == 0) {
+	if (dos_call(&r)) {
+		r.ax = 0x3c00;
+		r.cx = 0;
+		r.dx = (unsigned)"C:\\CORKGRD.TXT";
+		if (dos_call(&r))
+			return;
+	}
+	{
 		unsigned h = r.ax;
+		r.ax = 0x4202;
+		r.bx = h;
+		r.cx = 0;
+		r.dx = 0;
+		dos_call(&r);
 		r.ax = 0x4000;
 		r.bx = h;
 		r.cx = (unsigned)(o - line);
