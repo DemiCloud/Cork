@@ -38,6 +38,14 @@ void crash_note(const char *name)
 		const char *p;
 		for (p = name; *p; p++)
 			__asm__ volatile ("outb %b0, $0xe9" : : "a"(*p));
+		/* Caller's return address: the thunk pushed 8 registers above the
+		 * name argument. */
+		{
+			unsigned ra = ((volatile unsigned *)&name)[9], d;
+			__asm__ volatile ("outb %b0, $0xe9" : : "a"(' '));
+			for (d = 8; d--; )
+				__asm__ volatile ("outb %b0, $0xe9" : : "a"("0123456789abcdef"[(ra >> (4 * d)) & 15]));
+		}
 		__asm__ volatile ("outb %b0, $0xe9" : : "a"('\n'));
 	}
 	guard_check();
