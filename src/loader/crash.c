@@ -33,6 +33,13 @@ const char *crash_recent(unsigned k)
 void crash_note(const char *name)
 {
 	ring[ring_pos++ % RING] = name;
+	if (guard_e9) {
+		/* Debug console: lands in doszer's core.log even if the host dies. */
+		const char *p;
+		for (p = name; *p; p++)
+			__asm__ volatile ("outb %b0, $0xe9" : : "a"(*p));
+		__asm__ volatile ("outb %b0, $0xe9" : : "a"('\n'));
+	}
 	guard_check();
 	bpt_poll();
 }

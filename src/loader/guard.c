@@ -42,6 +42,7 @@ static void add(const char *name, const unsigned char *p, unsigned char accmask,
  * the reflection into garbage and resets the machine. Watch and repair. */
 static unsigned ivt_ref[256];
 static unsigned ivt_cnt, ivt_logged;
+unsigned guard_e9;		/* CORK.E9: every import name goes to port 0xE9 */
 static int ivt_ro;		/* CORK.NUL: page 0 is read-only, no repair */
 
 static void ivt_hex(char *o, unsigned v)
@@ -126,6 +127,15 @@ void guard_init(void)
 	unsigned i;
 	for (i = 0; i < 256; i++)
 		ivt_ref[i] = ((volatile unsigned *)0)[i];
+	{
+		int h = dos_open("CORK.E9");
+		if (h < 0)
+			h = dos_open("C:\\CORK.E9");
+		if (h >= 0) {
+			dos_close(h);
+			guard_e9 = 1;
+		}
+	}
 	init();
 	status_file();
 	note_open();
@@ -291,12 +301,18 @@ void guard_note(const char *msg)
 	char *o = line;
 	struct dosregs r;
 
+	char *e9;
 	if (!note_h)
 		note_open();
-	if (!note_h)
-		return;
 	while (*msg && o < line + 76)
 		*o++ = *msg++;
+	/* Debug console port 0xE9 (doszer diag core logs it to core.log, an
+	 * old core ignores it): survives a native crash of the host. */
+	for (e9 = line; e9 < o; e9++)
+		__asm__ volatile ("outb %b0, $0xe9" : : "a"(*e9));
+	__asm__ volatile ("outb %b0, $0xe9" : : "a"('\n'));
+	if (!note_h)
+		return;
 	*o++ = '\r';
 	*o++ = '\n';
 	r.ax = 0x4202;
