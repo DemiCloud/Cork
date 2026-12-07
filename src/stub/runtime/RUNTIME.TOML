@@ -7,3 +7,5 @@ redistributable = true
 # Win9x games expect more than DOSBox Pure's 16 MB default (Boot OS gives 64; 256 is ample headroom).
 [machine]
 mem_size = 262144
+# Auto is a 486DX; guest code and CPUID assume a Pentium MMX (docs/constraints.md).
+cpu_type = "generic_pentium_mmx"
