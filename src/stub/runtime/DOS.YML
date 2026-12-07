@@ -1,2 +1,0 @@
-# Win9x games expect more than the 16 MB default; Boot OS gives 64 MB too.
-mem_size: 64
