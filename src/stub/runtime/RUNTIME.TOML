@@ -4,6 +4,6 @@ license = "LGPL-2.1-or-later"
 version = "@VERSION@"
 redistributable = true
 
-# Win9x games expect more than DOSBox Pure's 16 MB default (Boot OS gives 64).
+# Win9x games expect more than DOSBox Pure's 16 MB default (Boot OS gives 64; 256 is ample headroom).
 [machine]
-mem_size = 65536
+mem_size = 262144
