@@ -52,6 +52,16 @@ static void insert_free(struct blk *b)
 	}
 }
 
+/* CORK.E9: largest free DPMI block (bytes) and free pages. */
+void mem_report(const char *tag)
+{
+	unsigned buf[12];
+	if (!guard_e9)
+		return;
+	__asm__ volatile ("int $0x31" : "=m"(buf) : "a"(0x0500), "D"(buf) : "cc", "memory");
+	guard_e9_line(tag, buf[0], buf[5]);
+}
+
 static int grow(unsigned need)
 {
 	unsigned sz = need + 16 > CHUNK_MIN ? need + 16 : CHUNK_MIN;
@@ -67,9 +77,7 @@ static int grow(unsigned need)
 		p = dpmi_alloc(sz);
 	}
 	if (!p) {
-		unsigned buf[12];
-		__asm__ volatile ("int $0x31" : "=m"(buf) : "a"(0x0500), "D"(buf) : "cc", "memory");
-		guard_e9_line("nomem largest-free-bytes", buf[0], buf[1]);
+		mem_report("nomem");
 		return 0;
 	}
 	a = ((unsigned long)p + 7) & ~7UL;
