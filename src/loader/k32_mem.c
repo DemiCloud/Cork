@@ -52,6 +52,8 @@ static void insert_free(struct blk *b)
 	}
 }
 
+static unsigned heap_live, heap_grown;
+
 /* CORK.E9: largest free DPMI block (bytes) and free pages. */
 void mem_report(const char *tag)
 {
@@ -60,6 +62,7 @@ void mem_report(const char *tag)
 		return;
 	__asm__ volatile ("int $0x31" : "=m"(buf) : "a"(0x0500), "D"(buf) : "cc", "memory");
 	guard_e9_line(tag, buf[0], buf[5]);
+	guard_e9_line("heap live grown", heap_live, heap_grown);
 }
 
 static int grow(unsigned need)
@@ -81,6 +84,7 @@ static int grow(unsigned need)
 		return 0;
 	}
 	a = ((unsigned long)p + 7) & ~7UL;
+	heap_grown += sz;
 	sz -= a - (unsigned long)p;
 	sz &= ~7u;
 	((struct blk *)a)->size = sz;
@@ -113,6 +117,7 @@ static void *mem_alloc(unsigned n, int zero)
 				*pp = b->next;
 			}
 			b->size |= 1;
+			heap_live += b->size & ~1u;
 			b->next = (struct blk *)(unsigned long)n;
 			if (zero) {
 				unsigned *w = (unsigned *)((char *)b + HDR);
@@ -149,6 +154,7 @@ static void mem_free(void *p)
 {
 	struct blk *b = (struct blk *)((char *)p - HDR);
 
+	heap_live -= b->size & ~1u;
 	b->size &= ~1u;
 	insert_free(b);
 }
