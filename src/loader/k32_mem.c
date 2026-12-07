@@ -60,8 +60,18 @@ static int grow(unsigned need)
 
 	sz = (sz + 4095) & ~4095u;
 	p = dpmi_alloc(sz);
-	if (!p)
+	if (!p && sz > ((need + 16 + 4095) & ~4095u)) {
+		/* Nearly out of memory: the 1 MB minimum chunk may not fit
+		 * where the request itself does. */
+		sz = (need + 16 + 4095) & ~4095u;
+		p = dpmi_alloc(sz);
+	}
+	if (!p) {
+		unsigned buf[12];
+		__asm__ volatile ("int $0x31" : "=m"(buf) : "a"(0x0500), "D"(buf) : "cc", "memory");
+		guard_e9_line("nomem largest-free-bytes", buf[0], buf[1]);
 		return 0;
+	}
 	a = ((unsigned long)p + 7) & ~7UL;
 	sz -= a - (unsigned long)p;
 	sz &= ~7u;
