@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* KERNEL32 mem functions: heaps, global memory, pointer probes. */
+#include "guard.h"
 #include "k32.h"
 #include "dpmi.h"
 
@@ -103,9 +104,12 @@ static void *mem_alloc(unsigned n, int zero)
 			}
 			return (char *)b + HDR;
 		}
-		if (!grow(need))
+		if (!grow(need)) {
+			guard_e9_line("allocfail", n, 0);
 			return 0;
+		}
 	}
+	guard_e9_line("allocfail2", n, 0);
 	return 0;
 }
 
