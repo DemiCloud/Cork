@@ -21,7 +21,7 @@ on DOSBox Pure's own DOS drives, and C: changes land in the content's
 
 | Topic | Fact | Source |
 |---|---|---|
-| CPU | Pentium MMX: CPUID "GenuineIntel", EAX 0x543 (family 5, model 4, stepping 3), EDX FPU, TSC, CMPXCHG8B, MMX; **no CMOV bit**. RDTSC implemented. | `src/cpu/cpu.cpp` `CPU_CPUID`; `src/cpu/core_normal/prefix_0f.h` |
+| CPU | Pentium (`cpu_type = generic_pentium`, the best available): CPUID "GenuineIntel", EAX 0x513 (family 5, model 1, stepping 3), EDX FPU, TSC, CMPXCHG8B; **no MMX** (`C_MMX 0` in `include/config.h`, so `generic_pentium_mmx` is rejected), **no CMOV bit**. RDTSC implemented. | `src/cpu/cpu.cpp` `CPU_CPUID`; `include/config.h`; `dosbox_pure_run.h` `ProcessKey`; `src/cpu/core_normal/prefix_0f.h` |
 | Memory | `dosbox_pure_memory_size` up to 1024 MB; 16 MB by default. Set per game through `DOS.YML` `mem_size`. | `core_options.h`; `dosbox_pure_run.h`, `DOSYMLLoader` |
 | XMS | XMS 3.00, on by default (EMS too). Function 89h (allocate >64 MB) masks the size to 16 bits and falls through to 09h: one XMS block is at most 64 MB. | `src/ints/xms.cpp`; `src/dosbox.cpp` |
 | Video | `svga_s3` (S3 Trio64, default) reports VBE 2.0; `vesa_oldvbe` reports 1.2. Linear framebuffer at 0xC0000000 unless `vesa_nolfb`. 4F0Ah (protected-mode interface) implemented. Modes: 0x101 640x480x8, 0x103 800x600x8, 0x110/0x111 640x480x15/16, 0x112 640x480x32, 0x113/0x114 800x600x15/16. DOS.YML `video_card` `svga_s3_trio` and `generic_svga` both map to `svga_s3`. | `src/ints/int10_vesa.cpp`; `src/ints/int10.h` (S3_LFB_BASE); `src/ints/int10.cpp` (4F0Ah); `src/ints/int10_modes.cpp`; `dosbox_pure_run.h` |

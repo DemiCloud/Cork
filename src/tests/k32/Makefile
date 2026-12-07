@@ -4,7 +4,7 @@ OUT := build
 all: $(OUT)/K32TEST.EXE
 $(OUT)/K32TEST.EXE: k32test.c k32test.rc crtdll.def Makefile | $(OUT)
 	zig dlltool -d crtdll.def -l $(OUT)/libcrtdll.a -m i386
-	zig cc -target x86-windows-gnu -mcpu=pentium_mmx -O2 -ffreestanding -nostdlib \
+	zig cc -target x86-windows-gnu -mcpu=pentium -O2 -ffreestanding -nostdlib \
 	  -Wl,--entry=start@0 -Wl,--subsystem,console,--major-subsystem-version,4,--minor-subsystem-version,0 \
 	  -o $@ k32test.c k32test.rc -L$(OUT) -lkernel32 -lcrtdll
 $(OUT):

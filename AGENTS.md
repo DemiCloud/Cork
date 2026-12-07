@@ -26,8 +26,8 @@ say so and argue for it.
   doszer's headless probe: same test program on both, compare output.
 - **Verify DOSBox Pure behaviour against its source**, not forum posts. Cite
   the file and function. A checkout is in `../doszer/thirdparty/dosbox-pure`.
-- **Guest code runs on an emulated Pentium MMX**: no CMOV, no SSE. Build with
-  `-mcpu=pentium_mmx` (zig) and check output with `objdump -d`.
+- **Guest code runs on an emulated Pentium (no MMX, DOSBox Pure builds with `C_MMX 0`)**: no CMOV, no SSE. Build with
+  `-mcpu=pentium` (zig) and check output with `objdump -d`.
 - **Independent of doszer at run time.** doszer may package the runtime as a
   shell; nothing in the runtime may need doszer.
 

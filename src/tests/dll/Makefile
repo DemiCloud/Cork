@@ -2,7 +2,7 @@
 # GLIB.DLL, GLIB2/3, GDYN, GEXE, GPATH, GPATH2 and DLLTEST.EXE: Win32 DLL loading test
 # (also runs on real Windows 98). GLIB and GLIB2/3 share a preferred base on purpose.
 OUT := build
-CFLAGS := -target x86-windows-gnu -mcpu=pentium_mmx -O2 -ffreestanding -nostdlib
+CFLAGS := -target x86-windows-gnu -mcpu=pentium -O2 -ffreestanding -nostdlib
 DLLFLAGS := -shared -Wl,--entry=DllMain@12 -Wl,--subsystem,windows,--major-subsystem-version,4,--minor-subsystem-version,0
 GX := GLIB2 GLIB3 GDYN GEXE GPATH GPATH2
 all: $(OUT)/GLIB.DLL $(foreach d,$(GX),$(OUT)/$(d).DLL) $(OUT)/DLLTEST.EXE

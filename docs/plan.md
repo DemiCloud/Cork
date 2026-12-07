@@ -65,11 +65,11 @@ Measure what games actually need before writing a loader.
 
 - Long names: none in DOSBox Pure; the runtime maps them (`longnames.md`).
 - DPMI host: HDPMI32 (freeware, any purpose; shipped as a separate binary).
-- Toolchain: zig cc (`-target x86-windows-gnu -mcpu=pentium_mmx`, `.def`
+- Toolchain: zig cc (`-target x86-windows-gnu -mcpu=pentium`, `.def`
   exports, subsystem forced to 4.0, `-nostdlib`: zig's default UCRT doesn't
   exist on Windows 98). The loader's own entry from DOS is open.
 - Licence: decided, LGPL-2.1-or-later (`decisions.md`).
-- Performance budget: what an emulated Pentium MMX can do for a 640x480 8-bit
+- Performance budget: what an emulated Pentium can do for a 640x480 8-bit
   game at full speed on a Steam Deck.
 - Which games are the first targets (census output plus what testers ask
   for).

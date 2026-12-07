@@ -3,7 +3,7 @@
 OUT := build
 all: $(OUT)/HELLO.EXE
 $(OUT)/HELLO.EXE: hello.c Makefile | $(OUT)
-	zig cc -target x86-windows-gnu -mcpu=pentium_mmx -O2 -ffreestanding -nostdlib \
+	zig cc -target x86-windows-gnu -mcpu=pentium -O2 -ffreestanding -nostdlib \
 	  -Wl,--entry=start@0 -Wl,--subsystem,console,--major-subsystem-version,4,--minor-subsystem-version,0 \
 	  -o $@ $< -lkernel32
 $(OUT):
