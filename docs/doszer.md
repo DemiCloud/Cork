@@ -135,4 +135,22 @@ damaged, and the next timer interrupt does it within a millisecond, so the
 guard repairs the bytes first, then writes the usual dump (`host structure
 overwritten`, was/now bytes, last imports) and exits with code 3. The dump is
 also written to `C:\CORKCRSH.TXT` when the current directory is read-only.
+Reading HDPMI's GDT/TSS from ring 3 page-faults on DOSBox Pure (it enforces
+supervisor pages), so this watch is off by default; create `CORK.HST` (cwd or
+`C:\`) to enable it.
 Test: `make -C src/loader test PROG=GUARD.EXE EXPECT=overwritten`.
+
+## Building a game with Cork (verified 2026-12-07 with Neverhood)
+
+- Static: `doszer build --flatten --embed <source dir> out.dosz`, with
+  `shell = 'cork/Cork'` in the source's `DOSZ.TOML`. Linked (no `--embed`)
+  uses `system/cork/Cork.dosz` at run time.
+- `--flatten` rewrites `.reg` files itself (doubled backslashes, values only,
+  key names untouched); no hand-written `[[layout.rewrite]]` is needed.
+- No `CORK.*` marker files belong in a shipped game. They are debugging
+  switches (`CORK.E9`, `CORK.TRC`, `CORK.WDG`, `CORK.NUL`, `CORK.HST`).
+- Memory size and CPU come from Cork's `RUNTIME.TOML [machine]` (256 MB,
+  `generic_pentium`), merged into the game's `DOS.YML` at build time. Rebuild
+  game dosz files after changing them.
+- After changing the runtime, delete the game's `.pure.zip` save overlay: it
+  layers over the dosz and can hold stale files and crash dumps.
