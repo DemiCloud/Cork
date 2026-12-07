@@ -163,16 +163,16 @@ static void init(void)
 	const unsigned char *gdt, *t, *tss, *ss0;
 	unsigned tbase, ssel;
 
-	/* CORK.NOG: skip the host-structure watch. It reads HDPMI's GDT/TSS from
-	 * ring 3, which a CPU core that enforces supervisor pages faults on. */
+	/* CORK.HST (cwd or C:\): opt in to the host-structure watch. It reads
+	 * HDPMI's GDT/TSS from ring 3, which faults on a CPU core that enforces
+	 * supervisor pages (DOSBox Pure does), so it is off by default. */
 	{
-		int h = dos_open("CORK.NOG");
+		int h = dos_open("CORK.HST");
 		if (h < 0)
-			h = dos_open("C:\\CORK.NOG");
-		if (h >= 0) {
-			dos_close(h);
+			h = dos_open("C:\\CORK.HST");
+		if (h < 0)
 			return;
-		}
+		dos_close(h);
 	}
 	__asm__ volatile("sgdt %0" : "=m"(g));
 	__asm__ volatile("str %0" : "=r"(tr));
