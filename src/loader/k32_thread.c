@@ -206,7 +206,6 @@ STD int TerminateThread(void *h, unsigned code)
 	return 1;
 }
 
-void mem_report(const char *tag);
 STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *start)(void *),
 		       void *param, unsigned long flags, unsigned long *tid)
 {
@@ -234,7 +233,6 @@ STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *star
 		stack = DEF_STACK;
 	else if (stack < MIN_STACK)
 		stack = MIN_STACK;
-	mem_report("thr");
 	mem = HeapAlloc(0, 0, stack);
 	if (!mem) {
 		SetLastError(ERR_NOT_ENOUGH_MEMORY);

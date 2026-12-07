@@ -100,8 +100,6 @@ static void *mem_alloc(unsigned n, int zero)
 
 	if (n > 0x7FFFFFF0u)
 		return 0;
-	if (n >= 0x10000)
-		guard_e9_line("big", n, heap_live);
 	need = (n + HDR + 7) & ~7u;
 	if (need < MINBLK)
 		need = MINBLK;

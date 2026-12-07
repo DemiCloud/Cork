@@ -14,6 +14,11 @@
   (a `DOS.YML` inside it), not requests to doszer. A manifest key may emit
   such a file at build time, but the dosz is what carries it. cork asks
   nothing of doszer at run time.
+- Cork's `RUNTIME.TOML` carries `[machine] mem_size = 262144` (spec 13.3);
+  `doszer build` merges it into each game's `DOS.YML`. A `DOS.YML` inside the
+  shell is never read (DOSBox Pure reads it from the loaded game dosz), so
+  rebuild the game dosz after changing it. At the default 16 MB the heap runs
+  out and games that ignore a NULL `LocalAlloc` (Neverhood) corrupt the IVT.
 
 doszer (`../doszer`, the reference implementation of the DOSZ Manifest
 Specification) builds `.dosz` archives for DOSBox Pure. This project is
