@@ -66,7 +66,7 @@ shell dosz: $(OUT)/DPMI.COM
 	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(ROOT)/third_party/hx/HXRT.TXT $(OUT)/shell/CORK/
 	cp $(ROOT)/COPYING $(OUT)/shell/CORK/COPYING
 	for c in REGEDIT START RUNDLL; do cp $(OUT)/DPMI.COM $(OUT)/shell/$$c.COM; done
-	cp runtime/DOSZ.TOML $(OUT)/shell/
+	cp runtime/DOSZ.TOML runtime/DOS.YML $(OUT)/shell/
 	sed 's/@VERSION@/$(VERSION)/' runtime/RUNTIME.TOML > $(OUT)/shell/RUNTIME.TOML
 	rm -f $(DOSZ)
 	python3 -I $(ROOT)/tools/mkdosz.py $(DOSZ) $(OUT)/shell
