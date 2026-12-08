@@ -52,7 +52,31 @@ static void insert_free(struct blk *b)
 	}
 }
 
-static unsigned heap_live, heap_grown;
+static unsigned heap_live, heap_grown, next_rep = 1u << 20;
+
+/* TEMP footprint instrumentation (CORK.E9): live count/bytes per size
+ * bucket (log2), big-allocation log, caller of the exported wrapper. */
+static unsigned bk_n[32], bk_bytes[32];
+static unsigned mem_caller;
+#define CALLER() (mem_caller = (unsigned)__builtin_return_address(0))
+
+static unsigned bucket(unsigned n)
+{
+	unsigned b = 0;
+	while (n > 1) {
+		n >>= 1;
+		b++;
+	}
+	return b;
+}
+
+static void bucket_dump(void)
+{
+	unsigned i;
+	for (i = 0; i < 32; i++)
+		if (bk_n[i])
+			guard_e9_line("bk 2^n cnt", i, bk_n[i]), guard_e9_line("bk bytes", i, bk_bytes[i]);
+}
 
 /* CORK.E9: largest free DPMI block (bytes) and free pages. */
 void mem_report(const char *tag)
@@ -63,6 +87,7 @@ void mem_report(const char *tag)
 	__asm__ volatile ("int $0x31" : "=m"(buf) : "a"(0x0500), "D"(buf) : "cc", "memory");
 	guard_e9_line(tag, buf[0], buf[5]);
 	guard_e9_line("heap live grown", heap_live, heap_grown);
+	bucket_dump();
 }
 
 static int grow(unsigned need)
@@ -85,6 +110,7 @@ static int grow(unsigned need)
 	}
 	a = ((unsigned long)p + 7) & ~7UL;
 	heap_grown += sz;
+	mem_report("grow");
 	sz -= a - (unsigned long)p;
 	sz &= ~7u;
 	((struct blk *)a)->size = sz;
@@ -119,6 +145,15 @@ static void *mem_alloc(unsigned n, int zero)
 			b->size |= 1;
 			heap_live += b->size & ~1u;
 			b->next = (struct blk *)(unsigned long)n;
+			{	/* TEMP */
+				unsigned k = bucket(n);
+				bk_n[k]++;
+				bk_bytes[k] += n;
+			}
+			if (heap_live >= next_rep) {	/* TEMP */
+				next_rep = (heap_live & ~0xFFFFFu) + 0x100000u;
+				mem_report("live");
+			}
 			if (zero) {
 				unsigned *w = (unsigned *)((char *)b + HDR);
 				unsigned i, words = ((b->size & ~1u) - HDR) / 4;
@@ -155,6 +190,13 @@ static void mem_free(void *p)
 	struct blk *b = (struct blk *)((char *)p - HDR);
 
 	heap_live -= b->size & ~1u;
+	{
+		unsigned k = bucket((unsigned)(unsigned long)b->next);
+		if (bk_n[k]) {
+			bk_n[k]--;
+			bk_bytes[k] -= (unsigned)(unsigned long)b->next;
+		}
+	}
 	b->size &= ~1u;
 	insert_free(b);
 }
@@ -178,6 +220,7 @@ STD int HeapDestroy(void *h)
 STD void *HeapAlloc(void *h, unsigned long flags, unsigned long n)
 {
 	(void)h;
+	CALLER();
 	return mem_alloc(n, flags & HEAP_ZERO_MEMORY);
 }
 
@@ -224,6 +267,7 @@ STD unsigned long HeapSize(void *h, unsigned long flags, void *p)
 /* GMEM_MOVEABLE is treated as fixed: the handle is the pointer. */
 STD void *GlobalAlloc(unsigned flags, unsigned long n)
 {
+	CALLER();
 	return mem_alloc(n, flags & GMEM_ZEROINIT);
 }
 
