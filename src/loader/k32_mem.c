@@ -150,6 +150,10 @@ static void *mem_alloc(unsigned n, int zero)
 				bk_n[k]++;
 				bk_bytes[k] += n;
 			}
+			if (n >= 0x10000) {	/* TEMP */
+				guard_e9_line("big n", n, mem_caller);
+				mem_caller = 0;
+			}
 			if (heap_live >= next_rep) {	/* TEMP */
 				next_rep = (heap_live & ~0xFFFFFu) + 0x100000u;
 				mem_report("live");
@@ -240,6 +244,7 @@ STD void *HeapReAlloc(void *h, unsigned long flags, void *p, unsigned long n)
 	char *q;
 
 	(void)h;
+	CALLER();
 	if (!p)
 		return 0;
 	old = mem_cap(p);
