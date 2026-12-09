@@ -22,7 +22,7 @@ make -C src/loader test   # boot test; needs doszer checked out at ../doszer
 ## More
 
 Tested games, Win32 coverage and design notes are on the
-[wiki](https://github.com/DemiCloud/cork/wiki). Design and legal background
+[wiki](https://github.com/DemiCloud/Cork/wiki). Design and legal background
 are in `docs/`.
 
 No Microsoft binaries are read or shipped and no game files are included
