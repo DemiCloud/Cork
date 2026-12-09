@@ -89,26 +89,37 @@ static unsigned shorten(const char *s, unsigned n, char *out)
 
 void names_xlate(char *p)
 {
-	char *r = p, *w;
-	unsigned n;
+	char *r = p;
 
 	if (((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':') {
 		int d = names_drive(up(p[0]) - 'A' + 1);
 		p[0] = (char)('A' + d - 1);
 		r = p + 2;
 	}
-	w = r;
+	/* A component is shortened into tmp first (writing in place would
+	 * clobber input not yet read, e.g. ".hidden" -> "_.HID"), then the rest
+	 * of the path is moved up if the result is shorter. It is never longer. */
 	while (*r) {
-		char *e = r;
+		char *e = r, tmp[16];
+		unsigned len, n, i, tail;
+
 		if (*r == '\\') {
-			*w++ = *r++;
+			r++;
 			continue;
 		}
 		while (*e && *e != '\\')
 			e++;
-		n = shorten(r, (unsigned)(e - r), w);
-		w += n;
-		r = e;
+		len = (unsigned)(e - r);
+		n = shorten(r, len, tmp);
+		tail = strlen(e) + 1;	/* with the NUL */
+		if (n < len) {
+			char *d = e - (len - n);
+
+			for (i = 0; i < tail; i++)
+				d[i] = e[i];
+		}
+		for (i = 0; i < n; i++)
+			r[i] = tmp[i];
+		r += n;
 	}
-	*w = 0;
 }

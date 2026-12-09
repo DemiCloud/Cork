@@ -24,7 +24,13 @@ EXPECT ?= C OK
 test: all
 	$(MAKE) -C ../stub test EXPECT="$(EXPECT)" $(if $(PROG),PROG=$(PROG))
 
+# Host-side unit tests of the pure parts (no emulator).
+unit: | $(OUT)
+	cc -std=gnu99 -Wall -Dmemcpy=cork_memcpy -c -o $(OUT)/names_host.o names.c
+	cc -std=gnu99 -Wall -o $(OUT)/names_test test/names_test.c $(OUT)/names_host.o
+	$(OUT)/names_test
+
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all test clean
+.PHONY: all test unit clean
