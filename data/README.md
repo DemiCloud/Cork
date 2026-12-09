@@ -1,12 +1,11 @@
 # Data
 
-Measurements that set the runtime's scope. Empty until phase 0
-(`docs/plan.md`).
+Measurements that set the runtime's scope (`docs/plan.md`).
 
 No game files here: only what is measured from them (names, imports,
 results). Game executables and archives stay outside the repository.
 
-## Planned layout
+## Layout
 
 - `census/<game>.toml`: one game's measurements: title, executables, each
   executable's imports (`dll`, function name or ordinal), DirectX version,
