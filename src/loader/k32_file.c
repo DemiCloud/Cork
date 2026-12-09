@@ -420,6 +420,8 @@ STD int CreateDirectoryA(const char *name, void *sa)
 	e = dos_call(&r);
 	if (e == ERR_ACCESS_DENIED && dos_attr(p, &ea) >= 0)
 		e = ERR_ALREADY_EXISTS;
+	if (!e)
+		names_commit();
 	return e ? failed(e) : 1;
 }
 
@@ -447,6 +449,8 @@ STD int MoveFileA(const char *from, const char *to)
 	e = dos_rename(a, b);
 	if (e == ERR_ACCESS_DENIED && dos_attr(b, &ea) >= 0)
 		e = ERR_ALREADY_EXISTS;
+	if (!e)
+		names_commit();
 	return e ? failed(e) : 1;
 }
 
@@ -486,6 +490,7 @@ STD unsigned long GetCurrentDirectoryA(unsigned long n, char *buf)
 		failed(e);
 		return 0;
 	}
+	names_longpath(t, sizeof t);
 	names_back(t);
 	return copy_out(t, n, buf);
 }
@@ -576,6 +581,7 @@ static unsigned full_path(const char *name, char *out, int *fp)
 	if (rest[0] != '\\') {
 		if (cur_dir(drive ? (unsigned)names_drive((int)drive) : 0, base))
 			base[3] = 0;
+		names_longpath(base, sizeof base);
 		add_components(out, &len, base + 2);
 	}
 	add_components(out, &len, rest);
@@ -707,6 +713,7 @@ _Static_assert(sizeof(struct find_data) == 320, "WIN32_FIND_DATAA layout");
 struct find {
 	int used;
 	unsigned char dta[43];
+	char dir[MAXP];		/* DOS directory searched, for long names */
 };
 
 static struct find finds[32];
@@ -742,6 +749,17 @@ static void dos_to_filetime(unsigned d, unsigned t, unsigned long *ft)
 	v = secs * 10000000ull;
 	ft[0] = (unsigned long)v;
 	ft[1] = (unsigned long)(v >> 32);
+}
+
+/* The game sees the long name; the short one goes in cAlternateFileName. */
+static void long_find(const struct find *f, struct find_data *fd)
+{
+	char out[MAXP];
+
+	if (!names_map_on || !names_longname(f->dir, fd->name, out))
+		return;
+	memcpy(fd->alt, fd->name, strlen(fd->name) + 1);
+	memcpy(fd->name, out, strlen(out) + 1);
 }
 
 static void fill_find(struct find_data *fd, const unsigned char *dta)
@@ -788,7 +806,16 @@ STD void *FindFirstFileA(const char *name, struct find_data *fd)
 	}
 	memcpy(finds[i].dta, dta_buf, 43);
 	finds[i].used = 1;
+	{
+		unsigned n = strlen(p);
+
+		while (n && p[n - 1] != '\\' && p[n - 1] != ':')
+			n--;
+		memcpy(finds[i].dir, p, n);
+		finds[i].dir[n] = 0;
+	}
 	fill_find(fd, dta_buf);
+	long_find(&finds[i], fd);
 	SetLastError(0);
 	return &finds[i];
 }
@@ -809,6 +836,7 @@ STD int FindNextFileA(void *h, struct find_data *fd)
 		return failed(e);
 	memcpy(f->dta, dta_buf, 43);
 	fill_find(fd, dta_buf);
+	long_find(f, fd);
 	return 1;
 }
 

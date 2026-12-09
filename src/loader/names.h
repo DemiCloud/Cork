@@ -15,4 +15,33 @@ int names_drive(int d);
 void names_xlate(char *path);
 void names_back(char *path);
 
+/* The name map (docs/longnames.md). Paths handed to names_xlate and
+ * names_longpath live in buffers of NAMES_MAXP bytes. */
+#define NAMES_MAXP 260
+
+/* Parses a CORK/NAMES.MAP image; 0 on success. Turns map mode on: long names
+ * go through the map, unmapped ones get a hashed short name. Without a map the
+ * plain DOSBox Pure 8.3 rule applies. */
+int names_map_load(const char *data, unsigned len);
+unsigned names_map_count(void);
+extern int names_map_on;
+
+/* Set by the loader: the DOS current directory ("C:\\dir"; 0 on success), and
+ * a sink for lines to append to NAMES.MAP. */
+extern int (*names_cwd)(char *out);
+extern void (*names_persist)(const char *short_path, const char *long_path);
+
+/* The last names_xlate gave a new long name a hashed short name; call after
+ * the file or directory was created to record it in the map. */
+void names_commit(void);
+
+/* Long name for `name` in DOS directory `dir` (1 if the map has one). */
+int names_longname(const char *dir, const char *name, char *out);
+
+/* Short names in a DOS path back to long names where the map has them. */
+void names_longpath(char *path, unsigned size);
+
+/* Loads the map and installs the hooks (names_glue.c); call once. */
+void names_glue_load(void);
+
 #endif

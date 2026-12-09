@@ -234,6 +234,8 @@ static void check(int ok, const char *what, const char *got)
 	}
 }
 
+void names_glue_load(void) {}
+
 int main(void)
 {
 	int result;

@@ -205,6 +205,7 @@ static int run_command(const char *name, char *rest, char *exe, unsigned size)
 		if (!strcmp(sub, "REGEDIT") || !strcmp(sub, "RUNDLL") || !strcmp(sub, "RUNDLL32"))
 			return run_command(sub, rest, exe, size);
 		names_win98 = 1;
+		names_glue_load();
 		enter_batch_dir();
 		if (strlen(a) >= size) {
 			say("cork: program name too long", "");

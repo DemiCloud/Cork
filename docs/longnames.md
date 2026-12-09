@@ -116,12 +116,22 @@ command `cork-pack`).
 
 ## Open
 
-- Loader half not built: `src/loader/names.c` still applies DOSBox Pure's
-  own shortening rule (`shorten`), reads no `CORK/NAMES.MAP` and handles no
-  collisions. `FindFirstFileA` leaves `cAlternateFileName` empty and there
-  is no `GetShortPathNameA`. No measured game imports `GetShortPathName*`
-  (`data/census`), so these wait for a game that needs them; packed
-  archives need the map reader first.
+- Loader half built, not yet run on a packed game (host tests only:
+  `src/loader/test/namemap_test.c`, hashes checked against cork-pack).
+  `names.c` reads `C:\CORK\NAMES.MAP` at START (`names_glue.c`); with a map,
+  long names go through it, unmapped ones get the hashed short name, and
+  `CreateFileA`/`CreateDirectoryA`/`MoveFileA` append the new line.
+  `FindFirstFileA`/`FindNextFileA`, `GetCurrentDirectoryA` and
+  `GetFullPathNameA` give long names back, with the short name in
+  `cAlternateFileName`.
+- Deviation from the spec text above: with no `NAMES.MAP` the loader keeps
+  DOSBox Pure's own shortening rule (`shorten` in `names.c`), because an
+  unpacked archive of long names is already shortened that way at mount time.
+  No empty map is created.
+- Gaps: wildcards with long names (`Slot*.sav`) match DOS short names, so they
+  find nothing; `GetShortPathNameA` is not implemented (no measured game
+  imports it); a renamed or moved file leaves its old map line behind; the
+  hashed-name collision check sees only the map, not unmapped files.
 - Phase 1: HX will fail on long-named files. Test it with games whose
   files are all 8.3, or packed with cork-pack, to separate this from
   other failures.
