@@ -15,7 +15,7 @@ make clean
 make -C src/loader unit
 make
 make test
-tar--sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --transform "s,^\.,cork-$ver," \
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --transform "s,^\.,cork-$ver," \
 	-czf "dist/cork-$ver.tar.gz" -C src/stub/build/shell .
 (cd dist && sha256sum Cork.dosz "cork-$ver.tar.gz" > SHA256SUMS && cat SHA256SUMS)
 [ "${1:-}" = --publish ] || { echo "built $tag; rerun with --publish to tag and release"; exit 0; }
