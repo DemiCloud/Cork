@@ -14,6 +14,9 @@ results). Game executables and archives stay outside the repository.
   `[[exe]]` per file with `path` (relative to the game folder), `format`
   (`pe` or `ne`), machine, subsystem, `threads`/`ddraw`/`dsound`, and
   `imports` (`dll` with `name` or `ordinal`, `delay`).
+- Per-game files (`census/*.toml`, `census/summary-games.csv`) are not
+  committed (gitignored); regenerate them with `tools/census` from your own
+  game files. Only the two aggregate CSVs below are tracked.
 - `census/summary.csv`: DLL, function, number of games importing it. Only
   what the runtime must provide: imports from DLLs a game ships are left out.
 - `census/summary-dlls.csv`: per system DLL, distinct functions and games.

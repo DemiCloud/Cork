@@ -4,3 +4,6 @@ src/tests/*/build/
 dist/
 # Wiki: its own git repository
 .wiki/
+# Per-game census output: regenerate with tools/census
+data/census/*.toml
+data/census/summary-games.csv
