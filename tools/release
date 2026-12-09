@@ -1,0 +1,22 @@
+#!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# usage: tools/release [--publish]
+# Builds and tests locally. With --publish: tags v$(VERSION), pushes the tag
+# and creates a GitHub release (prerelease while VERSION is 0.x or has a '-').
+set -eu
+cd "$(dirname "$0")/.."
+ver=$(cat VERSION)
+tag="v$ver"
+[ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "release: tracked files modified" >&2; exit 1; }
+[ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "release: not on main" >&2; exit 1; }
+git rev-parse -q --verify "refs/tags/$tag" >/dev/null && { echo "release: $tag exists" >&2; exit 1; }
+make clean
+make -C src/loader unit
+make
+(cd dist && sha256sum Cork.dosz > Cork.dosz.sha256 && cat Cork.dosz.sha256)
+[ "${1:-}" = --publish ] || { echo "built $tag; rerun with --publish to tag and release"; exit 0; }
+pre=
+case $ver in 0.*|*-*) pre=--prerelease ;; esac
+git tag -a "$tag" -m "$tag"
+git push origin "$tag"
+gh release create "$tag" dist/Cork.dosz dist/Cork.dosz.sha256 --title "$tag" --generate-notes $pre

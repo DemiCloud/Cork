@@ -20,7 +20,7 @@ depends on them.
   (`decisions.md`); HDPMI32 ships beside the runtime as a separate binary.
 - Assembly (JWasm/JWlink). Coverage (`SrcEmu/*.DEF`): KERNEL32 588 exports,
   USER32 330, GDI32 213, WINMM 83.
-- How it works (notes T23-T28 in `.scratch`): PE loader allocates through
+- How it works: PE loader allocates through
   DPMI 0501h/0504h; preemptive threads on the RTC (1024 Hz, 20 ms slice);
   DDRAW is software over a VESA LFB (IDirectDraw 1-7); DSOUND runs over its
   WINMM waveOut, which drives the SB16 through SB16.DLL; file APIs try the

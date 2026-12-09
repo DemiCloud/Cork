@@ -2,6 +2,7 @@
 .scratch/
 src/tests/*/build/
 dist/
+.claude/
 # Wiki: its own git repository
 .wiki/
 # Per-game census output: regenerate with tools/census

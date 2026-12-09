@@ -36,7 +36,9 @@ say so and argue for it.
 - **Commit locally after every meaningful change**: docs, decisions, code,
   tests, build changes. Run the tests first once there are any; don't commit
   failing tests.
-- **Never push.** There is no remote.
+- **Never push** unless asked. Releases are built and tested locally with
+  `tools/release` (CI only runs unit tests and a build); `--publish` tags,
+  pushes the tag and creates the GitHub release.
 - Conventional commits: `feat:`, `fix:`, `refactor:`, `docs:`, `build:`,
   `test:`, `chore:`.
 - New source files start with `SPDX-License-Identifier: LGPL-2.1-or-later`.
