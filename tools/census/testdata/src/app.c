@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
 typedef unsigned long DWORD; typedef void* HANDLE;
 __declspec(dllimport) HANDLE __stdcall CreateThread(void*,DWORD,DWORD(__stdcall*)(void*),void*,DWORD,DWORD*);
 __declspec(dllimport) DWORD __stdcall GetTickCount(void);

@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
 # usage: run-game GAME.dosz EXE_DOS_PATH OUT [FRAMES] [KEYS]
 # Runs a game through the cork doszer shell in the headless probe.
 # EXE_DOS_PATH is the game exe from C:\ (e.g. SIERRA/ANTARA/GAME.EXE); the

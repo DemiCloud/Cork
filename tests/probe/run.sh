@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
 # usage: run.sh DIR OUT [FRAMES] - run DIR's files as C: in DOSBox Pure, headless.
 # DIR must hold RUN.BAT. Screenshots go to OUT; files the session wrote to C:
 # are extracted to OUT/c. Needs ../doszer (TestProbe).
