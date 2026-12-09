@@ -11,7 +11,9 @@ extern int names_win98;
 int names_drive(int d);
 
 /* Rewrites a path in place for DOS: drive letter mapped, each long component
- * replaced by the 8.3 name DOSBox Pure shows for it. Never grows the path. */
+ * replaced by the 8.3 name DOSBox Pure shows for it. Without the map it never
+ * grows the path; with it a short name can be longer than its input, so the
+ * buffer must hold NAMES_MAXP bytes. */
 void names_xlate(char *path);
 void names_back(char *path);
 
