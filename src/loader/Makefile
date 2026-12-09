@@ -29,6 +29,9 @@ unit: | $(OUT)
 	cc -std=gnu99 -Wall -Dmemcpy=cork_memcpy -c -o $(OUT)/names_host.o names.c
 	cc -std=gnu99 -Wall -o $(OUT)/names_test test/names_test.c $(OUT)/names_host.o
 	$(OUT)/names_test
+	cc -std=gnu99 -Wall -Dmemcpy=cork_memcpy -c -o $(OUT)/cmd_host.o cmd.c
+	cc -std=gnu99 -Wall -no-pie -o $(OUT)/cmd_test test/cmd_test.c $(OUT)/cmd_host.o $(OUT)/names_host.o
+	$(OUT)/cmd_test
 
 clean:
 	rm -rf $(OUT)

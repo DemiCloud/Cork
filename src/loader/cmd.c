@@ -155,7 +155,9 @@ static void enter_batch_dir(void)
 		if (p[0] && p[1] == ':' && p[2] == 0 && p[0] != ' ') {
 			drv[0] = up(p[0]);
 			drv[1] = ':';
-		} else if (word_is(p, "CD") || word_is(p, "CHDIR")) {
+		} else if (word_is(p, "CD") || word_is(p, "CHDIR") ||
+			   (up(p[0]) == 'C' && up(p[1]) == 'D' && p[2] == '\\')) {
+			/* DOS also takes the name with no blank: CD\GAMES */
 			p += up(p[1]) == 'D' ? 2 : 5;
 			a = next_arg(&p);
 			if (a && strlen(a) < sizeof dir)
