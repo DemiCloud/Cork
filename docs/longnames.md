@@ -98,10 +98,30 @@ command `cork-pack`).
   names for every component). Parents come before children. Lines the
   loader adds at run time are appended in the same form.
 
+## Decisions
+
+- **Case.** Names are case-insensitive, as on Windows 98; map lookups
+  already fold case. cork-pack rejects a source tree with siblings that
+  differ only in case. At run time a game creating `Save.dat` and opening
+  `SAVE.DAT` gets one file. Valid 8.3 names are stored upper-cased, so
+  `FindNextFileA` returns `SAVE.DAT` where Windows 98 would keep the
+  creation case; accepted until a game breaks on it.
+- **Short names a game passes in (`SAVEGA~1`).** Windows 98 hands a game
+  such a name through `cAlternateFileName` or `GetShortPathNameA`, and
+  accepts it back. cork does the same with its hashed short names (not
+  `~N` aliases): both calls return the hashed name, and a name that is
+  already a short name in the map resolves to itself, never translated
+  twice. A hardcoded `~1` literal is not emulated (fragile on Windows too);
+  handle it only if a measured game does it.
+
 ## Open
 
-- Behaviour for names that differ only by case, and for 8.3 names that a
-  game asks for directly but which were renamed (a game passing `SAVEGA~1`).
+- Loader half not built: `src/loader/names.c` still applies DOSBox Pure's
+  own shortening rule (`shorten`), reads no `CORK/NAMES.MAP` and handles no
+  collisions. `FindFirstFileA` leaves `cAlternateFileName` empty and there
+  is no `GetShortPathNameA`. No measured game imports `GetShortPathName*`
+  (`data/census`), so these wait for a game that needs them; packed
+  archives need the map reader first.
 - Phase 1: HX will fail on long-named files. Test it with games whose
   files are all 8.3, or packed with cork-pack, to separate this from
   other failures.
