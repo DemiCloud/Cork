@@ -100,10 +100,6 @@ command `cork-pack`).
 
 ## Open
 
-- Two valid 8.3 names differing only in case (possible on a Linux source
-  tree, never on FAT) both upper-case to the same name; `cork-pack` does
-  not detect this yet.
-
 - Behaviour for names that differ only by case, and for 8.3 names that a
   game asks for directly but which were renamed (a game passing `SAVEGA~1`).
 - Phase 1: HX will fail on long-named files. Test it with games whose
