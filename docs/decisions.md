@@ -73,3 +73,14 @@ From a discussion while planning doszer's runtimes.
   are mostly casual, edutainment and Director 4 titles.
 - Not promised. `census summary` writes `summary-games.csv` (`pe`, `ne`,
   `ne_only` per game). Revisit if `ne_only` games turn out to matter.
+
+## 2026-12-09: installation is manifest replay, built in pure Go
+
+- Users must not need Windows. Installer effects are recorded once as a
+  data manifest (no game bytes, scripts or Microsoft code) and replayed on
+  the host by a pure Go library (`install.md`). Pure Go because doszer
+  builds with CGO_ENABLED=0 and allows no external programs; C or Rust
+  would need cgo or a subprocess, and the shared module (`namemap`) is Go
+  already.
+- Running a real installer on Cork is the fallback and the recorder, not
+  the main path.
