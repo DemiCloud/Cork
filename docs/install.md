@@ -34,13 +34,13 @@ file-list draft as soon as the schema is frozen.
 | Piece | Owner |
 |---|---|
 | Manifest schema, semantics, conformance vectors (this document) | cork |
-| Replayer and extractors (pure Go library and CLI) | the tools module (today `cork-pack`, next to `namemap`) |
+| Replayer and extractors (pure Go library and CLI) | `cork-install`, its own repository and Go module (imports `namemap` from `cork-pack` for case folding) |
 | Disc detection and mounting, media identity, user flow, archive assembly | doszer |
 | Recorders (file, registry and INI diff to a draft manifest) | doszer (DOS-level now; Win98 blocked until it boots a guest) |
 | Cork install mode (persist the registry and file delta) | cork runtime |
 | Manifest catalogue | its own repository (see Catalogue) |
 
-doszer imports the tools module, as it does for `namemap`.
+`cork-pack` stays only the packer (long names). doszer imports both modules.
 
 ## The replayer contract
 
@@ -227,7 +227,7 @@ start = "game/game.exe"         # path in the output tree
 
 ## Catalogue
 
-Manifests live outside this repository and the tools module, in their own
+Manifests live outside this repository and the tool modules, in their own
 catalogue (repository or directory), fetched at run time into the user's
 cache and never built in, like doszer's PureDOS DAT. The legal review
 below then applies per publication.
@@ -263,7 +263,7 @@ Priority:
 
 ## Conformance vectors
 
-One directory per vector, in the tools module (`testdata/conformance/`):
+One directory per vector, in `cork-install` (`testdata/conformance/`):
 `manifest.toml`, `source/` (small synthetic files, or a self-made CAB),
 `expected/` (the output tree, `INSTALL.REG`, INI files) and `HASH` (the
 output hash). Other implementations copy them with a pointer to the
@@ -297,6 +297,5 @@ hand-written manifests.
   (`tools/census`).
 - Manifest schema freeze, then conformance vectors from synthetic fixtures
   (dummy files in self-made CAB/Inno archives).
-- Rename the tools repository `cork-pack` to `cork-tools` (decided; nothing
-  outside cork and doszer imports it, so it is free). `cork-pack` stays as
-  a command. Location of the catalogue is open.
+- Create the `cork-install` repository (name proposed). `cork-pack` is not
+  renamed and does only packing. Location of the catalogue is open.
