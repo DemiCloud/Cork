@@ -56,7 +56,11 @@ conformance vectors.
   the whole run.
 - Placeholders must be resolved or the run fails. Unknown manifest keys are
   errors unless the manifest marks them optional. `[meta]` is ignored.
-- Source trees are a list, one per disc (`[[media]]`).
+- **Input** is a `[]fs.FS` indexed by disc number (extractors open archives
+  through it), so the caller supplies disc content and the replayer never
+  opens images. **Output** goes through a supplied writer interface. The
+  replayer never touches the host filesystem otherwise, so both sides test
+  without disc images.
 
 ### Paths and case
 
@@ -77,10 +81,33 @@ conformance vectors.
 - INI files: CRLF line endings, no BOM. Section and key order follow the
   manifest operations; new keys are appended, existing keys edited in
   place.
-- `INSTALL.REG` is REGEDIT4, and the writer's output matches doszer's
-  `w9xreg.WriteReg` byte for byte on the same input (header, key and value
-  order, escaping). The shared fixtures test this. Verify against
-  `WriteReg` before freezing the schema.
+- `INSTALL.REG` is REGEDIT4 and matches doszer's `w9xreg.WriteReg` byte for
+  byte (`internal/w9xreg/w9xreg.go`, the reference). The shared fixtures
+  test this. The rules:
+  - Starts with `REGEDIT4\r\n`; every line ends CRLF, including the last;
+    no BOM, no trailing blank line.
+  - `WriteReg` does not sort, so **the replayer sorts**: keys, then values
+    within a key, by ASCII-folded name; manifest order only breaks ties.
+    A key header `\r\n[ROOT\key]\r\n` is written once per key; a key with
+    no values is just the header.
+  - Default value is `@`. Names and string data are quoted with `\` doubled
+    and `"` as `\"`, nothing else escaped, so strings must not contain
+    control characters (rejected).
+  - `string` (no embedded NUL): `"name"="text"`. `dword` (4 bytes):
+    `name=dword:%08x`, lowercase. `binary`: `name=hex:aa,bb,...`.
+  - Any other type, including `expand_string` and `multi_string`:
+    `name=hex(T):...`, T lowercase hex, no padding (`hex(2)`, `hex(7)`),
+    as raw bytes. The replayer builds the bytes: Win9x ANSI, with the
+    trailing NULs the registry stores (a `multi_string` is its strings each
+    NUL-terminated plus a final NUL). Pass-through text would not match.
+  - Hex lines wrap exactly as `hexLine` does: a trailing `\` and CRLF, the
+    continuation indented two spaces, once column plus the next token
+    (including its comma) would exceed 77; the first byte never wraps and
+    a token never splits. The vectors include long binaries and the
+    77-column boundary.
+  - Registry deletes (`[-key]`, `name=-`) are **unsupported in v1**: a
+    manifest records an installer's net effect on a clean machine. They
+    can be added later with vectors on both sides.
 
 ### Output hash
 
@@ -151,11 +178,6 @@ name = "InstallPath"            # "@" is the default value
 type = "string"
 value = "C:\\game"
 
-[[reg]]
-key = 'HKEY_LOCAL_MACHINE\SOFTWARE\Example Co\Example Game'
-op = "delete_value"
-name = "Old"
-
 [[ini]]
 file = "game/game.ini"
 section = "Video"
@@ -185,9 +207,9 @@ start = "game/game.exe"         # path in the output tree
 - **Components** model Typical/Compact/Custom and language choices. The
   default selection is declared; others are chosen by name.
 - **Operations**, not snapshots. Files: copy only (no delete, rename or
-  attributes; use `cleanup` for temporary files). Registry: set,
-  `delete_key`, `delete_value`; types `string`, `dword`, `binary`,
-  `multi_string`, `expand_string`; binary uses REGEDIT4 hex notation. INI:
+  attributes; use `cleanup` for temporary files). Registry: set only (no
+  deletes in v1); types `string`, `dword`, `binary` (hex bytes),
+  `multi_string` (array of strings), `expand_string`. INI:
   set-key and add-section. No operation embeds file contents.
 - **Shortcuts** (`.lnk`, Start menu entries) are not written to the output
   tree. They are recorded as `[[shortcut]]` so a front end can pick the
@@ -238,6 +260,26 @@ Priority:
 4. InstallShield 3 `.Z`, Wise: only if the census shows demand.
 
 `loose` handles discs that already hold plain files.
+
+## Conformance vectors
+
+One directory per vector, in the tools module (`testdata/conformance/`):
+`manifest.toml`, `source/` (small synthetic files, or a self-made CAB),
+`expected/` (the output tree, `INSTALL.REG`, INI files) and `HASH` (the
+output hash). Other implementations copy them with a pointer to the
+commit. REGEDIT4 vectors that fit `WriteReg`'s rules also round-trip
+through `w9xreg.ParseReg` and `WriteReg` byte for byte.
+
+## Where Cork reads the registry
+
+`CORK.REG` in the current directory is read at run time, and
+`REGEDIT /S file` in the game's `WINDOWS.BAT` queues a file through
+`C:\CORK\REGS.LST` (`doszer.md`). The loader today reads only
+`"name"="string"`, `name=dword:` and `@="default"`; `hex:`/`hex(T):` lines
+are ignored, so those values need loader work when a measured game needs
+them. `INSTALL.REG` goes next to the content; the build step names it from
+`WINDOWS.BAT` (`REGEDIT /S INSTALL.REG`, as a Win98 package does) or ships
+it as `CORK.REG`.
 
 ## Cork install mode (fallback and recorder)
 
