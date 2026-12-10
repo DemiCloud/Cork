@@ -148,6 +148,8 @@ TOML, like `RUNTIME.TOML`. Sketch, not final:
 
 ```toml
 schema_version = 1
+cleanup = ["game/setup.tmp"]    # removed at the end of install; top-level
+                                # keys must precede the first table
 
 [[media]]
 disc = 1
@@ -198,8 +200,6 @@ workdir = "game"
 description = "Screen mode"
 default = "640x480"
 
-cleanup = ["game/setup.tmp"]    # removed at the end of install
-
 [output]
 hash = "sha256:..."             # optional assertion
 
@@ -212,8 +212,9 @@ start = "game/game.exe"         # path in the output tree
   default selection is declared; others are chosen by name.
 - **Operations**, not snapshots. Files: copy only (no delete, rename or
   attributes; use `cleanup` for temporary files). Registry: set only (no
-  deletes in v1); types `string`, `dword`, `binary` (hex bytes),
-  `multi_string` (array of strings), `expand_string`. INI:
+  deletes in v1); types `string`, `dword` (integer 0 to 0xFFFFFFFF), `binary` (a string of
+  hex digits, even length, no separators), `multi_string` (array of
+  strings), `expand_string` (string). INI:
   set-key and add-section. No operation embeds file contents.
 - **Shortcuts** (`.lnk`, Start menu entries) are not written to the output
   tree. They are recorded as `[[shortcut]]` so a front end can pick the
