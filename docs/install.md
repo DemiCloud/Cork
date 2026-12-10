@@ -59,7 +59,10 @@ conformance vectors.
 - Source hashes are checked before anything is written. A mismatch fails
   the whole run.
 - Placeholders must be resolved or the run fails. Unknown manifest keys are
-  errors unless the manifest marks them optional. `[meta]` is ignored.
+  errors, always: there is no "optional" marker. A new field needs a
+  `schema_version` bump, so an old replayer rejects a manifest it would
+  otherwise half-apply. `[meta]` is the one free-form table and is ignored
+  (except `title` and `start`, which must be strings).
 - **Input** is a `[]fs.FS` indexed by disc number (extractors open archives
   through it), so the caller supplies disc content and the replayer never
   opens images. **Output** goes through a supplied writer interface. The
@@ -116,11 +119,15 @@ conformance vectors.
 
 ### Output hash
 
-Normative: sha256 over entries sorted bytewise by folded path, each entry
-`path NUL size NUL sha256-of-content`, covering the output files plus
-`INSTALL.REG` and the INI files. An optional `[output] hash` in the
+Normative: sha256 over entries sorted bytewise by ASCII-folded path, each
+entry `path NUL size NUL sha256-of-content LF`, covering the output files
+plus `INSTALL.REG` and the INI files. `path` keeps the case of the output
+tree (`to`), uses `/` and is relative to the tree root; `size` is decimal
+ASCII; the content hash is 64 lowercase hex digits. No entries (an empty
+run) hashes the empty input. Two entries that fold together are an error.
+The result is written `sha256:<hex>`. An optional `[output] hash` in the
 manifest asserts the result; doszer compares it to its own `[install]
-expect`.
+expect`. The `outhash` package implements this.
 
 ### Hostile input
 
@@ -223,7 +230,34 @@ start = "game/game.exe"         # path in the output tree
 - **Placeholders** use `${name}`, declared in `[placeholder.name]` with a
   description and optional default, so a front end can prompt. Unresolved
   placeholders fail. Per-user values (CD keys, serials, user names) are
-  always placeholders or omitted.
+  always placeholders or omitted. Rules:
+  - A name is `[A-Za-z_][A-Za-z0-9_]*`, case-sensitive.
+  - They are allowed only in data values: `reg` values of type `string` and
+    `expand_string` (and each `multi_string` element), `ini` `value` and
+    `shortcut` `args`. They are rejected everywhere else (paths, keys,
+    names, hashes), so the file set and output layout never depend on a
+    supplied value.
+  - In those fields `$$` is a literal `$`; a `$` followed by anything but
+    `{name}` or `$` is an error. A declared default is literal text, not
+    expanded.
+  - Using an undeclared name is an error, and so is declaring a name that
+    nothing uses (a typo guard).
+  - A supplied value follows the same string rules as manifest strings (no
+    control characters, at most 4096 bytes). A placeholder with no default
+    must be supplied.
+  - `[output] hash` is asserted only when every placeholder took its
+    default; with other values the output legitimately differs.
+
+  Other fields are checked as well: `ini` `file` is a valid output path,
+  `section` and `key` are non-empty without control characters, brackets
+  (section) or `=` (key), and `value` has no control characters, so no
+  injected lines. `shortcut` `target` and `workdir` are valid paths and
+  `name` has no `/ \ :`. `cleanup` paths must be valid and name a file the
+  manifest writes (`file` or `ini`). `skip` names are bare file names.
+  Component names are unique and non-empty. `media[].identity` is required
+  (`sha256:` and 64 lowercase hex digits), as is `[output] hash` when
+  present. `from` is a valid relative path. A file may not also be a
+  directory, counting INI files.
 - **Conditionals** are resolved at record time to the Windows 98 outcome.
 - **`[[skip]]`** lists redistributables Cork provides itself (MSVCRT, MFC,
   COMCTL32, DirectX and its setup stubs). A name alone is fragile (a game
