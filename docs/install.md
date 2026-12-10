@@ -255,4 +255,6 @@ hand-written manifests.
   (`tools/census`).
 - Manifest schema freeze, then conformance vectors from synthetic fixtures
   (dummy files in self-made CAB/Inno archives).
-- Name and layout of the tools repository; location of the catalogue.
+- Rename the tools repository `cork-pack` to `cork-tools` (decided; nothing
+  outside cork and doszer imports it, so it is free). `cork-pack` stays as
+  a command. Location of the catalogue is open.
