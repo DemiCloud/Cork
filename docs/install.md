@@ -91,7 +91,8 @@ conformance vectors.
   - Starts with `REGEDIT4\r\n`; every line ends CRLF, including the last;
     no BOM, no trailing blank line.
   - `WriteReg` does not sort, so **the replayer sorts**: keys, then values
-    within a key, by ASCII-folded name; manifest order only breaks ties.
+    within a key (the default value first, then by ASCII-folded name);
+    manifest order only breaks ties.
     A key header `\r\n[ROOT\key]\r\n` is written once per key; a key with
     no values is just the header.
   - Default value is `@`. Names and string data are quoted with `\` doubled
