@@ -49,6 +49,10 @@ Another implementation conforms if it satisfies this section and the
 conformance vectors.
 
 - Pure Go, no cgo, no external programs. Output is deterministic.
+- Module hygiene: `cork-install` depends only on `namemap` from
+  `cork-pack` and never on doszer; Go version 1.24 or lower in both
+  modules; no `replace` directives in tagged releases. doszer vendors the
+  conformance vectors under `testdata/cork-install/<vector>/`.
 - **Run result**: the output tree, `INSTALL.REG`, the list of INI files,
   the output hash, and a warnings list. Validation errors are all
   reported together, not just the first.
