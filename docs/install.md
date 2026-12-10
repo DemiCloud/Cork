@@ -273,7 +273,12 @@ One directory per vector, in `cork-install` (`testdata/conformance/`):
 `manifest.toml`, `source/` (small synthetic files, or a self-made CAB),
 `expected/` (the output tree, `INSTALL.REG`, INI files) and `HASH` (the
 output hash). Other implementations copy them with a pointer to the
-commit. REGEDIT4 vectors that fit `WriteReg`'s rules also round-trip
+commit. A vector that must be rejected has an `ERROR` file instead of
+`expected/`: each line is a substring the error text contains, so wording
+can differ between implementations only if they keep these phrases (or
+they match on the vector name alone). Registry-only vectors (no `[[file]]`
+that needs extraction) carry just `expected/INSTALL.REG`; `go test -update`
+regenerates it, and it is then checked by hand and against `w9xreg`. REGEDIT4 vectors that fit `WriteReg`'s rules also round-trip
 through `w9xreg.ParseReg` and `WriteReg` byte for byte.
 
 ## Where Cork reads the registry
