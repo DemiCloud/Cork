@@ -19,12 +19,15 @@ replayed.
 
 ## Flow
 
-User: insert disc → detect → select manifest by media identity → extract →
-replay → pack (`cork-pack`, long names) → `.dosz`.
+User: insert disc → compute media identity → fetch the matching manifest
+from the catalogue → extract → replay → pack (`cork-pack`, long names) →
+`.dosz`.
 
-Maintainer: record an installer run (Cork install mode, or a Windows 98
-guest once doszer can boot one) → draft manifest → review by hand → publish.
-Both recorders emit the same format.
+Maintainer: record an installer run (Cork install mode; doszer's DOS-level
+headless recorder for DOS and Windows 3.x installers; a Windows 98 guest
+once doszer can boot one) → draft manifest → review by hand → publish.
+All recorders emit the same format. The headless recorder can emit a
+file-list draft as soon as the schema is frozen.
 
 ## Ownership
 
@@ -32,32 +35,81 @@ Both recorders emit the same format.
 |---|---|
 | Manifest schema, semantics, conformance vectors (this document) | cork |
 | Replayer and extractors (pure Go library and CLI) | the tools module (today `cork-pack`, next to `namemap`) |
-| Disc detection and mounting, user flow, archive assembly | doszer |
-| Win98 recorder (file and registry diff to a draft manifest) | doszer, blocked until it boots a Win98 guest |
+| Disc detection and mounting, media identity, user flow, archive assembly | doszer |
+| Recorders (file, registry and INI diff to a draft manifest) | doszer (DOS-level now; Win98 blocked until it boots a guest) |
 | Cork install mode (persist the registry and file delta) | cork runtime |
+| Manifest catalogue | its own repository (see Catalogue) |
 
 doszer imports the tools module, as it does for `namemap`.
 
 ## The replayer contract
 
-A pure function: `(manifest, source tree via extractor) → (output tree,
-INSTALL.REG, INI files)`. Another implementation conforms if it satisfies
-this section and the conformance vectors.
+A pure function: `(manifest, source trees via extractors) → run result`.
+Another implementation conforms if it satisfies this section and the
+conformance vectors.
 
-- Pure Go, no cgo, no external programs. Output is deterministic: stable
-  ordering, no timestamps.
-- Every output path is relative and validated: reject `..`, absolute paths,
-  drive letters, device names and names that fold to a collision.
+- Pure Go, no cgo, no external programs. Output is deterministic.
+- **Run result**: the output tree, `INSTALL.REG`, the list of INI files,
+  the output hash, and a warnings list. Validation errors are all
+  reported together, not just the first.
 - Source hashes are checked before anything is written. A mismatch fails
   the whole run.
 - Placeholders must be resolved or the run fails. Unknown manifest keys are
   errors unless the manifest marks them optional. `[meta]` is ignored.
-- `INSTALL.REG` is REGEDIT4. The writer's output matches doszer's
+- Source trees are a list, one per disc (`[[media]]`).
+
+### Paths and case
+
+- Every output path is relative and validated: reject `..`, absolute
+  paths, drive letters and device names.
+- DOS and Win9x paths are case-insensitive. Folding is **ASCII only**
+  (A-Z to a-z). `from` matches case-insensitively; `to` keeps the
+  manifest's case. Two `to` paths that fold together are an error.
+- 8.3 short-name generation is out of scope; `cork-pack` long names handle
+  it.
+- Output uses the Cork layout: content on C:, the disc on D:, install paths
+  rewritten accordingly (`doszer.md`).
+
+### Determinism
+
+- Stable ordering everywhere; no timestamps. The output tree carries no
+  mtimes or attributes (doszer stamps fixed values at build time).
+- INI files: CRLF line endings, no BOM. Section and key order follow the
+  manifest operations; new keys are appended, existing keys edited in
+  place.
+- `INSTALL.REG` is REGEDIT4, and the writer's output matches doszer's
   `w9xreg.WriteReg` byte for byte on the same input (header, key and value
-  order, escaping), so either side can read the other's file. The shared
-  fixtures test this.
-- Paths follow the Cork layout: content on C:, the disc on D:, install
-  paths rewritten accordingly (`doszer.md`).
+  order, escaping). The shared fixtures test this. Verify against
+  `WriteReg` before freezing the schema.
+
+### Output hash
+
+Normative: sha256 over entries sorted bytewise by folded path, each entry
+`path NUL size NUL sha256-of-content`, covering the output files plus
+`INSTALL.REG` and the INI files. An optional `[output] hash` in the
+manifest asserts the result; doszer compares it to its own `[install]
+expect`.
+
+### Hostile input
+
+Manifests and archives are untrusted.
+
+- Extractors check the declared uncompressed size against a cap before
+  allocating, detect cyclic or overlapping CAB spans, verify CAB and
+  MSZIP checksums, and fail on trailing garbage.
+- Manifests have limits (file count, string length), checked before
+  processing.
+- The conformance vectors include malicious cases: a `..` path, a
+  decompression bomb, a bad checksum, a case-fold collision.
+
+## Media identity
+
+Never hash image bytes: the same disc arrives as ISO, BIN/CUE or a mounted
+drive, and audio tracks differ. The identity is sha256 over the volume
+label, then the sorted ISO9660 directory listing of the data track, each
+entry as case-folded path, size and CRC-32. doszer computes it (it has the
+reader, `internal/iso9660`). Multi-disc games list one `[[media]]` per
+disc.
 
 ## Manifest
 
@@ -66,9 +118,10 @@ TOML, like `RUNTIME.TOML`. Sketch, not final:
 ```toml
 schema_version = 1
 
-[media]
-label = "EXAMPLE_GAME"          # volume label
-identity = "sha1:..."           # hash over a defined set of disc entries
+[[media]]
+disc = 1
+label = "EXAMPLE_GAME"
+identity = "sha256:..."
 
 [source]
 extractor = "installshield"     # or "cab", "inno", "loose"
@@ -80,40 +133,82 @@ default = true
 
 [[file]]
 component = "main"
+media = 1
 from = "Program_Executable_Files/game.exe"   # installer-internal path
 size = 1234567
-sha1 = "..."
+sha256 = "..."                  # at least one of sha1, sha256, crc32;
+                                # if several, all are checked
 to = "game/game.exe"
 target = "gamedir"              # or "root"; optional
 
+[[skip]]                        # redistributables Cork replaces
+name = "mfc42.dll"
+sha1 = "..."                    # optional: skip only this exact file
+
 [[reg]]
 key = 'HKEY_LOCAL_MACHINE\SOFTWARE\Example Co\Example Game'
-name = "InstallPath"
+name = "InstallPath"            # "@" is the default value
 type = "string"
 value = "C:\\game"
+
+[[reg]]
+key = 'HKEY_LOCAL_MACHINE\SOFTWARE\Example Co\Example Game'
+op = "delete_value"
+name = "Old"
 
 [[ini]]
 file = "game/game.ini"
 section = "Video"
 key = "Mode"
-value = "640x480"
+value = "${resolution}"
 
-skip = ["msvcrt.dll", "mfc42.dll"]  # redistributables Cork replaces
-cleanup = ["game/setup.tmp"]        # removed at the end of install
+[[shortcut]]
+name = "Example Game"
+target = "game/game.exe"
+args = ""
+workdir = "game"
 
-[meta]                           # ignored by the replayer
+[placeholder.resolution]
+description = "Screen mode"
+default = "640x480"
+
+cleanup = ["game/setup.tmp"]    # removed at the end of install
+
+[output]
+hash = "sha256:..."             # optional assertion
+
+[meta]                          # ignored by the replayer
 title = "Example Game"
+start = "game/game.exe"         # path in the output tree
 ```
 
 - **Components** model Typical/Compact/Custom and language choices. The
-  default selection is declared; others can be chosen by name.
-- **Operations**, not snapshots: registry set, INI set-key and
-  add-section, file copy. No operation embeds file contents.
-- **Per-user values** (CD keys, serials, user names) are placeholders
-  filled in at replay time, or omitted.
+  default selection is declared; others are chosen by name.
+- **Operations**, not snapshots. Files: copy only (no delete, rename or
+  attributes; use `cleanup` for temporary files). Registry: set,
+  `delete_key`, `delete_value`; types `string`, `dword`, `binary`,
+  `multi_string`, `expand_string`; binary uses REGEDIT4 hex notation. INI:
+  set-key and add-section. No operation embeds file contents.
+- **Shortcuts** (`.lnk`, Start menu entries) are not written to the output
+  tree. They are recorded as `[[shortcut]]` so a front end can pick the
+  start program.
+- **Placeholders** use `${name}`, declared in `[placeholder.name]` with a
+  description and optional default, so a front end can prompt. Unresolved
+  placeholders fail. Per-user values (CD keys, serials, user names) are
+  always placeholders or omitted.
 - **Conditionals** are resolved at record time to the Windows 98 outcome.
-- Redistributables that Cork provides itself (MSVCRT, MFC, COMCTL32,
-  DirectX and its setup stubs) are listed in `skip` and never written.
+- **`[[skip]]`** lists redistributables Cork provides itself (MSVCRT, MFC,
+  COMCTL32, DirectX and its setup stubs). A name alone is fragile (a game
+  may ship its own version), so an entry may carry a hash.
+- **`[meta]`** holds `title` and `start`, which doszer reads to fill
+  `DOSZ.TOML`.
+
+## Catalogue
+
+Manifests live outside this repository and the tools module, in their own
+catalogue (repository or directory), fetched at run time into the user's
+cache and never built in, like doszer's PureDOS DAT. The legal review
+below then applies per publication.
 
 ## Exclusions (what a manifest must not contain)
 
@@ -158,7 +253,6 @@ hand-written manifests.
 
 - Installer census: family, silent-mode support and bitness per game
   (`tools/census`).
-- Media identity: which disc entries are hashed; multi-disc games.
-- Manifest schema review with doszer; conformance vectors from synthetic
-  fixtures (dummy files in self-made CAB/Inno archives).
-- Name and layout of the tools repository.
+- Manifest schema freeze, then conformance vectors from synthetic fixtures
+  (dummy files in self-made CAB/Inno archives).
+- Name and layout of the tools repository; location of the catalogue.
