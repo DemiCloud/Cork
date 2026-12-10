@@ -150,6 +150,31 @@ entry as case-folded path, size and CRC-32. doszer computes it (it has the
 reader, `internal/iso9660`). Multi-disc games list one `[[media]]` per
 disc.
 
+Serialization (normative; sha256 over these bytes, written `sha256:<hex>`):
+
+```
+cork-media-v1 LF
+<label> LF
+<path> NUL <size> NUL <crc32> LF        one line per file, sorted
+```
+
+- `label`: the primary volume descriptor's volume identifier, trailing
+  spaces removed, case kept. It must contain no NUL or LF.
+- Names come from the plain ISO9660 directory tree of the first data
+  track (2048-byte user sectors). Joliet and Rock Ridge are ignored, so
+  the result does not depend on which extensions a reader prefers.
+- `path`: directory names joined by `/`, from the root, no leading slash;
+  the `;version` suffix and a trailing `.` stripped from file names;
+  ASCII-folded to lowercase.
+- Only files are listed. Directories, empty or not, are not. Zero-length
+  files are listed.
+- `size`: decimal ASCII, no padding. `crc32`: IEEE CRC-32 of the file
+  content, 8 lowercase hex digits. For multi-extent files the extents are
+  concatenated. Interleaved files are not supported in v1.
+- Order is bytewise on the folded path; two files with the same folded
+  path make the disc unidentifiable (error).
+- Audio tracks are ignored.
+
 ## Manifest
 
 TOML, like `RUNTIME.TOML`. Sketch, not final:
