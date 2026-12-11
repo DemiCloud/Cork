@@ -108,6 +108,11 @@ conformance vectors.
     as raw bytes. The replayer builds the bytes: Win9x ANSI, with the
     trailing NULs the registry stores (a `multi_string` is its strings each
     NUL-terminated plus a final NUL). Pass-through text would not match.
+    An empty list is the single byte `hex(7):00`. Measured on Win98 with
+    `REGEDIT /S`: `hex(7):00`, `hex(7):00,00` and `hex(7):` are all
+    accepted and stored byte for byte, with no normalisation, so this form
+    is a convention and not something REGEDIT enforces. What REGEDIT
+    exports for an empty list has not been measured.
   - Hex lines wrap exactly as `hexLine` does: a trailing `\` and CRLF, the
     continuation indented two spaces, once column plus the next token
     (including its comma) would exceed 77; the first byte never wraps and
