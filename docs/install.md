@@ -276,8 +276,8 @@ start = "game/game.exe"         # path in the output tree
   Other fields are checked as well: `ini` `file` is a valid output path,
   `section` and `key` are non-empty without control characters, brackets
   (section) or `=` (key), and `value` has no control characters, so no
-  injected lines. `shortcut` `target` and `workdir` are valid paths and
-  `name` has no `/ \ :`. `cleanup` paths must be valid and name a file the
+  injected lines. `shortcut` `target` and `workdir` are valid paths (`workdir`
+  may also be `.`, the install root) and `name` has no `/ \ :`. `cleanup` paths must be valid and name a file the
   manifest writes (`file` or `ini`). `skip` names are bare file names.
   Component names are unique and non-empty. `media[].identity` is required
   (`sha256:` and 64 lowercase hex digits), as is `[output] hash` when
