@@ -101,6 +101,9 @@ conformance vectors.
   - Default value is `@`. Names and string data are quoted with `\` doubled
     and `"` as `\"`, nothing else escaped, so strings must not contain
     control characters (rejected).
+  - The default value must be a `string`. Measured on Win98: `REGEDIT /S`
+    silently drops `@=hex:...` (and so any non-string default), with no
+    error, so the schema rejects it.
   - `string` (no embedded NUL): `"name"="text"`. `dword` (4 bytes):
     `name=dword:%08x`, lowercase. `binary`: `name=hex:aa,bb,...`.
   - Any other type, including `expand_string` and `multi_string`:
