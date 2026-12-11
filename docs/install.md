@@ -68,6 +68,31 @@ conformance vectors.
   opens images. **Output** goes through a supplied writer interface. The
   replayer never touches the host filesystem otherwise, so both sides test
   without disc images.
+- **Semantics** (`install.Replay`):
+  - `Discs[0]` is disc 1. The replayer does not check media identity;
+    the caller did that.
+  - Verification happens first: each selected file is read, its size and
+    every declared hash checked, all failures reported together; only then
+    is anything written. A second read while writing must match the first.
+  - Components: unless the caller names some, those marked `default` are
+    selected; a file with no `component` is always installed. Registry,
+    INI and shortcut entries do not depend on components.
+  - `[[skip]]` removes a file when `name` equals the base name of its `to`
+    (ASCII-folded) and, if the entry has `sha1` or `sha256`, the file
+    declares the same value. Skipped files are not read and give a warning.
+  - `cleanup` files are verified but never written (the net effect).
+  - `target` is informational in v1: `to` is already the output path.
+  - An `ini` whose `file` is a file the manifest copies edits that file;
+    otherwise it creates one. Sections and keys match with ASCII folding;
+    an existing key is edited in place, a new key goes after the last
+    non-blank line of its section, a new section at the end, with no blank
+    lines added (a convention, not measured on Win98). Output lines end CRLF.
+  - `INSTALL.REG` exists only when the manifest has `[[reg]]` entries, at
+    the root of the tree; a file with that name is an error.
+  - A placeholder with an empty default must be supplied; the caller may
+    supply the empty string.
+  - `[output] hash` is asserted only when every placeholder took its default
+    and the default components are selected.
 
 ### Paths and case
 
