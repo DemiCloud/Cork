@@ -87,6 +87,14 @@ conformance vectors.
     an existing key is edited in place, a new key goes after the last
     non-blank line of its section, a new section at the end, with no blank
     lines added (a convention, not measured on Win98). Output lines end CRLF.
+    A duplicate key is edited at its first match. An existing section or
+    key keeps the file's own case; the manifest's case is used only for new
+    entries. Values are written verbatim as the manifest's bytes (UTF-8, no
+    ANSI conversion, no trimming or quoting), so non-ASCII values and values
+    with edge spaces or quotes are unspecified for now: a reader such as
+    GetPrivateProfileString may trim or unquote them. Unmeasured on Win98:
+    where a key lands after a trailing comment, and the profile API's file
+    size limit (the replayer caps an edited INI at 16 MiB).
   - `INSTALL.REG` exists only when the manifest has `[[reg]]` entries, at
     the root of the tree; a file with that name is an error.
   - A placeholder with an empty default must be supplied; the caller may
