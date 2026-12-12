@@ -6,3 +6,10 @@ REGEDIT4
 "Num"=dword:00001a2B
 @="dflt"
 "Blob"=hex:01,02
+"Exp"=hex(2):25,41,25,00
+"Multi"=hex(7):61,00,62,00,00,00,\
+  63,00,00,00
+"Wrap"=hex:01,02,03,\
+  04,05,\
+  06
+@=hex:aa,bb

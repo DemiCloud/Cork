@@ -313,6 +313,14 @@ static unsigned reg_str(char **pp, char *out, unsigned n)
 	return o;
 }
 
+static int hexval(char c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	c = lc(c);
+	return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
 static void reg_line(char *p, struct key **cur)
 {
 	char name[256], val[512];
@@ -361,6 +369,41 @@ static void reg_line(char *p, struct key **cur)
 		for (p += 6; (*p >= '0' && *p <= '9') || (lc(*p) >= 'a' && lc(*p) <= 'f'); p++)
 			d = d * 16 + (*p <= '9' ? *p - '0' : lc(*p) - 'a' + 10);
 		RegSetValueExA(*cur, name, 0, 4, (unsigned char *)&d, 4);
+	} else if (!memcmp(p, "hex", 3) && (p[3] == ':' || p[3] == '(')) {
+		unsigned type = 3, cnt = 0, v;
+		unsigned char *b;
+
+		if (!name[0] && p[-2] == '@')
+			return;	/* Win98 REGEDIT drops @=hex: */
+		p += 3;
+		if (*p == '(') {
+			for (type = 0, p++; hexval(*p) >= 0; p++)
+				type = type * 16 + hexval(*p);
+			if (*p++ != ')')
+				return;
+		}
+		if (*p++ != ':')
+			return;
+		b = HeapAlloc(0, 0, strlen(p) / 2 + 2);
+		if (!b)
+			return;
+		for (;;) {
+			while (*p == ' ' || *p == '\t')
+				p++;
+			if (hexval(*p) < 0)
+				break;
+			for (v = 0, i = 0; i < 2 && hexval(*p) >= 0; i++, p++)
+				v = v * 16 + hexval(*p);
+			b[cnt++] = v;
+			while (*p == ' ' || *p == '\t')
+				p++;
+			if (*p != ',')
+				break;
+			p++;
+		}
+		b[cnt] = 1;	/* stored byte for byte: stop RegSetValueExA adding a NUL */
+		RegSetValueExA(*cur, name, 0, type, b, cnt);
+		HeapFree(0, 0, b);
 	}
 }
 
@@ -386,6 +429,26 @@ static void reg_import(const char *path)
 			*e++ = 0;
 		if (e - 2 >= p && e[-2] == '\r')
 			e[-2] = 0;
+		/* a trailing '\' continues the value on the next line (hex wrap);
+		 * join in place, dropping the indent */
+		for (;;) {
+			unsigned l = strlen(p);
+			char *q = e, *ne;
+
+			if (!l || p[l - 1] != '\\' || !*e)
+				break;
+			for (ne = q; *ne && *ne != '\n'; ne++)
+				;
+			if (*ne)
+				*ne++ = 0;
+			if (ne - 2 >= q && ne[-2] == '\r')
+				ne[-2] = 0;
+			while (*q == ' ' || *q == '\t')
+				q++;
+			for (l--; (p[l] = *q) != 0; l++, q++)	/* dest < src: forward copy is safe */
+				;
+			e = ne;
+		}
 		reg_line(p, &cur);
 	}
 }

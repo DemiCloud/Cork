@@ -386,9 +386,9 @@ through `w9xreg.ParseReg` and `WriteReg` byte for byte.
 `CORK.REG` in the current directory is read at run time, and
 `REGEDIT /S file` in the game's `WINDOWS.BAT` queues a file through
 `C:\CORK\REGS.LST` (`doszer.md`). The loader today reads only
-`"name"="string"`, `name=dword:` and `@="default"`; `hex:`/`hex(T):` lines
-are ignored, so those values need loader work when a measured game needs
-them. `INSTALL.REG` goes next to the content; the build step names it from
+`"name"="string"`, `name=dword:`, `@="default"` and `name=hex:`/`hex(T):`
+(byte for byte, with `\` line continuations; `@=hex:` is dropped, as
+REGEDIT does on Win98). `INSTALL.REG` goes next to the content; the build step names it from
 `WINDOWS.BAT` (`REGEDIT /S INSTALL.REG`, as a Win98 package does) or ships
 it as `CORK.REG`.
 

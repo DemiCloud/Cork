@@ -213,9 +213,44 @@ static int t_preseed(void)
 	return 1;
 }
 
+/* hex values from CORK.REG: types, wrapped lines, byte-exact, @=hex dropped */
+static int t_hex(void)
+{
+	HANDLE k;
+	unsigned char buf[32];
+	unsigned long type, n = sizeof buf;
+	static const unsigned char multi[10] = { 'a', 0, 'b', 0, 0, 0, 'c', 0, 0, 0 };
+	int i;
+
+	if (RegOpenKeyExA(HKLM, "Software\\Example Corp\\Game", 0, KEY_ALL, &k) != 0)
+		return 0;
+	if (RegQueryValueExA(k, "Blob", 0, &type, buf, &n) != 0 || type != 3 || n != 2 ||
+	    buf[0] != 1 || buf[1] != 2)
+		return 0;
+	n = sizeof buf;
+	if (RegQueryValueExA(k, "Exp", 0, &type, buf, &n) != 0 || type != 2 || n != 4 ||
+	    !seq((char *)buf, "%A%"))
+		return 0;
+	n = sizeof buf;
+	if (RegQueryValueExA(k, "Multi", 0, &type, buf, &n) != 0 || type != 7 || n != 10)
+		return 0;
+	for (i = 0; i < 10; i++)
+		if (buf[i] != multi[i])
+			return 0;
+	n = sizeof buf;
+	if (RegQueryValueExA(k, "Wrap", 0, &type, buf, &n) != 0 || type != 3 || n != 6)
+		return 0;
+	for (i = 0; i < 6; i++)
+		if (buf[i] != i + 1)
+			return 0;
+	n = sizeof buf;
+	return RegQueryValueExA(k, 0, 0, &type, buf, &n) == 0 && type == 1 && seq((char *)buf, "dflt");
+}
+
 void __stdcall start(void)
 {
 	report("preseed", t_preseed());
+	report("hex", t_hex());
 	report("keys", t_keys());
 	report("values", t_values());
 	report("enum", t_enum());
