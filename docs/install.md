@@ -367,6 +367,32 @@ Priority:
 
 `loose` handles discs that already hold plain files.
 
+### InstallShield `ISc(`
+
+Implemented (`extract/installshield.go`), measured byte-identical to
+unshield (MIT, reference only) on a v5 `.hdr`+`.cab` set and a major-0
+set whose header lives in the cab. Layout facts:
+
+- Header in `data1.hdr`, or inside `data1.cab` when no `.hdr` exists.
+  Majors 0, 5 and 6 are handled; v6 (MD5 check, volume number from the
+  file descriptor) is untested on real data. v5 and major 0 find the
+  volume from each volume header's first/last file index.
+- `cab_descriptor_size` does not cover the file table; size the read
+  from the descriptor's own table sizes.
+- Obfuscation runs over the whole raw stream, including the chunk
+  length prefixes.
+- Entry names are install-directory based (`<dir>/<file>`), not
+  file-group based. Duplicates get a `#<index>` suffix.
+- Unsupported: split files across volumes, v6 MD5 failure paths beyond
+  an error.
+
+Disc survey (local collection): `ISc(` on Hellfire, Return to Krondor,
+Recoil, Descent 3. MDK and Yoda Stories ship only `SETUP.INS` +
+`_INST32I.EX_` (not examined). Arcanum uses multi-cabinet MS CAB
+(`Setup1-4.cab`), which the cab extractor refuses today. Inno: no
+demand seen. Own installers: Diablo, Neverhood, Betrayal in Antara,
+Space Hulk VotBA.
+
 ## Conformance vectors
 
 One directory per vector, in `cork-install` (`testdata/conformance/`):
