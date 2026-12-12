@@ -1344,6 +1344,11 @@ STD void *SetCursor(void *c)
 	return (void *)old;
 }
 
+STD void *GetCursor(void)
+{
+	return (void *)cursor_cur;
+}
+
 STD int ShowCursor(int show)
 {
 	cursor_count += show ? 1 : -1;
@@ -2605,7 +2610,7 @@ const struct k32_entry u32_table[] = {
 	E(ClientToScreen), E(CloseClipboard), E(CreateCursor), E(CreateWindowExA),
 	E(DefWindowProcA), E(DestroyCursor), E(DestroyWindow), E(DialogBoxParamA),
 	E(DispatchMessageA), E(CorkInjectScancode), E(EmptyClipboard), E(EndDialog), E(EndPaint), E(FillRect),
-	E(FindWindowA), E(GetActiveWindow), E(GetClientRect), E(GetCursorPos), E(GetDC),
+	E(FindWindowA), E(GetActiveWindow), E(GetClientRect), E(GetCursor), E(GetCursorPos), E(GetDC),
 	E(GetDlgItem), E(GetFocus), E(GetKeyboardState), E(GetKeyState), E(GetMessageA),
 	E(GetSystemMetrics), E(GetWindowPlacement), E(GetWindowRect), E(InvalidateRect),
 	E(IsIconic), E(LoadCursorA), E(LoadIconA), E(DrawIcon), E(DrawIconEx), E(DestroyIcon), E(MessageBoxA), E(MoveWindow),

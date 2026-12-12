@@ -818,6 +818,91 @@ STD int FileTimeToSystemTime(const unsigned long *ft, unsigned short *st)
 	return 1;
 }
 
+STD int LocalFileTimeToFileTime(const unsigned long *in, unsigned long *out)
+{
+	out[0] = in[0];		/* the clock is UTC */
+	out[1] = in[1];
+	return 1;
+}
+
+/* DOS date: year-1980 (7 bits), month (4), day (5); time: hour (5),
+ * minute (6), second/2 (5). */
+STD int FileTimeToDosDateTime(const unsigned long *ft, unsigned short *date, unsigned short *time)
+{
+	unsigned short st[8];
+
+	if (!FileTimeToSystemTime(ft, st) || st[0] < 1980 || st[0] > 2107) {
+		SetLastError(87);
+		return 0;
+	}
+	if (date)
+		*date = (unsigned short)((st[0] - 1980) << 9 | st[1] << 5 | st[3]);
+	if (time)
+		*time = (unsigned short)(st[4] << 11 | st[5] << 5 | st[6] >> 1);
+	return 1;
+}
+
+STD int DosDateTimeToFileTime(unsigned short date, unsigned short time, unsigned long *ft)
+{
+	struct systime st;
+
+	st.year = (unsigned short)(1980 + (date >> 9));
+	st.month = date >> 5 & 15;
+	st.day = date & 31;
+	st.hour = time >> 11;
+	st.minute = time >> 5 & 63;
+	st.second = (unsigned short)((time & 31) * 2);
+	st.ms = 0;
+	st.dow = 0;
+	return SystemTimeToFileTime(&st, ft);
+}
+
+/* ---- VirtualProtect: one flat address space, nothing is protected ---- */
+
+STD int VirtualProtect(void *addr, unsigned long size, unsigned long prot, unsigned long *old)
+{
+	(void)addr;
+	(void)size;
+	(void)prot;
+	if (old)
+		*old = 4;	/* PAGE_READWRITE */
+	return 1;
+}
+
+/* ---- console: only what a game's debug output touches. The handles are
+ * DOS's (GetStdHandle), so a write goes to the file and there is no input. ---- */
+
+STD int GetConsoleMode(void *h, unsigned long *mode)
+{
+	(void)h;
+	if (mode)
+		*mode = 0;
+	return 1;
+}
+
+STD int SetConsoleMode(void *h, unsigned long mode)
+{
+	(void)h;
+	(void)mode;
+	return 1;
+}
+
+STD int WriteConsoleA(void *h, const void *buf, unsigned long n, unsigned long *written, void *reserved)
+{
+	(void)reserved;
+	return WriteFile(h, buf, n, written, 0);
+}
+
+STD int ReadConsoleInputA(void *h, void *rec, unsigned long n, unsigned long *read)
+{
+	(void)h;
+	(void)rec;
+	(void)n;
+	if (read)
+		*read = 0;	/* no console events */
+	return 1;
+}
+
 /* ---- small stubs wanted by Blizzard's network providers (*.SNP) ---- */
 
 STD void *GlobalAlloc(unsigned flags, unsigned long n);
@@ -950,6 +1035,14 @@ const struct k32_entry k32_ext_table[] = {
 	{ "OpenFile", (void *)OpenFile },
 	{ "FileTimeToLocalFileTime", (void *)FileTimeToLocalFileTime },
 	{ "FileTimeToSystemTime", (void *)FileTimeToSystemTime },
+	{ "LocalFileTimeToFileTime", (void *)LocalFileTimeToFileTime },
+	{ "FileTimeToDosDateTime", (void *)FileTimeToDosDateTime },
+	{ "DosDateTimeToFileTime", (void *)DosDateTimeToFileTime },
+	{ "VirtualProtect", (void *)VirtualProtect },
+	{ "GetConsoleMode", (void *)GetConsoleMode },
+	{ "SetConsoleMode", (void *)SetConsoleMode },
+	{ "WriteConsoleA", (void *)WriteConsoleA },
+	{ "ReadConsoleInputA", (void *)ReadConsoleInputA },
 	{ "GetFileSize", (void *)GetFileSize },
 	{ "CreateFileMappingA", (void *)CreateFileMappingA },
 	{ "MapViewOfFile", (void *)MapViewOfFile },
