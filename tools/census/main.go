@@ -27,14 +27,21 @@ func main() {
 	game := fs.String("game", "", "game name")
 	out := fs.String("o", "", "output directory (writes DIR/NAME.toml)")
 	tree := fs.String("tree", "", "walk DIR and count non-8.3 file names")
+	installer := fs.String("installer", "", "installer family: "+strings.Join(installerKinds, "|"))
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		os.Exit(2)
 	}
 
 	files := fs.Args()
+	if *installer != "" && !validInstaller(*installer) {
+		fmt.Fprintf(os.Stderr, "census: -installer must be one of %s\n", strings.Join(installerKinds, ", "))
+		os.Exit(2)
+	}
 
 	var text string
-	if *tree != "" {
+	if *tree == "" && len(files) == 0 && *installer != "" && *game != "" {
+		text = fmt.Sprintf("game = %q\n", *game)
+	} else if *tree != "" {
 		if *game == "" {
 			*game = strings.TrimSuffix(filepath.Base(*tree), filepath.Ext(*tree))
 		}
@@ -70,6 +77,8 @@ func main() {
 		relPaths(rep.Files, "")
 		text = render(rep)
 	}
+
+	text = withInstaller(text, *installer)
 
 	if *out == "" {
 		fmt.Print(text)

@@ -14,6 +14,10 @@ results). Game executables and archives stay outside the repository.
   `[[exe]]` per file with `path` (relative to the game folder), `format`
   (`pe` or `ne`), machine, subsystem, `threads`/`ddraw`/`dsound`, and
   `imports` (`dll` with `name` or `ordinal`, `delay`).
+  Optional top-level `installer` (`-installer` flag): `none` (no installer),
+  `own` (game's own setup), `cab` (plain MS CAB), `installshield` (ISc),
+  `is3` (16-bit IS3 `.Z`), `inno`, `wise`, `other`. Drives extractor priority
+  (`docs/install.md`).
 - Per-game files (`census/*.toml`, `census/summary-games.csv`) are not
   committed (gitignored); regenerate them with `tools/census` from your own
   game files. Only the two aggregate CSVs below are tracked.

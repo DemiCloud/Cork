@@ -435,8 +435,9 @@ hand-written manifests.
 
 ## Open items
 
-- Installer census: family, silent-mode support and bitness per game
-  (`tools/census`).
+- Installer census: family is recorded (`installer` key, `census -installer`,
+  values in `data/README.md`); silent-mode support and bitness per game are
+  still open.
 - Manifest schema freeze, then conformance vectors from synthetic fixtures
   (dummy files in self-made CAB/Inno archives).
 - Create the `cork-install` repository (name proposed). `cork-pack` is not
