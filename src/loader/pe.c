@@ -575,6 +575,12 @@ static unsigned load_image(const char *path, int is_dll)
 		n = rsize;
 		if (vsize != 0 && vsize < rsize)
 			n = vsize;
+		/* No file data (.bss: PointerToRawData 0): the image is
+		 * already zeroed. Watcom-linked games give such a section a
+		 * nonzero SizeOfRawData, and reading it would run past the
+		 * file. */
+		if (roff == 0 || n == 0)
+			continue;
 		if (dos_seek(h, roff, 0) < 0) {
 			pe_err("seek");
 			dos_close(h);
