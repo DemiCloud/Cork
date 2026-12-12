@@ -389,7 +389,12 @@ set whose header lives in the cab. Layout facts:
 Disc survey (local collection): `ISc(` on Hellfire, Return to Krondor,
 Recoil, Descent 3. MDK and Yoda Stories ship only `SETUP.INS` +
 `_INST32I.EX_` (not examined). Arcanum uses multi-cabinet MS CAB
-(`Setup1-4.cab`), which the cab extractor refuses today. Inno: no
+(`Setup1-4.cab`): four independent cabinets (one folder each, no
+spanning, same set ID), so the cab extractor takes a glob in `archive`
+(`Setup?.cab`, matched ASCII case-insensitively) and merges them; a name
+in two cabinets is an error. Measured byte-identical to cabextract on
+all 72 files. Folders that continue across cabinets stay unsupported
+(no demand seen). Inno: no
 demand seen. Own installers: Diablo, Neverhood, Betrayal in Antara,
 Space Hulk VotBA.
 
