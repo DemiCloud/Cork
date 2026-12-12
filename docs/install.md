@@ -330,6 +330,15 @@ start = "game/game.exe"         # path in the output tree
   may ship its own version), so an entry may carry a hash.
 - **`[meta]`** holds `title` and `start`, which doszer reads to fill
   `DOSZ.TOML`.
+  - `start` is a relative output path with forward slashes (the same path
+    rules as `to`). The consumer matches it against the replayed tree with
+    ASCII-only case folding (A-Z to a-z), the rule used for `from`, and
+    uses the tree's own spelling, so `Game/GAME.EXE` finds `Game/game.exe`.
+    It is an error if nothing matches or if two entries fold together.
+  - The validator and the replayer check only that `start` is a valid
+    path. Neither checks that it names a file the manifest writes: `[meta]`
+    stays advisory, a component or `[[skip]]` may legitimately remove the
+    file, and the consumer already has the tree to resolve against.
 
 ## Catalogue
 
