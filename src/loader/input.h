@@ -13,4 +13,9 @@ void input_inject(unsigned scancode);
 /* VK state table: bit 7 = down, bit 0 = toggled. */
 extern unsigned char input_keys[256];
 
+/* DirectInput state: DIK-indexed keys, accumulated mouse delta, buttons. */
+extern unsigned char input_dik[256];
+extern long input_mdx, input_mdy;
+extern unsigned input_mbtn;
+
 #endif

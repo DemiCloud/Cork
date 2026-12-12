@@ -177,6 +177,10 @@ STD void *VirtualAlloc(void *addr, unsigned long size, unsigned long type, unsig
 	unsigned char *raw, *p;
 
 	(void)prot;
+	if (trace_on) {
+		dos_puts("  VirtualAlloc size="); put_hex(size);
+		dos_puts(" type="); put_hex(type); dos_puts("\r\n");
+	}
 	if (addr)	/* committing inside a region we already handed out */
 		return addr;
 	if (size == 0 || size > 0x70000000ul || !(type & 0x3000)) {
@@ -186,6 +190,8 @@ STD void *VirtualAlloc(void *addr, unsigned long size, unsigned long type, unsig
 	size = (size + 4095) & ~4095ul;
 	raw = HeapAlloc(0, HEAP_ZERO_MEMORY, size + 65536 + 8);
 	if (!raw) {
+		if (trace_on)
+			dos_puts("  VirtualAlloc FAILED\r\n");
 		SetLastError(8);
 		return 0;
 	}

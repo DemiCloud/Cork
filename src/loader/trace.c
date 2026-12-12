@@ -368,6 +368,26 @@ static STD int w_ReadFile(void *h, void *b, unsigned long n, unsigned long *got,
 	return v;
 }
 
+extern int WriteFile(void *, const void *, unsigned long, unsigned long *, void *) STD;
+
+static STD int w_WriteFile(void *h, const void *b, unsigned long n, unsigned long *put, void *ov)
+{
+	int v = WriteFile(h, b, n, put, ov);
+	dbegin("WriteFile"); dhex((unsigned)h); dos_puts(" n="); dhex(n);
+	if (h == (void *)1 || h == (void *)2 || n < 4096) {
+		unsigned i;
+		dos_puts(" \"");
+		for (i = 0; i < n && i < 100; i++) {
+			char c = ((const char *)b)[i];
+			char t[2] = { c >= 32 && c < 127 ? c : '.', 0 };
+			dos_puts(t);
+		}
+		dos_puts("\"");
+	}
+	dend((unsigned)v);
+	return v;
+}
+
 extern int wvsprintfA(char *, const char *, void *) STD;
 
 static STD int w_wvsprintfA(char *buf, const char *fmt, void *args)
@@ -434,6 +454,7 @@ static const struct { const char *name; void *fn; } wrappers[] = {
 	{ "wvsprintfA", (void *)w_wvsprintfA },
 	{ "SetFilePointer", (void *)w_SetFilePointer },
 	{ "ReadFile", (void *)w_ReadFile },
+	{ "WriteFile", (void *)w_WriteFile },
 	{ "GetDiskFreeSpaceA", (void *)w_GetDiskFreeSpaceA },
 	{ "CreateWindowExA", (void *)w_CreateWindowExA },
 	{ "LoadStringA", (void *)w_LoadStringA },

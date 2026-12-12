@@ -231,8 +231,13 @@ static void set_key(unsigned vk, int down)
 	}
 }
 
+unsigned char input_dik[256];
+long input_mdx, input_mdy;
+unsigned input_mbtn;
+
 static void key_event(unsigned sc, int ext, int release)
 {
+	input_dik[(sc | (ext ? 0x80 : 0)) & 0xff] = release ? 0 : 0x80;
 	unsigned vk, gvk, prev;
 	unsigned long lp;
 	int alt;
@@ -411,6 +416,7 @@ static void mouse_poll(void)
 				u32_post(w, upm[i], mk, lp);
 		}
 	}
+	input_mdx += x - mouse_x; input_mdy += y - mouse_y; input_mbtn = b;
 	mouse_x = x; mouse_y = y; mouse_btn = b;
 	/* GetKeyState(VK_LBUTTON/RBUTTON/MBUTTON) */
 	input_keys[1] = (unsigned char)((input_keys[1] & 1) | ((b & 1) ? 0x80 : 0));
