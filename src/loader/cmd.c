@@ -178,6 +178,10 @@ static void enter_batch_dir(void)
 		say("cork: cannot enter ", path);
 }
 
+/* The arguments after the program on a START line, or 0 when the program
+ * was started directly (its PSP tail then has the program name first). */
+const char *cmd_start_args;
+
 static int run_command(const char *name, char *rest, char *exe, unsigned size)
 {
 	char *a;
@@ -212,6 +216,7 @@ static int run_command(const char *name, char *rest, char *exe, unsigned size)
 			return CMD_DONE;
 		}
 		memcpy(exe, a, strlen(a) + 1);
+		cmd_start_args = rest ? rest : "";
 		return CMD_RUN;
 	}
 	return CMD_NONE;

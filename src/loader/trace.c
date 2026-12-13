@@ -219,12 +219,22 @@ extern unsigned long SearchPathA(const char *, const char *, const char *, unsig
 
 extern unsigned long GetFullPathNameA(const char *, unsigned long, char *, char **) STD;
 extern unsigned long GetModuleFileNameA(void *, char *, unsigned long) STD;
+extern char *GetCommandLineA(void) STD;
 
 static STD unsigned long w_GetFullPathNameA(const char *n, unsigned long sz, char *buf, char **fp)
 {
 	unsigned long v = GetFullPathNameA(n, sz, buf, fp);
 	dbegin("GetFullPathNameA"); dstr(n);
 	dos_puts(" -> "); if (v && v < sz) dstr(buf); else dos_puts("-");
+	dend((unsigned)v);
+	return v;
+}
+
+static STD char *w_GetCommandLineA(void)
+{
+	char *v = GetCommandLineA();
+	dbegin("GetCommandLineA");
+	dos_puts("-> "); dstr(v);
 	dend((unsigned)v);
 	return v;
 }
@@ -543,6 +553,7 @@ static const struct { const char *name; void *fn; } wrappers[] = {
 	{ "SearchPathA", (void *)w_SearchPathA },
 	{ "GetFullPathNameA", (void *)w_GetFullPathNameA },
 	{ "GetModuleFileNameA", (void *)w_GetModuleFileNameA },
+	{ "GetCommandLineA", (void *)w_GetCommandLineA },
 	/* RegOpenKeyExA / RegQueryValueExA: not built in yet; add wrappers with them */
 };
 

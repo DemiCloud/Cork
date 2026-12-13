@@ -361,6 +361,7 @@ STD unsigned WinExec(const char *cmd, unsigned show)
 }
 
 static char *cmdline;
+extern const char *cmd_start_args;
 
 STD char *GetCommandLineA(void)
 {
@@ -371,17 +372,27 @@ STD char *GetCommandLineA(void)
 		if (!path)
 			path = "";
 		pl = strlen(path);
-		while (i < len && (t[0x81 + i] == ' ' || t[0x81 + i] == '\t'))
-			i++;
-		while (i < len && t[0x81 + i] > ' ')	/* skip the exe name */
-			i++;
-		while (len > i && t[0x81 + len - 1] <= ' ')
+		const char *ta = (const char *)t + 0x81;
+		if (cmd_start_args) {	/* START /W prog args: the tail has START's switches too */
+			ta = cmd_start_args;
+			len = strlen(ta);
+			while (i < len && (ta[i] == ' ' || ta[i] == '\t'))
+				i++;
+		} else {
+			while (i < len && (t[0x81 + i] == ' ' || t[0x81 + i] == '\t'))
+				i++;
+			while (i < len && t[0x81 + i] > ' ')	/* skip the exe name */
+				i++;
+		}
+		while (len > i && ta[len - 1] <= ' ')
 			len--;
-		cmdline = halloc(pl + (len - i) + 1);
+		cmdline = halloc(pl + (len - i) + 2);
 		memcpy(cmdline, path, pl);
 		n = pl;
 		if (len > i) {
-			memcpy(cmdline + n, t + 0x81 + i, len - i);
+			if (cmd_start_args && ta[i] > ' ')
+				cmdline[n++] = ' ';
+			memcpy(cmdline + n, ta + i, len - i);
 			n += len - i;
 		}
 		cmdline[n] = 0;
