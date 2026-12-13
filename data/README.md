@@ -26,5 +26,8 @@ results). Game executables and archives stay outside the repository.
 - `census/summary-dlls.csv`: per system DLL, distinct functions and games.
 - Made with `tools/census` (to move into doszer); run on a game's own
   files only, never on bundled Microsoft DLLs.
+- `manifests/<game>.toml`: install manifests (`docs/install.md`), tracked.
+  File names, sizes and hashes only, no game content. `MDK.toml` sets
+  `[meta] disc = true` and copies `MISC/FONTE.FTI` to `MDKFONT.FTI`.
 - `hx/<game>.toml`: phase 1 results under HX (starts, video, sound, input,
   failure and where).

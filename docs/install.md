@@ -328,8 +328,11 @@ start = "game/game.exe"         # path in the output tree
 - **`[[skip]]`** lists redistributables Cork provides itself (MSVCRT, MFC,
   COMCTL32, DirectX and its setup stubs). A name alone is fragile (a game
   may ship its own version), so an entry may carry a hash.
-- **`[meta]`** holds `title` and `start`, which doszer reads to fill
-  `DOSZ.TOML`.
+- **`[meta]`** holds `title`, `start` and `disc`, which doszer reads to fill
+  `DOSZ.TOML` and to decide what the build keeps.
+  - `disc` (boolean, default false): the game checks for its CD. doszer
+    then imports the discs given with `--from` into the build beside the
+    replayed files, so the game finds a CD drive.
   - `start` is a relative output path with forward slashes (the same path
     rules as `to`). The consumer matches it against the replayed tree with
     ASCII-only case folding (A-Z to a-z), the rule used for `from`, and

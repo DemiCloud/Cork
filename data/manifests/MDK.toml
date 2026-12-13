@@ -1,0 +1,911 @@
+schema_version = 1
+
+[[media]]
+disc = 1
+label = 'MDK'
+identity = 'sha256:81915fb7b4fd76b2f53e035016c6f3879e6fdb0a49513c4f920d18b2713f323e'
+
+[source]
+extractor = 'loose'
+archive = '.'
+
+[[file]]
+media = 1
+from = 'DOS4GW.EXE'
+size = 265420
+sha256 = 'dd9f4f342533f99570475b62e53231a468de2e3d83e4fc31e80c27d3a7d6b49c'
+to = 'game/DOS4GW.EXE'
+
+[[file]]
+media = 1
+from = 'DOSWINKY/DOSWINKY.INF'
+size = 2633
+sha256 = 'feaf28a71efdeddd4bbca630a05e1f0607657679cffc6e405c99bcda592852f7'
+to = 'game/DOSWINKY/DOSWINKY.INF'
+
+[[file]]
+media = 1
+from = 'DOSWINKY/DOSWINKY.VXD'
+size = 5208
+sha256 = '7b438926e0ca6c211c1babe8010dde5a6c592d860c5133e6b79d33a1873c9136'
+to = 'game/DOSWINKY/DOSWINKY.VXD'
+
+[[file]]
+media = 1
+from = 'FALL3D/FALL3D.BNI'
+size = 2481256
+sha256 = '00035c0ca2e14435f198310fd8ea6f5afd7264cdbaacb89fe2f86e9f785287cf'
+to = 'game/FALL3D/FALL3D.BNI'
+
+[[file]]
+media = 1
+from = 'FALL3D/FALL3D.SNI'
+size = 1064940
+sha256 = '8b1ceb2ba69804d9f7130fd4d191542697d034dbe754a9b40b3bb8961fcd4b64'
+to = 'game/FALL3D/FALL3D.SNI'
+
+[[file]]
+media = 1
+from = 'FALL3D/FALL3D_1.MTI'
+size = 1993040
+sha256 = '96a167ec30ece096047991018424a006bb9a22a98ff199ae9d1a1f8b55e9f000'
+to = 'game/FALL3D/FALL3D_1.MTI'
+
+[[file]]
+media = 1
+from = 'FALL3D/FALL3D_2.MTI'
+size = 1993040
+sha256 = 'c4482766e6c983ca45b15628933a7ccd198992b63dc8d7908aa0afa24994a9af'
+to = 'game/FALL3D/FALL3D_2.MTI'
+
+[[file]]
+media = 1
+from = 'FALL3D/FALL3D_3.MTI'
+size = 1993040
+sha256 = '28b9b82817eb35e548102407b41a8905403dfece90a14f508eb9cda5e780c673'
+to = 'game/FALL3D/FALL3D_3.MTI'
+
+[[file]]
+media = 1
+from = 'FALL3D/FALL3D_4.MTI'
+size = 1993040
+sha256 = '07cba6dd2389b819a82f305d2753eebcbf0f94b8f633935fdf511330a31e3b57'
+to = 'game/FALL3D/FALL3D_4.MTI'
+
+[[file]]
+media = 1
+from = 'FALL3D/FALL3D_5.MTI'
+size = 1993040
+sha256 = '86da6630f5c7c21ee8b536c5c7fdb8614db48d8fea312f2276b060284b325873'
+to = 'game/FALL3D/FALL3D_5.MTI'
+
+[[file]]
+media = 1
+from = 'FALL3D/FALL3D_6.MTI'
+size = 1766850
+sha256 = 'd39c6d1142d724acd2c084764b5fa2c3ee9523eba1b99da9b633f75564e72909'
+to = 'game/FALL3D/FALL3D_6.MTI'
+
+[[file]]
+media = 1
+from = 'HMIDET.386'
+size = 92928
+sha256 = '0923efa636e2e6cba5bfe489d187acffdb5d0df0e6a26c8e4ad4fb2e6d5a2522'
+to = 'game/HMIDET.386'
+
+[[file]]
+media = 1
+from = 'HMIDRV.386'
+size = 281934
+sha256 = 'fd2a666c645ed19e9a5b43d1bd60d11de39884996226ef97536db1ed2334cc59'
+to = 'game/HMIDRV.386'
+
+[[file]]
+media = 1
+from = 'INSTALL.EXE'
+size = 183411
+sha256 = 'abc331978af16a01b4f919a03b947a157a459190c94e6802a9ce79a9a051325a'
+to = 'game/INSTALL.EXE'
+
+[[file]]
+media = 1
+from = 'MDK.CFG'
+size = 0
+sha256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+to = 'game/MDK.CFG'
+
+[[file]]
+media = 1
+from = 'MDK.EXE'
+size = 885834
+sha256 = '5adf52937a02ab7f297547a18e687f9a4477514ff3d3ff70b7e4e6f1530fc2c0'
+to = 'game/MDK.EXE'
+
+[[file]]
+media = 1
+from = 'MDK.ICO'
+size = 766
+sha256 = 'a790de372df2db4a72b2ef4188dee8083a3a2958f102d51ef6308789f9ecbf0b'
+to = 'game/MDK.ICO'
+
+[[file]]
+media = 1
+from = 'MDK95.EXE'
+size = 657408
+sha256 = 'cb42a463d844fa7b581dba41c2744926cf9cf47f1b1fe7557d0eeeb36a5d1639'
+to = 'game/MDK95.EXE'
+
+[[file]]
+media = 1
+from = 'MDKZAP.EXE'
+size = 38116
+sha256 = '60de1fc5327e4997621246c2abc32274363399bb8001692bce848d60bf252613'
+to = 'game/MDKZAP.EXE'
+
+[[file]]
+media = 1
+from = 'MISC/DOS/READMEB.TXT'
+size = 21719
+sha256 = '6d5b3fd4d0c40a1ea5a52c2d4c2110ccb83357e4dc011f4c820a5d337fbb88d7'
+to = 'game/MISC/DOS/READMEB.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/DOS/READMEE.TXT'
+size = 22029
+sha256 = 'f6e45cba3aab24307719abdf92c068113accfbe06b6be91879318d139e7eef5b'
+to = 'game/MISC/DOS/READMEE.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/DOS/READMEF.TXT'
+size = 23393
+sha256 = 'b38854b0e651a0e527a1c8c2d2190bac5cc544b3495dfa6b02ae015e6bf7707b'
+to = 'game/MISC/DOS/READMEF.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/DOS/READMEI.TXT'
+size = 22572
+sha256 = 'd48621aac40caff33736dac4d493ec4c3432ac129563985b0104d7b29fa3b9c2'
+to = 'game/MISC/DOS/READMEI.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/DOS/READMEP.TXT'
+size = 24622
+sha256 = 'e65da421ca019157feb924f25046500aa6b18bc1a801439b75925d5695f2de43'
+to = 'game/MISC/DOS/READMEP.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/DOS/READMES.TXT'
+size = 23085
+sha256 = '07ea84d26125426a8d5e22fa359f00f57621fb5b97ade2082448270efee7fb7b'
+to = 'game/MISC/DOS/READMES.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/FINISH.BNI'
+size = 273852
+sha256 = 'f16402969b53feb0224b425c89f5ba0b67a6ec04ac6f6f85e04b5bf36f71722e'
+to = 'game/MISC/FINISH.BNI'
+
+[[file]]
+media = 1
+from = 'MISC/FLIC/MDK01.FLC'
+size = 1766850
+sha256 = 'd39c6d1142d724acd2c084764b5fa2c3ee9523eba1b99da9b633f75564e72909'
+to = 'game/MISC/FLIC/MDK01.FLC'
+
+[[file]]
+media = 1
+from = 'MISC/FLIC/MDK12.FLC'
+size = 632563
+sha256 = '587a641ca3a9f369ee0863ad086409f5d4e085cbdcccb9abf61bc73e222edfbd'
+to = 'game/MISC/FLIC/MDK12.FLC'
+
+[[file]]
+media = 1
+from = 'MISC/FLIC/MDKBZK.MVE'
+size = 29813692
+sha256 = '9537ed4c3179b84dea539354d4acfcc2a66d87e148471a1f3955da3632cd34e0'
+to = 'game/MISC/FLIC/MDKBZK.MVE'
+
+[[file]]
+media = 1
+from = 'MISC/FLIC/MDKEND.FLC'
+size = 7826918
+sha256 = '915a26e30f7c7b7a0b7f050340f27a8e5f76f97c599a1801267e653aa489b226'
+to = 'game/MISC/FLIC/MDKEND.FLC'
+
+[[file]]
+media = 1
+from = 'MISC/FONTB.FTI'
+size = 159954
+sha256 = 'd5619e4dced57997d8c168159fa44cacb5aee93ff6e8b182705dcbd15f1b0115'
+to = 'game/MISC/FONTB.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/FONTE.FTI'
+size = 159954
+sha256 = 'd5619e4dced57997d8c168159fa44cacb5aee93ff6e8b182705dcbd15f1b0115'
+to = 'game/MISC/FONTE.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/FONTF.FTI'
+size = 161319
+sha256 = '29ad08cb82230ace827eb87d401d138227473ad035ee99e7df68ab0a1872d5f4'
+to = 'game/MISC/FONTF.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/FONTI.FTI'
+size = 161055
+sha256 = 'b53e02fa30b39b2e1a2ba2c6b714aa1f64e2ded2368625a1a4d65b87119d81c2'
+to = 'game/MISC/FONTI.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/FONTP.FTI'
+size = 160395
+sha256 = '05cdfb4f825e08b6953390c0c1805ed8ae248da525256a34ef83737bcb9d4a66'
+to = 'game/MISC/FONTP.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/FONTS.FTI'
+size = 161442
+sha256 = 'ce57990b8fd8ceffa0af3162362ca33349d7c38766bc077829572e8f2faad56f'
+to = 'game/MISC/FONTS.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/HMISETUP.INI'
+size = 3631
+sha256 = '134bfd1ca97de76e8f484698c99bde16920ee839d15069ecb78e7decd58d4ef2'
+to = 'game/MISC/HMISETUP.INI'
+
+[[file]]
+media = 1
+from = 'MISC/INSTAL_B.FTI'
+size = 244190
+sha256 = '23a881c016d22fa0037d7ec2776386bcd9795c8b8aa1054da0d0140629de83fa'
+to = 'game/MISC/INSTAL_B.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/INSTAL_E.FTI'
+size = 245722
+sha256 = '4673e8ba78f5d44a8ab2cee15ef242bed842194ccc9e3a3ef25da90b8f10eda1'
+to = 'game/MISC/INSTAL_E.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/INSTAL_F.FTI'
+size = 223586
+sha256 = '23aef33eb54dca8f624c441411083a2c3f01c8b041c6e341997f6b4e705b7065'
+to = 'game/MISC/INSTAL_F.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/INSTAL_I.FTI'
+size = 223566
+sha256 = 'a1278b576775366233e872c718a53c917633d563dbf664f300798eac06609820'
+to = 'game/MISC/INSTAL_I.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/INSTAL_P.FTI'
+size = 205850
+sha256 = '2ff5af27dd080256b4e9fe956d5600291ed06331e5ad6c2b1cf84a0deac29340'
+to = 'game/MISC/INSTAL_P.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/INSTAL_S.FTI'
+size = 221037
+sha256 = 'b0d47d8d188dfe1a3f569e3fc7cfc025bfa75ad773bb0942ece05b017ddf018c'
+to = 'game/MISC/INSTAL_S.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/LOAD_3.LBB'
+size = 40772
+sha256 = 'c3bee0568df27db5e8674afd1a262ce5db480335edb68cafcfdf4afaab213f68'
+to = 'game/MISC/LOAD_3.LBB'
+
+[[file]]
+media = 1
+from = 'MISC/LOAD_4.LBB'
+size = 40772
+sha256 = '72e72a6e4f6aa74267c7bbd8566ee29dd04a7cfd3eeebaba846bc5f62b1b9912'
+to = 'game/MISC/LOAD_4.LBB'
+
+[[file]]
+media = 1
+from = 'MISC/LOAD_5.LBB'
+size = 40772
+sha256 = '63ce8605462db704451c4c725fb143649d736d3c234dd4febbf2d66ca8d2b84a'
+to = 'game/MISC/LOAD_5.LBB'
+
+[[file]]
+media = 1
+from = 'MISC/LOAD_6.LBB'
+size = 40772
+sha256 = '3dc07ef5ef1d779952ba37a703f7a9447b07c3999d34a13fe1b9d4355d7a3481'
+to = 'game/MISC/LOAD_6.LBB'
+
+[[file]]
+media = 1
+from = 'MISC/LOAD_7.LBB'
+size = 40772
+sha256 = '0ef59b5ff14def5d0d2b14df0647104dc85b0a696545af5b9a67dabecedbb306'
+to = 'game/MISC/LOAD_7.LBB'
+
+[[file]]
+media = 1
+from = 'MISC/LOAD_8.LBB'
+size = 40772
+sha256 = '04a7aa5aa75e9fabd6d8da795cc776b0537d14b42e0758520e2a8436eaf5029f'
+to = 'game/MISC/LOAD_8.LBB'
+
+[[file]]
+media = 1
+from = 'MISC/MDK12.FLC'
+size = 632563
+sha256 = '587a641ca3a9f369ee0863ad086409f5d4e085cbdcccb9abf61bc73e222edfbd'
+to = 'game/MISC/MDK12.FLC'
+
+[[file]]
+media = 1
+from = 'MISC/MDKSOUND.SNI'
+size = 173996
+sha256 = 'f4d67d2702a276199f11b065103468dc18a9ef6fabe0adfa07fadbb4e39e3568'
+to = 'game/MISC/MDKSOUND.SNI'
+
+[[file]]
+media = 1
+from = 'MISC/MDKS_001.GIF'
+size = 91745
+sha256 = '9e959ce2782865cea2243f142529724061aa8b3ae7fc8c96fa2f3207dcc06f0f'
+to = 'game/MISC/MDKS_001.GIF'
+
+[[file]]
+media = 1
+from = 'MISC/MDKS_002.GIF'
+size = 81881
+sha256 = '21791991ce20274ee77c97177f9db1c65c2d8efd23bb3e453854214798f162a3'
+to = 'game/MISC/MDKS_002.GIF'
+
+[[file]]
+media = 1
+from = 'MISC/MDKS_003.GIF'
+size = 80035
+sha256 = '7c399790b8f5aeec5e3937639c6afd9da0a8a2760c77494474dfba98eeb6dd1d'
+to = 'game/MISC/MDKS_003.GIF'
+
+[[file]]
+media = 1
+from = 'MISC/MDKS_004.GIF'
+size = 104772
+sha256 = '66ea3d870a06a0f0eb5e68e037e5e8cd39f4d84002a020ea7e297f64265d44b0'
+to = 'game/MISC/MDKS_004.GIF'
+
+[[file]]
+media = 1
+from = 'MISC/MDKS_005.GIF'
+size = 65437
+sha256 = 'eb4aba2893a2b5a6699d694773a9733854ba68150074a6d0d4e55f8f8d72691f'
+to = 'game/MISC/MDKS_005.GIF'
+
+[[file]]
+media = 1
+from = 'MISC/MDKS_006.GIF'
+size = 90233
+sha256 = '381852e8d471e597e0d5306b2630f4fdcce11f826bf5b7e4b36b8643bea148c3'
+to = 'game/MISC/MDKS_006.GIF'
+
+[[file]]
+media = 1
+from = 'MISC/MDKS_007.GIF'
+size = 48748
+sha256 = '4edcb8c9db6ccb5d243f7aaa148ee99680b8c9cd5413ded4cb8d22ef34cd97b1'
+to = 'game/MISC/MDKS_007.GIF'
+
+[[file]]
+media = 1
+from = 'MISC/MDKS_008.GIF'
+size = 82349
+sha256 = '34117f2c4d8f5d381392c07066cd08398045c76321e17f396c7f7bf3a167a5d7'
+to = 'game/MISC/MDKS_008.GIF'
+
+[[file]]
+media = 1
+from = 'MISC/OPTIONS.BNI'
+size = 1161192
+sha256 = '07daae59d4ffb83ab943b03d6bd0023368e882e1d8e8c8c19b47551e4d9dbd96'
+to = 'game/MISC/OPTIONS.BNI'
+
+[[file]]
+media = 1
+from = 'MISC/READMEB.TXT'
+size = 21719
+sha256 = '6d5b3fd4d0c40a1ea5a52c2d4c2110ccb83357e4dc011f4c820a5d337fbb88d7'
+to = 'game/MISC/READMEB.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/READMEE.TXT'
+size = 22029
+sha256 = 'f6e45cba3aab24307719abdf92c068113accfbe06b6be91879318d139e7eef5b'
+to = 'game/MISC/READMEE.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/READMEF.TXT'
+size = 23393
+sha256 = 'c2b017755c075c8141e8321127321986a9fbed6907be6f43e07a6077fcb40bc4'
+to = 'game/MISC/READMEF.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/READMEI.TXT'
+size = 22570
+sha256 = '36985acf7e06f9e30e1a446154bbf682bd8c1c3289d7e5b8cf6e23efd7a20120'
+to = 'game/MISC/READMEI.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/READMEP.TXT'
+size = 24622
+sha256 = 'd91e27ea9eb54171bb5a6427df8ccd44504fd3a65a15b52e512b44365b51cb67'
+to = 'game/MISC/READMEP.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/READMES.TXT'
+size = 23085
+sha256 = '328dfbd992b61ce45f27851a25c97e8d0fe839e24658f93e685231b2bc404660'
+to = 'game/MISC/READMES.TXT'
+
+[[file]]
+media = 1
+from = 'MISC/STATS.BNI'
+size = 1386068
+sha256 = '9266a92fe236240329976656145e8b6fe3b431dcd58bfea855b6c46a7edc9486'
+to = 'game/MISC/STATS.BNI'
+
+[[file]]
+media = 1
+from = 'MISC/STATS.MTI'
+size = 89836
+sha256 = 'e4f6dd0526ea6a99abe8146496cb68ce9001f8bb63d90084b02a6d6d0e7af77f'
+to = 'game/MISC/STATS.MTI'
+
+[[file]]
+media = 1
+from = 'MISC/UINSTL_B.FTI'
+size = 143403
+sha256 = '995e2fb6befe0349e218c1fb47582d44b7bc3ad0501e0180117143c55e2d0a8f'
+to = 'game/MISC/UINSTL_B.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/UINSTL_E.FTI'
+size = 143403
+sha256 = '995e2fb6befe0349e218c1fb47582d44b7bc3ad0501e0180117143c55e2d0a8f'
+to = 'game/MISC/UINSTL_E.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/UINSTL_F.FTI'
+size = 143418
+sha256 = 'cbc7d3eb0053e0d4d148b8b90e376c994f32338d35da58bb1b58c6b588345c3e'
+to = 'game/MISC/UINSTL_F.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/UINSTL_I.FTI'
+size = 143430
+sha256 = '1e16f5d4a07ea4b65290bc4a851828ffc197afde42e9cd3206f42d95356e039f'
+to = 'game/MISC/UINSTL_I.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/UINSTL_P.FTI'
+size = 143418
+sha256 = 'a09e7a61bf47c0ece08ba9103a7e1bb28109a3b91de2bc9c6dae36f5bf1e3148'
+to = 'game/MISC/UINSTL_P.FTI'
+
+[[file]]
+media = 1
+from = 'MISC/UINSTL_S.FTI'
+size = 143436
+sha256 = '3895778839c8d7e41fbb7351090693e4e803c79218ccb32f4aaa0bad7f80c255'
+to = 'game/MISC/UINSTL_S.FTI'
+
+[[file]]
+media = 1
+from = 'PERF_DOS.EXE'
+size = 380643
+sha256 = 'd0eed1803be53bcc7a3f2dfde4fa8cf96c4d7f72b97e0decfe09559c41aee158'
+to = 'game/PERF_DOS.EXE'
+
+[[file]]
+media = 1
+from = 'PERF_W95.EXE'
+size = 268800
+sha256 = '3da4c44c3fa9cd0ad0502b4edf02be3ce7a567d2fed82fd7fd66b91ab24b1b6b'
+to = 'game/PERF_W95.EXE'
+
+[[file]]
+media = 1
+from = 'README.ICO'
+size = 1078
+sha256 = '1ebd673d37993bdf72aa4116c6cb04601ceb06326f694ef25ee0c8d9bb51bd66'
+to = 'game/README.ICO'
+
+[[file]]
+media = 1
+from = 'REDNECK/INST2.EXE'
+size = 11758687
+sha256 = 'd690f60c2821d258b2777f4c84b52118e71bfd6d4bafad074e3b6eacf8911944'
+to = 'game/REDNECK/INST2.EXE'
+
+[[file]]
+media = 1
+from = 'REDNECK/INSTALL.BAT'
+size = 495
+sha256 = '4718705674b55fb6a0dc7d1f35bb37afb6680abbec8239543323691c0550ba4e'
+to = 'game/REDNECK/INSTALL.BAT'
+
+[[file]]
+media = 1
+from = 'STREAM/STREAM.BNI'
+size = 1507653
+sha256 = '1a38200c1aa86245084af6fe5c1202bd6825383a04e8b584f0eb8b346311e55f'
+to = 'game/STREAM/STREAM.BNI'
+
+[[file]]
+media = 1
+from = 'STREAM/STREAM.MTI'
+size = 674428
+sha256 = '8df05cc8510b971f0b6ff43d43125d3b2adfd3bac0659bd89f19cefe19788b6a'
+to = 'game/STREAM/STREAM.MTI'
+
+[[file]]
+media = 1
+from = 'TRAILER/DATA.DAT'
+size = 83782
+sha256 = 'e494d591a29c7087231d1d6074b848d2d2ff9e9bdb82995815fbf0ec0e9fe688'
+to = 'game/TRAILER/DATA.DAT'
+
+[[file]]
+media = 1
+from = 'TRAILER/HMIDET.386'
+size = 81990
+sha256 = '8d800cd95214f1cd6e98e14bc1ed9608f2da9e50d60614caa4628821ee4e44a1'
+to = 'game/TRAILER/HMIDET.386'
+
+[[file]]
+media = 1
+from = 'TRAILER/HMIDRV.386'
+size = 261425
+sha256 = 'f95ac0259cc1f0512f51ed9fcf97478c628bbaff58bbc2cba5873a352bad2209'
+to = 'game/TRAILER/HMIDRV.386'
+
+[[file]]
+media = 1
+from = 'TRAILER/SFADEMO.EXE'
+size = 537999
+sha256 = 'f558037c8d41456b66ad805b532ea8ed59cd65cb1035c8f8eb7c52be1932e36b'
+to = 'game/TRAILER/SFADEMO.EXE'
+
+[[file]]
+media = 1
+from = 'TRAILER/TRAILER.SFA'
+size = 19786542
+sha256 = 'f1e89b3c99e3272925e0c08a8308ab4a2b48134aa9a37f380759a2f90cbb0089'
+to = 'game/TRAILER/TRAILER.SFA'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL3/LEVEL3.CMI'
+size = 1669692
+sha256 = 'b1245a6552dfee76ddff0c741a52f430d0eede9ae8fc69aec1d741e9fb24d18a'
+to = 'game/TRAVERSE/LEVEL3/LEVEL3.CMI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL3/LEVEL3.DTI'
+size = 653600
+sha256 = '525c1cf9c13ffe78c19b167e78f9d824a4619adf30ce206b0bdba2b344809623'
+to = 'game/TRAVERSE/LEVEL3/LEVEL3.DTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL3/LEVEL3O.MTO'
+size = 8444796
+sha256 = '6f33536701f57a404f8b25aa5580502cd68389de9ae591b53b018f415f7193ff'
+to = 'game/TRAVERSE/LEVEL3/LEVEL3O.MTO'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL3/LEVEL3O.SNI'
+size = 3484332
+sha256 = '211ffa5d68a22c402a3157dc0d832f7cb67541af3bea3ebf3c15791d77792514'
+to = 'game/TRAVERSE/LEVEL3/LEVEL3O.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL3/LEVEL3S.MTI'
+size = 2069228
+sha256 = 'f5e77aae64ad9afe74962b5a93a85983eaa59f71fa4dbc1691fe0c5f74bb6694'
+to = 'game/TRAVERSE/LEVEL3/LEVEL3S.MTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL3/LEVEL3S.SNI'
+size = 172776
+sha256 = '5282bdd6d9766b32400dfe11b34a59f3232379dbd4fb61f085c74b35aa79f580'
+to = 'game/TRAVERSE/LEVEL3/LEVEL3S.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL4/LEVEL4.CMI'
+size = 963147
+sha256 = 'e24c8764d00c9e52ae539227c3da1593d390a0878b46e89d2e9e4691de75ac70'
+to = 'game/TRAVERSE/LEVEL4/LEVEL4.CMI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL4/LEVEL4.DTI'
+size = 652952
+sha256 = '241bad5483f1ac4aad5e9d1ccd1abad9064d1fdc29cd8f010213e6ad592e63ca'
+to = 'game/TRAVERSE/LEVEL4/LEVEL4.DTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL4/LEVEL4O.MTO'
+size = 5778527
+sha256 = 'a01cc60cb61fcd70dc1704a1f1f670777ccd554225cad8d22979cb936e597205'
+to = 'game/TRAVERSE/LEVEL4/LEVEL4O.MTO'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL4/LEVEL4O.SNI'
+size = 4384928
+sha256 = 'aaf9a6055448a059a0a244e16a8298689331c369e5fd95c312725fbe6afbfd79'
+to = 'game/TRAVERSE/LEVEL4/LEVEL4O.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL4/LEVEL4S.MTI'
+size = 2298412
+sha256 = 'b31292d50dfe98250bd3582bc7e50c02029fafc3db6ad9ae3f909e5a4372a5eb'
+to = 'game/TRAVERSE/LEVEL4/LEVEL4S.MTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL4/LEVEL4S.SNI'
+size = 787112
+sha256 = '14c0d1b84709a43c0062f0633ac7a15823d7838ce8d9de0f84069d8a85198696'
+to = 'game/TRAVERSE/LEVEL4/LEVEL4S.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL5/LEVEL5.CMI'
+size = 1522117
+sha256 = '37fa6c783a1f28a089d2244d72970c241d652745f50e28db33e03b65d46fd818'
+to = 'game/TRAVERSE/LEVEL5/LEVEL5.CMI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL5/LEVEL5.DTI'
+size = 659540
+sha256 = 'f6169dad75eda7b4d03fb2b7727c639a5a5744d3446547475a686ca6fc6670ce'
+to = 'game/TRAVERSE/LEVEL5/LEVEL5.DTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL5/LEVEL5O.MTO'
+size = 4703425
+sha256 = '9a651694485fef60cb2f9180d577718e28e927746479e6e45566df9b0a0437e4'
+to = 'game/TRAVERSE/LEVEL5/LEVEL5O.MTO'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL5/LEVEL5O.SNI'
+size = 2308900
+sha256 = '8d7ca59eb02a7af1d50208e7e66b1e82eb5281b34ee465c96868b8ad995e203e'
+to = 'game/TRAVERSE/LEVEL5/LEVEL5O.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL5/LEVEL5S.MTI'
+size = 2367152
+sha256 = '4cfb78fd229cf00eb04ec3d7e23f63aff21adae2ed368210cb8c6a26ee22ee0f'
+to = 'game/TRAVERSE/LEVEL5/LEVEL5S.MTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL5/LEVEL5S.SNI'
+size = 197696
+sha256 = '915bcd0d484dc70c40d59ea2a81c1207c74f813dc95ab497ff4e809397c7202f'
+to = 'game/TRAVERSE/LEVEL5/LEVEL5S.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL6/LEVEL6.CMI'
+size = 1306157
+sha256 = 'c9fcf62f405f16a6fcdee8df3f16f2b43a7cdcb9f95779e6ca15d801737b6da2'
+to = 'game/TRAVERSE/LEVEL6/LEVEL6.CMI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL6/LEVEL6.DTI'
+size = 656804
+sha256 = '83fc42549c6164ca32a02ab35757476fc5755dbba5dcb0ddbd22052372a3fe40'
+to = 'game/TRAVERSE/LEVEL6/LEVEL6.DTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL6/LEVEL6O.MTO'
+size = 8292708
+sha256 = '3b2377299b0019b958294568cde7a8da389f80b89d221ff9b4dbf7ad224db384'
+to = 'game/TRAVERSE/LEVEL6/LEVEL6O.MTO'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL6/LEVEL6O.SNI'
+size = 4238772
+sha256 = '64c5cf3743d371a4aa48dda6b890ef555ef141f402db3a416e42ecd9067c25e3'
+to = 'game/TRAVERSE/LEVEL6/LEVEL6O.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL6/LEVEL6S.MTI'
+size = 1726256
+sha256 = '4c5d35fccbbb7cb40e56cfd01e87f7597dd0dc5cd2057697f2d4894db4a60cdc'
+to = 'game/TRAVERSE/LEVEL6/LEVEL6S.MTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL6/LEVEL6S.SNI'
+size = 364860
+sha256 = 'ad706c91617a0bb65e24388322432138c197dfefe857e0d5c598e22ea5fb24bf'
+to = 'game/TRAVERSE/LEVEL6/LEVEL6S.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL7/LEVEL7.CMI'
+size = 1079557
+sha256 = '39c92b9e8108d878e345114043c8cb8b80c42d60bca6126de01007294720350c'
+to = 'game/TRAVERSE/LEVEL7/LEVEL7.CMI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL7/LEVEL7.DTI'
+size = 653564
+sha256 = 'dda044f110e28e71a5c7747239a0e76da064e68cbf00752dc3a1bf53fd69910a'
+to = 'game/TRAVERSE/LEVEL7/LEVEL7.DTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL7/LEVEL7O.MTO'
+size = 8050956
+sha256 = '433eeb628cee63469ad47dec07a2c3b1c0ec07b7ddacf701d251501f53f41520'
+to = 'game/TRAVERSE/LEVEL7/LEVEL7O.MTO'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL7/LEVEL7O.SNI'
+size = 4059388
+sha256 = '72a45fd2110e63d996ee63bd4e2bf7edbb35fb67d5ace85ac75a5fc6ea821e1e'
+to = 'game/TRAVERSE/LEVEL7/LEVEL7O.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL7/LEVEL7S.MTI'
+size = 2013992
+sha256 = '749b4d94339a4fa5c6ed4537e2c6c993fc20d50b4d4e6949016944a2f94fb7a9'
+to = 'game/TRAVERSE/LEVEL7/LEVEL7S.MTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL7/LEVEL7S.SNI'
+size = 245700
+sha256 = 'de8ee75742736382552490adeb6a9651f4e48220e4719be43bc4ee4d850a2470'
+to = 'game/TRAVERSE/LEVEL7/LEVEL7S.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL8/LEVEL8.CMI'
+size = 1783287
+sha256 = '3f07d60a9ccf311367bacc367530af828dd227502283a44a266400b8e85d3aa6'
+to = 'game/TRAVERSE/LEVEL8/LEVEL8.CMI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL8/LEVEL8.DTI'
+size = 655256
+sha256 = '0f594e29df4407dff95d7371ceb7200ed5a93c7f00d53a835dec53b9e8d144c4'
+to = 'game/TRAVERSE/LEVEL8/LEVEL8.DTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL8/LEVEL8O.MTO'
+size = 10291259
+sha256 = '035d9053e089bbbb7494ab333c7e72fed83df7af2cc5596a7cf0000964db6d9f'
+to = 'game/TRAVERSE/LEVEL8/LEVEL8O.MTO'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL8/LEVEL8O.SNI'
+size = 4988896
+sha256 = 'e74c72d3fb2abb4e9dc49345074cdd4fb8738b7386cb29d4bd3201f84cc1e198'
+to = 'game/TRAVERSE/LEVEL8/LEVEL8O.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL8/LEVEL8Q.MTI'
+size = 1766850
+sha256 = 'd39c6d1142d724acd2c084764b5fa2c3ee9523eba1b99da9b633f75564e72909'
+to = 'game/TRAVERSE/LEVEL8/LEVEL8Q.MTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL8/LEVEL8S.MTI'
+size = 1839040
+sha256 = '5498cf737bfbc330f2df27987d21abb9475779ab8ec550595bb6fad3ce5c823f'
+to = 'game/TRAVERSE/LEVEL8/LEVEL8S.MTI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/LEVEL8/LEVEL8S.SNI'
+size = 99584
+sha256 = '462497a7c4240730a3b113ef722c235fed9e3b289897370785d8ad9bb30ceb8c'
+to = 'game/TRAVERSE/LEVEL8/LEVEL8S.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/TRAVERSE.SNI'
+size = 732952
+sha256 = '5f88a373e904674e84c85be37af9be49177a455cc0b9e2eef12f00f5cae18d1f'
+to = 'game/TRAVERSE/TRAVERSE.SNI'
+
+[[file]]
+media = 1
+from = 'TRAVERSE/TRAVSPRT.BNI'
+size = 2333436
+sha256 = '8b767d6b0ae7c94ee1af366fd29d52e2a9f0bdb242f1567e4e73ca22fe6eebe8'
+to = 'game/TRAVERSE/TRAVSPRT.BNI'
+
+[[file]]
+media = 1
+from = 'UINSTALL.EXE'
+size = 176171
+sha256 = 'a471a75502f213f644c9bfbec53c0ce0340c5f1971fca410b65b834b6d2c3ec3'
+to = 'game/UINSTALL.EXE'
+
+[[file]]
+media = 1
+from = 'UNINST.ICO'
+size = 1078
+sha256 = '1ebd673d37993bdf72aa4116c6cb04601ceb06326f694ef25ee0c8d9bb51bd66'
+to = 'game/UNINST.ICO'
+
+[[file]]
+media = 1
+from = 'MISC/FONTE.FTI'
+size = 159954
+sha256 = 'd5619e4dced57997d8c168159fa44cacb5aee93ff6e8b182705dcbd15f1b0115'
+to = 'game/MISC/MDKFONT.FTI'
+
+[meta]
+disc = true
+title = 'MDK'
+start = 'game/mdk95.exe'
