@@ -1509,6 +1509,11 @@ STD int MessageBoxA(void *hwnd, const char *text, const char *caption, unsigned 
 			dos_exit(7);
 		return 1;
 	}
+	{	/* console text would corrupt the graphics screen; trace runs redirect stdout */
+		unsigned vw, vh, vp;
+		if (!trace_on && vbe_status(&vw, &vh, &vp) == 0)
+			return 1;
+	}
 	trace_flush();
 	if (!text) text = "";
 	if (!caption) caption = "";
