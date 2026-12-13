@@ -1,0 +1,3 @@
+LIBRARY DINPUT.dll
+EXPORTS
+DirectInputCreateA@16

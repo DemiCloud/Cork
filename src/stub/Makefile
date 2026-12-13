@@ -35,6 +35,7 @@ test: $(OUT)/DPMI.COM
 	$(MAKE) -C ../tests/adv32
 	$(MAKE) -C ../tests/crash
 	$(MAKE) -C ../tests/bss
+	$(MAKE) -C ../tests/dinput
 	rm -rf $(OUT)/c $(OUT)/t && mkdir -p $(OUT)/t
 	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(HELLO) $(OUT)/t/
 	cd ../tests/dll/build && cp GLIB.DLL GLIB2.DLL GLIB3.DLL GDYN.DLL GEXE.DLL DLLTEST.EXE ../../../stub/$(OUT)/t/
@@ -48,6 +49,7 @@ test: $(OUT)/DPMI.COM
 	cp ../tests/adv32/CORK.REG $(OUT)/t/
 	cp ../tests/crash/build/CRASH.EXE ../tests/crash/build/GUARD.EXE $(OUT)/t/
 	cp ../tests/bss/build/BSSTEST.EXE $(OUT)/t/
+	cp ../tests/dinput/build/DITEST.EXE $(OUT)/t/
 	mv $(OUT)/t/HELLO.EXE $(OUT)/t/GREET.EXE
 	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\nDPMI.COM $(PROG) > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
 	$(PROBE) $(OUT)/t $(OUT)/probe $(FRAMES) > /dev/null
