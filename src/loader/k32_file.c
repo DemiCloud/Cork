@@ -249,6 +249,30 @@ STD void *CreateFileA(const char *name, unsigned long access, unsigned long shar
 /* A read costs time on a real machine; see timeGetTime (winmm.c). */
 volatile unsigned k32_io_pending;
 
+/* Read-ahead for tiny sequential reads (a DOS call per byte is very slow).
+ * One handle at a time; the DOS file pointer runs ahead of the logical one
+ * by the unread bytes, so every other operation first calls k32_rc_sync. */
+#define RC_SIZE 4096u
+#define RC_SMALL 512u
+static struct { int h; unsigned pos, len; unsigned char buf[RC_SIZE]; } rc = { -1 };
+
+void k32_rc_sync(void)
+{
+	struct dosregs r;
+	unsigned left;
+	if (rc.h < 0)
+		return;
+	left = rc.len - rc.pos;
+	if (left) {
+		r.ax = 0x4201;
+		r.bx = (unsigned)rc.h;
+		r.cx = 0xffffu;
+		r.dx = (unsigned)(0u - left) & 0xffffu;
+		dos_call(&r);
+	}
+	rc.h = -1;
+}
+
 STD int ReadFile(void *h, void *buf, unsigned long n, unsigned long *got, void *ovl)
 {
 	struct dosregs r;
@@ -258,6 +282,38 @@ STD int ReadFile(void *h, void *buf, unsigned long n, unsigned long *got, void *
 	k32_io_pending = 1;
 	if (got)
 		*got = 0;
+	if ((int)h >= 5 && n < RC_SMALL) {
+		while (total < n) {
+			unsigned long c;
+			if (rc.h == (int)h && rc.pos < rc.len) {
+				c = rc.len - rc.pos;
+				if (c > n - total)
+					c = n - total;
+				memcpy((char *)buf + total, rc.buf + rc.pos, c);
+				rc.pos += (unsigned)c;
+				total += c;
+				continue;
+			}
+			k32_rc_sync();
+			r.ax = 0x3f00;
+			r.bx = (unsigned)(int)h;
+			r.cx = RC_SIZE;
+			r.dx = (unsigned)rc.buf;
+			e = dos_call(&r);
+			if (e) {
+				if (got)
+					*got = total;
+				return failed(e);
+			}
+			if (!r.ax)
+				break;
+			rc.h = (int)h; rc.pos = 0; rc.len = r.ax;
+		}
+		if (got)
+			*got = total;
+		return 1;
+	}
+	k32_rc_sync();
 	while (total < n) {
 		unsigned long c = n - total;
 		if (c > CHUNK)
@@ -291,6 +347,7 @@ STD int CloseHandle(void *h)
 		return 1;
 	if ((int)h < 0)
 		return failed(ERR_INVALID_HANDLE);
+	k32_rc_sync();
 	r.ax = 0x3e00;
 	r.bx = (unsigned)(int)h;
 	r.cx = r.dx = 0;
@@ -306,6 +363,7 @@ STD unsigned long SetFilePointer(void *h, long lo, long *hi, unsigned long metho
 		failed((int)h < 0 ? ERR_INVALID_HANDLE : ERR_INVALID_PARAMETER);
 		return 0xFFFFFFFFul;
 	}
+	k32_rc_sync();
 	if (hi && *hi != ((method != 0 && lo < 0) ? -1L : 0L)) {
 		failed(ERR_INVALID_PARAMETER);
 		return 0xFFFFFFFFul;
@@ -330,6 +388,7 @@ STD int SetEndOfFile(void *h)
 	struct dosregs r;
 	char dummy;
 	int e;
+	k32_rc_sync();
 	r.ax = 0x4000;
 	r.bx = (unsigned)(int)h;
 	r.cx = 0;

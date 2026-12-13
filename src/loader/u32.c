@@ -1016,7 +1016,7 @@ STD void *BeginPaint(void *hwnd, unsigned *ps)
 		return 0;
 	client_origin(w, &o, &cw, &ch);
 	memset(ps, 0, 64);
-	ps[0] = (unsigned)gdi_get_screen_dc();	/* one screen surface */
+	ps[0] = (unsigned)gdi_window_dc(o.x, o.y);	/* screen surface, client origin */
 	ps[1] = 1;
 	ps[4] = cw; ps[5] = ch;		/* rcPaint = client rect */
 	w->invalid = 0;
@@ -1026,7 +1026,8 @@ STD void *BeginPaint(void *hwnd, unsigned *ps)
 STD int EndPaint(void *hwnd, const unsigned *ps)
 {
 	struct wnd *w = W(hwnd);
-	(void)ps;
+	if (ps)
+		gdi_release_dc((void *)ps[0]);
 	if (w)
 		w->invalid = 0;
 	return 1;
@@ -1034,13 +1035,19 @@ STD int EndPaint(void *hwnd, const unsigned *ps)
 
 STD void *GetDC(void *hwnd)
 {
-	(void)hwnd;
-	return gdi_get_screen_dc();	/* every window draws on the screen surface */
+	struct wnd *w = W(hwnd);
+	struct point o;
+	long cw, ch;
+	if (!w)
+		return gdi_get_screen_dc();	/* desktop / whole screen */
+	client_origin(w, &o, &cw, &ch);
+	return gdi_window_dc(o.x, o.y);	/* screen surface, client origin */
 }
 
 STD int ReleaseDC(void *hwnd, void *hdc)
 {
-	(void)hwnd; (void)hdc;
+	(void)hwnd;
+	gdi_release_dc(hdc);
 	return 1;
 }
 

@@ -217,6 +217,27 @@ extern unsigned GetPrivateProfileIntA(const char *, const char *, int, const cha
 extern unsigned long SearchPathA(const char *, const char *, const char *, unsigned long, char *,
 				 char **) STD;
 
+extern unsigned long GetFullPathNameA(const char *, unsigned long, char *, char **) STD;
+extern unsigned long GetModuleFileNameA(void *, char *, unsigned long) STD;
+
+static STD unsigned long w_GetFullPathNameA(const char *n, unsigned long sz, char *buf, char **fp)
+{
+	unsigned long v = GetFullPathNameA(n, sz, buf, fp);
+	dbegin("GetFullPathNameA"); dstr(n);
+	dos_puts(" -> "); if (v && v < sz) dstr(buf); else dos_puts("-");
+	dend((unsigned)v);
+	return v;
+}
+
+static STD unsigned long w_GetModuleFileNameA(void *m, char *buf, unsigned long sz)
+{
+	unsigned long v = GetModuleFileNameA(m, buf, sz);
+	dbegin("GetModuleFileNameA"); dhex((unsigned)m);
+	dos_puts(" -> "); if (v && sz) dstr(buf); else dos_puts("-");
+	dend((unsigned)v);
+	return v;
+}
+
 static STD unsigned w_GetDriveTypeA(const char *r)
 {
 	unsigned v = GetDriveTypeA(r);
@@ -359,6 +380,7 @@ static STD void *w_CreateWindowExA(unsigned ex, const char *cls, const char *tit
 	dos_puts(" "); if ((unsigned)title > 0xFFFF) dstr(title); else dos_puts("-");
 	dos_puts(" style="); dhex(st);
 	dos_puts(" "); put_dec((unsigned)w); dos_puts("x"); put_dec((unsigned)h);
+	dos_puts(" at "); dhex((unsigned)x); dos_puts(","); dhex((unsigned)y);
 	dend((unsigned)v);
 	return v;
 }
@@ -519,6 +541,8 @@ static const struct { const char *name; void *fn; } wrappers[] = {
 	{ "GetPrivateProfileStringA", (void *)w_GetPrivateProfileStringA },
 	{ "GetPrivateProfileIntA", (void *)w_GetPrivateProfileIntA },
 	{ "SearchPathA", (void *)w_SearchPathA },
+	{ "GetFullPathNameA", (void *)w_GetFullPathNameA },
+	{ "GetModuleFileNameA", (void *)w_GetModuleFileNameA },
 	/* RegOpenKeyExA / RegQueryValueExA: not built in yet; add wrappers with them */
 };
 

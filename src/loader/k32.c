@@ -24,6 +24,7 @@ int WriteFile(void *h, const void *buf, unsigned long n,
 	unsigned long total = 0;
 	int err;
 	(void)ovl;
+	k32_rc_sync();
 	/* chunked: INT 21h goes through the DPMI host's transfer buffer */
 	while (total < n) {
 		unsigned long c = n - total;

@@ -63,6 +63,7 @@ struct dc {
 	unsigned textcolor, bkcolor;	/* COLORREF */
 	int bkmode, textalign, curx, cury;
 	int rop2, hasclip, nsaved;	/* rop2 0 = default R2_COPYPEN */
+	int win, ox, oy;		/* window DC: client origin on the screen surface */
 	struct rect clip;
 	struct dcstate saved[8];
 };
@@ -159,6 +160,31 @@ struct gdi_rgbquad *gdi_screen_palette(void)
 {
 	init_once();
 	return scr_pal;
+}
+
+/* A DC for a window whose client area starts at (ox, oy) on the screen. */
+void *gdi_window_dc(int ox, int oy)
+{
+	struct dc *d;
+	if (!ox && !oy)
+		return gdi_get_screen_dc();
+	d = HeapAlloc(0, 8, sizeof *d);
+	if (!d)
+		return gdi_get_screen_dc();
+	gdi_get_screen_dc();
+	*d = screen_dc;
+	d->o.stock = 0;
+	d->win = 1; d->ox = ox; d->oy = oy;
+	return d;
+}
+
+void gdi_release_dc(void *hdc)
+{
+	struct dc *d = hdc;
+	if ((unsigned)hdc >= 0x1000 && d->o.type == OT_DC && d != &screen_dc && d->win) {
+		d->o.type = 0;
+		HeapFree(0, 0, d);
+	}
 }
 
 void *gdi_get_screen_dc(void)
@@ -485,6 +511,8 @@ STD void *SelectPalette(void *hdc, void *hpal, int bkg)
 	return prev;
 }
 
+static int first_realize = 1;
+
 STD unsigned RealizePalette(void *hdc)
 {
 	struct dc *d = DCOF(hdc);
@@ -497,6 +525,21 @@ STD unsigned RealizePalette(void *hdc)
 	for (i = 0; i < d->pal->n; i++) {
 		scr_pal[i] = d->pal->e[i];
 		scr_pal[i].flags = 0;
+	}
+	if (first_realize) {
+		/* The untouched desktop is index 0. Windows keeps a black static colour
+		 * there, so if this palette's entry 0 is not black, move the desktop to
+		 * its blackest entry. */
+		unsigned best = 0, bl = 0x7FFFFFFF, v;
+		first_realize = 0;
+		for (i = 0; i < 256; i++) {
+			v = scr_pal[i].r + scr_pal[i].g + scr_pal[i].b;
+			if (v < bl) { bl = v; best = i; }
+		}
+		if (best && scr_bits && bl < (unsigned)(scr_pal[0].r + scr_pal[0].g + scr_pal[0].b))
+			for (i = 0; i < (unsigned)SCR_W * SCR_H; i++)
+				if (!scr_bits[i])
+					scr_bits[i] = (unsigned char)best;
 	}
 	vbe_palette();
 	return d->pal->n;
@@ -598,8 +641,11 @@ static int bitblt(void *hdd, int dx, int dy, int w, int h, void *hds, int sx, in
 
 STD int BitBlt(void *hdd, int dx, int dy, int w, int h, void *hds, int sx, int sy, unsigned rop)
 {
-	int ok = bitblt(hdd, dx, dy, w, h, hds, sx, sy, rop);
-	struct dc *dd = DCOF(hdd);
+	struct dc *dd = DCOF(hdd), *sd0 = hds ? DCOF(hds) : 0;
+	int ok;
+	if (dd) { dx += dd->ox; dy += dd->oy; }
+	if (sd0) { sx += sd0->ox; sy += sd0->oy; }
+	ok = bitblt(hdd, dx, dy, w, h, hds, sx, sy, rop);
 	if (ok && dd && dd->bmp == &screen_bmp)
 		vbe_present(dx, dy, w, h);
 	return ok;
@@ -670,8 +716,10 @@ STD int SetDIBitsToDevice(void *hdc, int dx, int dy, unsigned w, unsigned h, int
 			  unsigned start, unsigned nscan, const void *bits,
 			  const struct bmih *bi, unsigned usage)
 {
-	int n = setdibits(hdc, dx, dy, w, h, sx, sy, start, nscan, bits, bi, usage);
 	struct dc *d = DCOF(hdc);
+	int n;
+	if (d) { dx += d->ox; dy += d->oy; }
+	n = setdibits(hdc, dx, dy, w, h, sx, sy, start, nscan, bits, bi, usage);
 	if (n > 0 && d && d->bmp == &screen_bmp)
 		vbe_present(dx, dy, (int)w, (int)h);
 	return n;
@@ -1276,6 +1324,7 @@ void gdi_fill_dc(void *hdc, long l, long t, long r, long b, unsigned rgb)
 	struct dc *d = DCOF(hdc);
 	if (!d || !d->bmp)
 		return;
+	l += d->ox; r += d->ox; t += d->oy; b += d->oy;
 	if (d->bmp == &screen_bmp)
 		gdi_screen_buffer(0, 0);
 	fill_rect(d->bmp, (int)l, (int)t, (int)r, (int)b, rgb_raw(d->bmp, rgb));
@@ -1315,6 +1364,7 @@ STD int Rectangle(void *hdc, int l, int t, int r, int b)
 	int tmp;
 	if (!d || !d->bmp)
 		return 0;
+	l += d->ox; r += d->ox; t += d->oy; b += d->oy;
 	if (d->bmp == &screen_bmp)
 		gdi_screen_buffer(0, 0);
 	if (l > r) { tmp = l; l = r; r = tmp; }
@@ -1535,6 +1585,14 @@ STD int ExtTextOutA(void *hdc, int x, int y, unsigned opt, const struct rect *rc
 	if (!d || !d->bmp)
 		return 0;
 	db = d->bmp;
+	x += d->ox; y += d->oy;
+	if (rc) {
+		/* rc is const: shift a local copy */
+		static struct rect lrc;
+		lrc.l = rc->l + d->ox; lrc.r = rc->r + d->ox;
+		lrc.t = rc->t + d->oy; lrc.b = rc->b + d->oy;
+		rc = &lrc;
+	}
 	if (db == &screen_bmp)
 		gdi_screen_buffer(0, 0);
 	font_cell(d, &fh, &fw);
@@ -1904,8 +1962,9 @@ STD int LineTo(void *hdc, int x, int y)
 	int x0, y0, dx, dy, sx, sy, err, e2, minx, miny, maxx, maxy;
 	if (!d || !d->bmp)
 		return 0;
-	x0 = d->curx; y0 = d->cury;
+	x0 = d->curx + d->ox; y0 = d->cury + d->oy;
 	d->curx = x; d->cury = y;
+	x += d->ox; y += d->oy;
 	if (!pen_rgb(d, &prgb))
 		return 1;
 	if (d->bmp == &screen_bmp)
@@ -1939,6 +1998,7 @@ STD int Ellipse(void *hdc, int l, int t, int r, int b)
 	long a2, b2;
 	if (!d || !d->bmp)
 		return 0;
+	l += d->ox; r += d->ox; t += d->oy; b += d->oy;
 	if (d->bmp == &screen_bmp)
 		gdi_screen_buffer(0, 0);
 	if (l > r) { tmp = l; l = r; r = tmp; }

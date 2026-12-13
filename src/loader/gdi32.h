@@ -11,6 +11,8 @@ unsigned char *gdi_screen_buffer(unsigned *w, unsigned *h);
 struct gdi_rgbquad *gdi_screen_palette(void);
 /* The DC representing the whole screen (never freed). */
 void *gdi_get_screen_dc(void);
+void *gdi_window_dc(int ox, int oy);
+void gdi_release_dc(void *hdc);
 
 /* Solid colour of a brush handle (0 if NULL_BRUSH/unknown). */
 int gdi_brush_rgb(void *h, unsigned *rgb);
