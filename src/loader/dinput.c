@@ -99,6 +99,17 @@ static HR d_state(struct dev *t, unsigned n, void *buf)
 	}
 	for (i = 0; i < 3 && 12 + i < n; i++)
 		p[12 + i] = (input_mbtn >> i) & 1 ? 0x80 : 0;
+	if (trace_on && n >= 15) {
+		static unsigned char lb[3];
+		long *d = buf;
+		if (d[0] || d[1] || lb[0] != p[12] || lb[1] != p[13] || lb[2] != p[14]) {
+			dos_puts("  DIMOUSE dx="); put_hex((unsigned)d[0]);
+			dos_puts(" dy="); put_hex((unsigned)d[1]);
+			dos_puts(" b="); put_hex(p[12] | p[13] << 8 | p[14] << 16);
+			dos_puts("\n");
+		}
+		lb[0] = p[12]; lb[1] = p[13]; lb[2] = p[14];
+	}
 	return DI_OK;
 }
 static HR d_data(struct dev *t, unsigned sz, void *buf, unsigned *n, unsigned fl)
