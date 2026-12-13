@@ -5,6 +5,9 @@
  * Buffered data is always empty. All methods are stdcall. */
 #include "k32.h"
 #include "input.h"
+#include "trace.h"
+#include "dos.h"
+#include "util.h"
 
 #define STD __attribute__((stdcall))
 typedef long HR;
@@ -77,6 +80,15 @@ static HR d_state(struct dev *t, unsigned n, void *buf)
 	if (!buf) return E_INVALIDARG_;
 	if (t->kind == 1) {
 		for (i = 0; i < n; i++) p[i] = i < 256 ? input_dik[i] : 0;
+		if (trace_on) {
+			static unsigned char last[256];
+			for (i = 0; i < 256 && i < n; i++)
+				if (last[i] != p[i]) {
+					last[i] = p[i];
+					dos_puts("  DIK "); put_hex(i);
+					dos_puts(p[i] ? " down\n" : " up\n");
+				}
+		}
 		return DI_OK;
 	}
 	for (i = 0; i < n; i++) p[i] = 0;

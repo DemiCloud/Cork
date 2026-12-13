@@ -381,6 +381,10 @@ static void mouse_poll(void)
 	y = (long)(dx & 0xffff);
 	if (x > 639) x = 639;
 	if (y > 479) y = 479;
+	if (trace_on && (x != mouse_x || y != mouse_y || b != mouse_btn)) {
+		dos_puts("  MOUSE "); put_hex(x); dos_puts(" "); put_hex(y);
+		dos_puts(" "); put_hex(b); dos_puts("\n");
+	}
 	if (x == mouse_x && y == mouse_y && b == mouse_btn)
 		return;
 	u32_set_cursor(x, y);
