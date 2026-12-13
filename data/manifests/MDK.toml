@@ -909,3 +909,6 @@ to = 'game/MISC/MDKFONT.FTI'
 disc = true
 title = 'MDK'
 start = 'game/mdk95.exe'
+
+[[dir]]
+to = "game/SCRATCH"
