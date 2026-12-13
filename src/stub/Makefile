@@ -6,6 +6,7 @@ PROBE  := $(ROOT)/tests/probe/run.sh
 HDPMI  := $(ROOT)/third_party/hx/HDPMI32.EXE
 EXPECT := C OK
 PROG   ?= greet.exe
+RUNCMD ?= DPMI.COM $(PROG)
 FRAMES ?= 1500
 LOADER := ../loader/build/LOADER.BIN
 HELLO  := ../tests/hello/build/HELLO.EXE
@@ -36,6 +37,7 @@ test: $(OUT)/DPMI.COM
 	$(MAKE) -C ../tests/crash
 	$(MAKE) -C ../tests/bss
 	$(MAKE) -C ../tests/dinput
+	$(MAKE) -C ../tests/args
 	rm -rf $(OUT)/c $(OUT)/t && mkdir -p $(OUT)/t
 	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(HELLO) $(OUT)/t/
 	cd ../tests/dll/build && cp GLIB.DLL GLIB2.DLL GLIB3.DLL GDYN.DLL GEXE.DLL DLLTEST.EXE ../../../stub/$(OUT)/t/
@@ -50,8 +52,10 @@ test: $(OUT)/DPMI.COM
 	cp ../tests/crash/build/CRASH.EXE ../tests/crash/build/GUARD.EXE $(OUT)/t/
 	cp ../tests/bss/build/BSSTEST.EXE $(OUT)/t/
 	cp ../tests/dinput/build/DITEST.EXE $(OUT)/t/
+	cp ../tests/args/build/ARGTEST.EXE $(OUT)/t/
+	cp $(OUT)/DPMI.COM $(OUT)/t/START.COM
 	mv $(OUT)/t/HELLO.EXE $(OUT)/t/GREET.EXE
-	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\nDPMI.COM $(PROG) > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
+	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\n$(RUNCMD) > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT
 	$(PROBE) $(OUT)/t $(OUT)/probe $(FRAMES) > /dev/null
 	@echo "--- C:\\OUT.TXT"; cat $(OUT)/probe/c/OUT.TXT 2>/dev/null || echo "(missing)"
 	@grep -q "$(EXPECT)" $(OUT)/probe/c/OUT.TXT

@@ -10,6 +10,7 @@ test:
 	$(MAKE) -C src/stub test
 	$(MAKE) -C src/stub test PROG=BSSTEST.EXE EXPECT="BSS OK"
 	$(MAKE) -C src/stub test PROG=DITEST.EXE EXPECT="DI OK"
+	$(MAKE) -C src/stub test RUNCMD="START.COM /W ARGTEST.EXE one two" EXPECT="ARGS OK"
 
 clean:
 	$(MAKE) -C src/stub clean
