@@ -248,6 +248,10 @@ sha256 = "..."                  # at least one of sha1, sha256, crc32;
 to = "game/game.exe"
 target = "gamedir"              # or "root"; optional
 
+[[dir]]                         # an output directory with no file in it
+component = "main"              # optional
+to = "game/SCRATCH"
+
 [[skip]]                        # redistributables Cork replaces
 name = "mfc42.dll"
 sha1 = "..."                    # optional: skip only this exact file
@@ -284,6 +288,13 @@ start = "game/game.exe"         # path in the output tree
 
 - **Components** model Typical/Compact/Custom and language choices. The
   default selection is declared; others are chosen by name.
+- **`[[dir]]`** names an output directory to create even when no file
+  lands in it (a scratch or save directory the installer made). `to` is a
+  valid path (no placeholders) and `component` is optional. Directories
+  that hold files exist anyway. A `dir` may not equal, or lie inside, a
+  written file, and two `dir` entries may not collide after case folding.
+  Directories are not part of `[output] hash`. A replayer reports them
+  (cork-install: `Result.Dirs`); the consumer creates them.
 - **Operations**, not snapshots. Files: copy only (no delete, rename or
   attributes; use `cleanup` for temporary files). Registry: set only (no
   deletes in v1); types `string`, `dword` (integer 0 to 0xFFFFFFFF), `binary` (a string of
