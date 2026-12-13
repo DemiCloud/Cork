@@ -418,8 +418,9 @@ Recoil, Descent 3. MDK and Yoda Stories ship only `SETUP.INS` +
 spanning, same set ID), so the cab extractor takes a glob in `archive`
 (`Setup?.cab`, matched ASCII case-insensitively) and merges them; a name
 in two cabinets is an error. Measured byte-identical to cabextract on
-all 72 files. Folders that continue across cabinets stay unsupported
-(no demand seen). Inno: no
+all 72 files. Folders that continue across cabinets (including a data block
+split between two) are decoded as one stream when every cabinet of the
+chain is in the glob. Synthetic tests only. Inno: no
 demand seen. Own installers: Diablo, Neverhood, Betrayal in Antara,
 Space Hulk VotBA.
 
