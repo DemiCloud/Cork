@@ -43,6 +43,26 @@ static unsigned hot_count(const char *name)
 	return ++hot_cnt[i];
 }
 
+/* Marker file: optional decimal seconds for the watchdog (default 60, 0 off). */
+static int marker(unsigned *secs)
+{
+	char b[12];
+	int h = dos_open("CORK.TRC"), n, i;
+	unsigned v = 0;
+	*secs = 60;
+	if (h < 0)
+		h = dos_open("C:\\CORK.TRC");	/* shell batches change drive */
+	if (h < 0)
+		return 0;
+	n = dos_read(h, b, sizeof b);
+	dos_close(h);
+	for (i = 0; i < n && b[i] >= '0' && b[i] <= '9'; i++)
+		v = v * 10 + (unsigned)(b[i] - '0');
+	if (i > 0)
+		*secs = v;
+	return 1;
+}
+
 void trace_init(void)
 {
 #ifdef CORK_TRACE
@@ -50,14 +70,12 @@ void trace_init(void)
 	prof_on = 1;
 	wd_limit = 60 * 1024;
 #else
-	int h = dos_open("CORK.TRC");
-	if (h < 0)
-		h = dos_open("C:\\CORK.TRC");	/* shell batches change drive */
-	if (h >= 0) {
-		dos_close(h);
+	unsigned secs;
+	int h;
+	if (marker(&secs)) {
 		trace_on = 1;
 		prof_on = 1;
-	wd_limit = 60 * 1024;
+		wd_limit = secs * 1024;
 	}
 	h = dos_open("CORK.WDG");
 	if (h < 0)

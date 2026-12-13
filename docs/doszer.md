@@ -149,6 +149,8 @@ Test: `make -C src/loader test PROG=GUARD.EXE EXPECT=overwritten`.
   key names untouched); no hand-written `[[layout.rewrite]]` is needed.
 - No `CORK.*` marker files belong in a shipped game. They are debugging
   switches (`CORK.E9`, `CORK.TRC`, `CORK.WDG`, `CORK.NUL`, `CORK.HST`).
+  `CORK.TRC` may hold decimal seconds for the trace-mode watchdog
+  (default 60, `0` disables it).
 - Memory size and CPU come from Cork's `RUNTIME.TOML [machine]` (256 MB,
   `generic_pentium`), merged into the game's `DOS.YML` at build time. Rebuild
   game dosz files after changing them.
