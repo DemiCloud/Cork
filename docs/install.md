@@ -294,7 +294,9 @@ start = "game/game.exe"         # path in the output tree
   that hold files exist anyway. A `dir` may not equal, or lie inside, a
   written file, and two `dir` entries may not collide after case folding.
   Directories are not part of `[output] hash`. A replayer reports them
-  (cork-install: `Result.Dirs`); the consumer creates them.
+  (cork-install: `Result.Dirs`); the consumer creates them. doszer writes
+  them to `CORK.DIR` (an archive keeps no empty directory), and its
+  `WINDOWS.BAT` makes each with `MKDIR` before the game starts.
 - **Operations**, not snapshots. Files: copy only (no delete, rename or
   attributes; use `cleanup` for temporary files). Registry: set only (no
   deletes in v1); types `string`, `dword` (integer 0 to 0xFFFFFFFF), `binary` (a string of
