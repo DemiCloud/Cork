@@ -17,5 +17,9 @@ extern unsigned char input_keys[256];
 extern unsigned char input_dik[256];
 extern long input_mdx, input_mdy;
 extern unsigned input_mbtn;
+/* Buffered keyboard events (DIK offset, 0x80 down / 0 up), queued once
+ * input_kq_on is set; pop returns 0 when empty. */
+extern int input_kq_on;
+int input_kq_pop(unsigned *ofs, unsigned *data, int peek);
 
 #endif

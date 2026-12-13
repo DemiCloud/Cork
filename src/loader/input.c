@@ -235,9 +235,36 @@ unsigned char input_dik[256];
 long input_mdx, input_mdy;
 unsigned input_mbtn;
 
+#define KQ_N 64
+static struct { unsigned char ofs, data; } kq[KQ_N];
+static unsigned kq_head, kq_n;
+int input_kq_on;
+
+int input_kq_pop(unsigned *ofs, unsigned *data, int peek)
+{
+	if (!kq_n)
+		return 0;
+	*ofs = kq[kq_head].ofs;
+	*data = kq[kq_head].data;
+	if (!peek) {
+		kq_head = (kq_head + 1) % KQ_N;
+		kq_n--;
+	}
+	return 1;
+}
+
 static void key_event(unsigned sc, int ext, int release)
 {
 	input_dik[(sc | (ext ? 0x80 : 0)) & 0xff] = release ? 0 : 0x80;
+	if (input_kq_on) {
+		if (kq_n == KQ_N) {	/* full: drop the oldest */
+			kq_head = (kq_head + 1) % KQ_N;
+			kq_n--;
+		}
+		kq[(kq_head + kq_n) % KQ_N].ofs = (unsigned char)((sc | (ext ? 0x80 : 0)) & 0xff);
+		kq[(kq_head + kq_n) % KQ_N].data = release ? 0 : 0x80;
+		kq_n++;
+	}
 	unsigned vk, gvk, prev;
 	unsigned long lp;
 	int alt;

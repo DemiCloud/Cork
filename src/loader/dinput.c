@@ -46,6 +46,7 @@ static HR di_create(struct di *t, const unsigned char *g, struct dev **o, void *
 	devs[k - 1].vt = dev_vt;
 	devs[k - 1].kind = k;
 	devs[k - 1].refs++;
+	if (k == 1) input_kq_on = 1;
 	*o = &devs[k - 1];
 	return DI_OK;
 }
@@ -112,8 +113,29 @@ static HR d_state(struct dev *t, unsigned n, void *buf)
 	}
 	return DI_OK;
 }
+extern STD unsigned timeGetTime(void);
+/* Keyboard: pop queued key events as DIDEVICEOBJECTDATA (ofs, data,
+ * timestamp, sequence; sz 16 or 20). Mouse: always empty. */
 static HR d_data(struct dev *t, unsigned sz, void *buf, unsigned *n, unsigned fl)
-{ (void)t; (void)sz; (void)buf; (void)fl; if (n) *n = 0; return DI_OK; }
+{
+	static unsigned seq;
+	unsigned max, got = 0, ofs, data;
+	if (!n) return E_INVALIDARG_;
+	max = buf ? *n : 0;
+	if (t->kind == 1 && sz >= 16) {
+		unsigned char *p = buf;
+		unsigned now = timeGetTime();
+		while (got < max && input_kq_pop(&ofs, &data, (fl & 1) ? 1 : 0)) {
+			unsigned *d = (unsigned *)(p + (unsigned long)got * sz);
+			d[0] = ofs; d[1] = data; d[2] = now; d[3] = ++seq;
+			if (sz >= 20) d[4] = 0;
+			got++;
+			if (fl & 1) break;	/* peek: one event only (cannot advance) */
+		}
+	}
+	*n = got;
+	return DI_OK;
+}
 static HR d_setfmt(struct dev *t, const void *f) { (void)t; (void)f; return DI_OK; }
 static HR d_setev(struct dev *t, void *h) { (void)t; (void)h; return DI_OK; }
 static HR d_setcoop(struct dev *t, void *w, unsigned fl) { (void)t; (void)w; (void)fl; return DI_OK; }
