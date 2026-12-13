@@ -8,6 +8,7 @@ all dosz:
 
 test:
 	$(MAKE) -C src/stub test
+	$(MAKE) -C src/stub test PROG=BSSTEST.EXE EXPECT="BSS OK"
 
 clean:
 	$(MAKE) -C src/stub clean
