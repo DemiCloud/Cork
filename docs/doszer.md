@@ -150,7 +150,8 @@ Test: `make -C src/loader test PROG=GUARD.EXE EXPECT=overwritten`.
 - No `CORK.*` marker files belong in a shipped game. They are debugging
   switches (`CORK.E9`, `CORK.TRC`, `CORK.WDG`, `CORK.NUL`, `CORK.HST`).
   `CORK.TRC` may hold decimal seconds for the trace-mode watchdog
-  (default 60, `0` disables it).
+  (default 60, `0` disables it). Repeated trace lines (import calls, DirectDraw
+  events) are thinned: the first 100 of each print, then one `#N` count per 200000.
 - Memory size and CPU come from Cork's `RUNTIME.TOML [machine]` (256 MB,
   `generic_pentium`), merged into the game's `DOS.YML` at build time. Rebuild
   game dosz files after changing them.

@@ -138,6 +138,35 @@ void trace_log(const char *name)
 	busy = 0;
 }
 
+/* A traced event line (a string literal) with the same repeat limits as
+ * import calls: the first HOTMAX are printed, then one "line #N" per
+ * HOTEVERY. Returns nonzero when printed in full, so the caller may add
+ * detail lines. */
+int trace_event(const char *line)
+{
+	unsigned n;
+	if (!trace_on || busy)
+		return 0;
+	busy = 1;
+	trace_flush();
+	n = hot_count(line);
+	if (n <= HOTMAX && lines < MAXLINES) {
+		lines++;
+		dos_puts(line);
+		dos_puts("\r\n");
+		busy = 0;
+		return 1;
+	}
+	if (n > HOTMAX && n % HOTEVERY == 0) {
+		dos_puts(line);
+		dos_puts(" #");
+		put_dec(n);
+		dos_puts("\r\n");
+	}
+	busy = 0;
+	return 0;
+}
+
 /* ---- detail wrappers ---- */
 
 static void dstr(const char *s)

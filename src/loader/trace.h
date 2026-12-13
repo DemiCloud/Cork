@@ -9,6 +9,9 @@ extern int trace_on;
 void trace_init(void);
 /* Thunk (and detail wrapper) for an import; returns fn when tracing is off. */
 void *trace_hook(const char *name, void *fn);
+/* Trace one event line (a string literal), thinning repeats; nonzero if
+ * it was printed in full. */
+int trace_event(const char *line);
 /* Print a pending collapsed line. */
 void trace_flush(void);
 

@@ -53,7 +53,9 @@ static struct dd the_dd;
 static struct dd the_dd2;
 static struct surf *primary;
 
-#define TR(n) do { if (trace_on) { dos_puts("dd " n "\r\n"); } } while (0)
+/* tr_on: the last TR line was printed in full, so detail lines may follow. */
+static int tr_on;
+#define TR(n) do { tr_on = trace_event("dd " n); } while (0)
 
 static void *dalloc(unsigned n) { return HeapAlloc(0, 8, n); }
 static void dfree(void *p) { HeapFree(0, 0, p); }
@@ -282,7 +284,7 @@ static struct surf *surf_new(struct dd *dd, int w, int h, int caps)
 static HR STD surf_qi(struct surf *s, const void *iid, void **out)
 {
 	TR("surf_qi");
-	if (trace_on) {
+	if (tr_on) {
 		dos_puts(" iid ");
 		put_hex(*(const unsigned *)iid);
 		dos_puts("\r\n");
@@ -462,7 +464,7 @@ static HR STD surf_blt(struct surf *d, const int *dr, struct surf *src, const in
 		hr = blt_clipped(d, dr, 0, 0, 0, 1, fx ? fx[20] : 0);
 	else
 		hr = blt_clipped(d, dr, src, sr, (flags & BLT_KEYSRC) != 0, 0, 0);
-	if (trace_on) {
+	if (tr_on) {
 		dos_puts(" flags ");
 		put_hex(flags);
 		dos_puts(" hr ");
@@ -566,7 +568,7 @@ static HR STD surf_getdesc(struct surf *s, unsigned *d) { TR("surf_getdesc"); fi
 static HR STD surf_lock(struct surf *s, const int *r, unsigned *d, unsigned flags, void *ev)
 {
 	TR("surf_lock");
-	if (trace_on) {
+	if (tr_on) {
 		dos_puts(" flags ");
 		put_hex(flags);
 		dos_puts(" r ");
