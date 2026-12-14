@@ -387,7 +387,7 @@ Priority:
 
 1. MS CAB (MSZIP via `compress/flate`, then LZX).
 2. InstallShield 5/6 `data1.cab` (`ISc(`; raw deflate).
-3. Inno Setup (needs LZMA; a pure-Go library with a compatible licence).
+3. Inno Setup 5.x and 6.x (LZMA via `github.com/ulikunitz/xz`, BSD-3).
 4. InstallShield 3 `.Z`, Wise: only if the census shows demand.
 
 `loose` handles discs that already hold plain files.
@@ -421,8 +421,215 @@ in two cabinets is an error. Measured byte-identical to cabextract on
 all 72 files. Folders that continue across cabinets (including a data block
 split between two) are decoded as one stream when every cabinet of the
 chain is in the glob. Synthetic tests only. Inno: no
-demand seen. Own installers: Diablo, Neverhood, Betrayal in Antara,
+disc seen yet. Own installers: Diablo, Neverhood, Betrayal in Antara,
 Space Hulk VotBA.
+
+### Inno Setup
+
+Format facts, from innoextract (zlib licence, reference only). All
+integers little-endian. `S` = u32 byte length + bytes (UTF-16LE in
+Unicode builds, else a codepage; names are decoded with cp1252 when ANSI).
+Flag sets are bit-packed 8 per byte, in declaration order; a total of
+exactly 3 bytes is padded to 4.
+
+Supported: 5.x and 6.x, ANSI and Unicode, stored/zlib/LZMA1/LZMA2 chunks
+(bzip2 and 4.x are `ErrUnsupported`). Encrypted installs (header flag
+`EncryptionUsed`, or a data entry with `ChunkEncrypted`) are
+`ErrUnsupported`. `Open` verifies the entry checksum.
+
+**Loader.** Parse the PE resource tree of `setup.exe`: type 10
+(RT_RCDATA), name 11111, first language. It holds the loader header:
+12-byte magic (`rDlPtS\xcd\xe6\xd7{\x0b*` or `nS5W7dT\x83\xaa\x1b\x0fj`),
+then u32 revision (1), u32 ignored, `exe_offset`, `exe_uncompressed_size`,
+`exe_checksum`, `header_offset`, `data_offset`, and a CRC32 of everything
+before it (a mismatch is an error). `header_offset` is where the setup
+header starts in `setup.exe`; `data_offset` is where slice 0 starts when
+the data is embedded, `0` when it lives in `setup-N.bin`. Installers
+older than 5.1.5 (offset table at file offset 0x30, "Inno" magic) are
+unsupported. A file without a loader whose first 64 bytes are a version
+string is a bare `setup.0`, header offset 0.
+
+**Version.** At `header_offset`, 64 bytes NUL-padded:
+`Inno Setup Setup Data (X.Y.Z)`, `" (u)"` appended for Unicode. Parse the
+last `(a.b.c[.d])` group; Unicode when `(u)` is present or the version is
+6.3.0 or later. Strings 5.3.10, 5.4.2, 5.5.0, 5.5.7 are ambiguous (the
+data version was not bumped); parse with each candidate and keep the
+first that reaches the data entries without error. Four-part "BlackBox"
+versions (5.3.10.1, 5.4.2.1, 5.5.0.1) have one extra header byte before
+the option flags.
+
+**Blocks.** After the version string: u32 CRC32 (of the next 5 bytes),
+u32 `stored_size`, u8 compressed. The `stored_size` bytes are framed as
+repeated `[u32 CRC32 of data][up to 4096 data bytes]`; a mismatch is an
+error. Compressed = LZMA1: 5-byte header (props byte <= 225, lc=p%9,
+lp=(p/9)%5, pb=p/45; u32 dictionary size), then a raw LZMA1 stream with
+no size field. Block 1 holds the header and entry lists up to the
+decrypt DLL; block 2 (its own block header) holds the data entries.
+
+**Header field order** (gte = at or after that version; only the
+compression kind, EncryptionUsed, counts, `slices_per_disk` and lead
+bytes are kept, the rest is skipped):
+1. Strings: app name, versioned name, app id, copyright, publisher,
+   publisher URL, support phone (>= 5.1.13), support URL, updates URL,
+   version, default dir, default group, base filename; license, info
+   before, info after (cp1252 `S`) here when < 5.2.5; uninstall files
+   dir, uninstall name, uninstall icon, app mutex, default user name,
+   default organisation, default serial; compiled code (< 5.2.5); (>=
+   4.2.4) readme file, contact, comments, modify path; (>= 5.3.8)
+   create-uninstall-registry-key; (>= 5.3.10) uninstallable; (>= 5.5.0)
+   close-applications filter; (>= 5.5.6) setup mutex; (>= 5.6.1) changes
+   environment, changes associations; (>= 6.3.0) architectures allowed
+   expr, architectures installed in 64-bit mode expr; (>= 5.2.5)
+   license, info before, info after (cp1252 `S`), then (5.2.1 to <
+   5.3.10) uninstaller signature, then compiled code.
+2. ANSI only: 32-byte lead-byte bitset.
+3. Counts, u32 each: languages, messages (>= 4.2.1), permissions
+   (>= 4.1.0), types, components, tasks, directories, files, data
+   entries, icons, ini, registry, delete, uninstall-delete, run,
+   uninstall-run.
+4. Windows version range (20 bytes).
+5. Colours u32: back, back2 (both < 6.4.0.1), image back (< 5.5.7),
+   small image back (< 5.0.4). (>= 6.0.0) u8 wizard style, u32 x2 resize
+   percents; (>= 5.5.7) u8 image alpha format.
+6. Password hash: 4 bytes (>= 6.4.0), 20 (>= 5.3.9), 16 (>= 4.2.0). Salt:
+   44 bytes (>= 6.4.0), 8 (>= 4.2.2). i64 extra disk space; u32
+   `slices_per_disk`.
+7. u8 privileges required (>= 3.0.4; 5.7.0 adds a 2-bit flag set); (>=
+   4.0.10) u8 show language dialog, u8 language detection; u8 compression
+   (>= 5.3.9: stored 0, zlib 1, bzip2 2, lzma1 3, lzma2 4; 4.2.6 to
+   < 5.3.9: no lzma2); architectures: two 5-bit flag sets (>= 5.6.0) or
+   two 3-bit sets (>= 5.1.0), none >= 6.3.0.
+8. (5.2.1 to < 5.3.10) u32 signed uninstaller original size, u32 header
+   checksum; (>= 5.3.3) u8 disable dir page, u8 disable program group
+   page; uninstall display size u64 (>= 5.5.0) or u32 (>= 5.3.6); the
+   BlackBox versions add one byte here.
+9. Option flag set, in order (flags absent for the version are not
+   stored): DisableStartupPrompt, Uninstallable (< 5.3.10), CreateAppDir,
+   DisableDirPage (< 5.3.3), DisableProgramGroupPage (< 5.3.3),
+   AllowNoIcons, AlwaysRestart, AlwaysUsePersonalGroup, WindowVisible,
+   WindowShowCaption, WindowResizable, WindowStartMaximized (those four
+   < 6.4.0.1), EnableDirDoesntExistWarning, Password, AllowRootDirectory,
+   DisableFinishedPage, ChangesAssociations (< 5.6.1), UsePreviousAppDir,
+   BackColorHorizontal (< 6.4.0.1), UsePreviousGroup,
+   UpdateUninstallLogAppName, UsePreviousSetupType, DisableReadyMemo,
+   AlwaysShowComponentsList, FlatComponentsList, ShowComponentSizes,
+   UsePreviousTasks, DisableReadyPage, AlwaysShowDirOnReadyPage,
+   AlwaysShowGroupOnReadyPage, AllowUNCPath, UserInfoPage,
+   UsePreviousUserInfo, UninstallRestartComputer, RestartIfNeededByRun,
+   ShowTasksTreeLines, AllowCancelDuringInstall, WizardImageStretch,
+   AppendDefaultDirName, AppendDefaultGroupName, EncryptionUsed,
+   ChangesEnvironment (5.0.4 to < 5.6.1), ShowUndisplayableLanguages
+   (>= 5.1.7, ANSI only), SetupLogging, SignedUninstaller (>= 5.2.1),
+   UsePreviousLanguage (>= 5.3.8), DisableWelcomePage (>= 5.3.9),
+   CloseApplications, RestartApplications, AllowNetworkDrive (>= 5.5.0),
+   ForceCloseApplications (>= 5.5.7), AppNameHasConsts,
+   UsePreviousPrivileges, WizardResizable (>= 6.0.0), UninstallLogging
+   (>= 6.3.0).
+
+Registry types (>= 5.2.5): none, string, expand string, dword, binary,
+multi string, qword. File flags, in order (32 = 4 bytes): ConfirmOverwrite,
+NeverUninstall, RestartReplace, DeleteAfterInstall, RegisterServer,
+RegisterTypeLib, SharedFile, CompareTimeStamp, FontIsNotTrueType,
+SkipIfSourceDoesntExist, OverwriteReadOnly, OverwriteSameVersion,
+CustomDestName, OnlyIfDestFileExists, NoRegError, UninsRestartDelete,
+OnlyIfDoesntExist, IgnoreVersion, PromptIfOlder, DontCopy,
+UninsRemoveReadOnly, RecurseSubDirsExternal,
+ReplaceSameVersionIfContentsDiffer, DontVerifyChecksum,
+UninsNoSharedFilePrompt, CreateAllSubDirs, Bits32, Bits64,
+ExternalSizePreset, SetNtfsCompression, UnsetNtfsCompression, GacInstall.
+Icon flags: NeverUninstall, CreateOnlyIfFileExists, UseAppPaths,
+FolderShortcut (5.0.3 to < 6.3.0), ExcludeFromShowInNewInstall (>= 5.4.2),
+PreventPinning (>= 5.5.0), HasAppUserModelToastActivatorCLSID (>= 6.1.0).
+Run flags: ShellExec, SkipIfDoesntExist, PostInstall, Unchecked,
+SkipIfSilent, SkipIfNotSilent, HideWizard, Bits32, Bits64 (those two >=
+5.1.10), RunAsOriginalUser (>= 5.2.0), DontLogParameters (>= 6.1.0),
+LogOutput (>= 6.3.0). Type, component and task entries are not in the
+spec's notes: fetch innoextract `setup/type.cpp`, `component.cpp`,
+`task.cpp` for them.
+
+**Block 1 order.** Header, then language, message, permission, type,
+component, task, directory, file, icon, ini, registry, delete,
+uninstall-delete, run, uninstall-run lists, then wizard images (u32
+count when >= 5.6.0, else 1; each a binary string, large then small),
+then the decompressor DLL string (when compression is bzip2, or zlib
+and >= 4.2.6) and the decrypt DLL string (when EncryptionUsed and
+< 6.4.0). Counts come from the header. The header is a long
+version-gated sequence (strings, counts, windows version range,
+colours, password hash and salt, sizes, compression enum, architecture
+flag sets, option flag set); the implementation follows innoextract's
+`setup/header.cpp` field order, and only the compression kind,
+`EncryptionUsed`, the entry counts, `slices_per_disk` and the lead-byte
+table (ANSI) are kept.
+
+Entry skippers (5.x/6.x). Condition data = six `S`: components, tasks,
+languages, check, after_install, before_install. A windows version
+range is 20 bytes.
+- icon: 6 `S` (name, filename, parameters, working dir, icon file,
+  comment); condition; `S` app user model id (>= 5.3.5); 16 bytes (>=
+  6.1.0); range; i32 icon index; i32 show command; u8 close-on-exit; u16
+  hotkey; flags (1 byte).
+- ini: 4 `S`; condition; range; flags (1 byte).
+- registry: 2 `S`, binary `S`; condition; range; u32 hive; i16
+  permission; u8 type; flags (2 bytes).
+- delete / uninstall-delete: `S`; condition; range; u8 type.
+- run / uninstall-run: 5 `S` (name, parameters, working dir, run-once id,
+  status message), `S` verb (>= 5.1.13), `S` description; condition;
+  range; i32 show command; u8 wait; flags (2 bytes).
+- directory: `S` name; condition; u32 attributes; range; i16 permission;
+  flags.
+- language: `S` name, `S` language name, `S` x4 fonts, binary `S`, `S` x3
+  (license, info before, info after), u32 id, u32 codepage, u32 x4 font
+  sizes, bool right-to-left (>= 5.2.3); 5.5.7.1 adds one `S` and one
+  u32. message: `S`, binary `S`, i32. permission: binary `S`. type,
+  component, task: as in innoextract `setup/type.cpp`, `component.cpp`,
+  `task.cpp`.
+- file: `S` source, destination, install font name, strong assembly
+  name (>= 5.2.5); condition; range; u32 location (index into data
+  entries; out of range means external, skipped); u32 attributes; u64
+  external size; i16 permission; flags (4 bytes); u8 type (1 =
+  uninstaller, skipped).
+
+**Data entry** (block 2): u32 first slice, u32 last slice, u32 chunk
+offset, u64 file offset (inside the decompressed chunk), u64 file size,
+u64 chunk size, checksum (SHA-256 32 bytes >= 6.4.0; SHA-1 20 >= 5.3.9;
+MD5 16 >= 4.2.0; else CRC32 u32), i64 FILETIME, u32 version ms, u32
+version ls, flags: VersionInfoValid, VersionInfoNotValid, TimeStampInUTC,
+IsUninstallerExe, CallInstructionOptimized, Touch, ChunkEncrypted,
+ChunkCompressed, SolidBreak, Sign, SignOnce (the last two only 5.5.7 to
+< 6.3.0); u8 sign mode (>= 6.3.0).
+
+**Chunks.** A chunk starts at `data_offset + chunk offset` (embedded) or
+at `chunk offset` from the start of `setup-N.bin` (the 12-byte slice
+header `idska16\x1a`/`idska32\x1a` + u32 size counts toward the offset).
+Slice file names: `base-N.bin` when `slices_per_disk` is 1, else
+`base-<disk+1><letter>.bin`. Chunk = `zlb\x1a` magic, then `chunk size`
+payload bytes (the magic is not counted). Payload is stored, zlib or
+LZMA1 (5-byte header as above) or LZMA2 (1 property byte, 40 = 4 GiB
+dictionary, else `(2|(p&1))<<(p/2+11)`) per header compression and the
+ChunkCompressed flag. A file is `file size` bytes at `file offset` of the
+decompressed chunk; several files share a chunk, so decode a chunk once
+and cache nothing larger than the cap below. When CallInstructionOptimized
+is set the bytes are x86 call-filtered; the checksum is over the stored
+(filtered) bytes, so undo the filter after. Filters: 4108 (< 5.2.0), 5200
+(5.2.0 to < 5.3.9), 5309 (>= 5.3.9); see innoextract `stream/exefilter.hpp`
+for the exact transforms. The checksum covers the file as stored, before
+the filter is undone.
+
+**Names.** Destinations use `{const}` prefixes. `{app}` maps to the
+archive root; every other constant becomes a top-level directory named
+after it without braces (`{commonappdata}` to `commonappdata/`). `{{` is
+a literal brace. Split on both slash kinds, drop empty and `.`
+segments, `..` pops, characters below 32 and `<>:"|?*` become `$`.
+Duplicate destinations get a `#<n>` suffix. Names are listed sorted.
+
+**Hostile input.** Cap block and entry sizes by the file size; cap list
+counts (65536 files); cap a decompressed chunk (256 MiB) and a file
+size; check every CRC; reject a chunk range outside its slice.
+
+Open questions: `{app}` defaulting to the root loses `{sys}`, `{win}`
+and `{pf}` semantics; the replayer only needs relative paths, so that
+is accepted for now. Unconfirmed in innoextract's docs: the CRC32 init
+and final XOR (standard assumed) and the 5.7.0 header changes.
 
 ## Conformance vectors
 
