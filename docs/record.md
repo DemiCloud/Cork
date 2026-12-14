@@ -1,6 +1,7 @@
 # Recording an installer
 
-Status: draft spec, not implemented. For installers that `cork-install scan`
+Status: `cork-install merge` and the report parser are implemented; the
+recorder (`doszer record`) is not. For installers that `cork-install scan`
 cannot read (own and DOS installers) and for the registry, INI and path
 mapping that no static scan recovers (InstallShield scripts, MSI custom
 actions).
