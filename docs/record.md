@@ -1,7 +1,7 @@
 # Recording an installer
 
 Status: `cork-install merge` and the report parser are implemented; the
-recorder (`doszer record`) is not. For installers that `cork-install scan`
+recorder (`doszer record`) is not (design below, open questions at the end of Flow). For installers that `cork-install scan`
 cannot read (own and DOS installers) and for the registry, INI and path
 mapping that no static scan recovers (InstallShield scripts, MSI custom
 actions).
@@ -21,6 +21,52 @@ observes behaviour only; it never reads Microsoft binaries.
 
 The recorder is part of doszer (it owns the guest); the pure data steps
 (shortcut parsing, merge) are in `cork-install`.
+
+## Flow
+
+`doszer record` reuses `doszer install` (guest, `[install] input`, exec,
+`WAITEXE`), so the input script may use keys and the host mouse commands
+(`(mouse:X,Y)`, `(click)`). Per run:
+
+1. Boot a copy of the prepared Windows 98 image; take the baseline: file
+   tree of `C:`, `*.ini`, and the registry dumped through `w9xreg` (the
+   same reader `doszer install` uses for its change list).
+2. Run the `[install]` exec with its input; wait for the installer process
+   to end.
+3. Take the same snapshot and diff. Files: added or changed paths with
+   SHA-256. Registry: every added or changed value, with a wider filter
+   than the install summary's `registryAdded` (which keeps application
+   keys only); the volatile set below is dropped afterwards. INI: per key.
+   Shortcuts: new `.lnk` files under the Start menu, parsed by
+   `cork-install`'s `shortcut` package.
+4. Repeat from a fresh copy for `--runs N` (default 2) and keep only what
+   every run produced with equal values.
+
+The report is written with `cork-install`'s `record` package, so the
+format has one implementation.
+
+Limits: an installer that spawns the real setup and exits (its first
+process ends within seconds, nothing changed) makes step 2 return early;
+`WAITEXE` on the follow-on process is the proposed fix and needs a spec
+field in `[install]` (see doszer `spec/MANIFEST.md` 5.14). A program that
+renders a permanently black screen under the guest cannot be driven by
+screenshot-guided input.
+
+## Open questions
+
+- **What is `${root}`?** The guest installs to a Windows path
+  (`C:\Program Files\Example`) while the replay root is a cork directory.
+  Options: (a) the recorder takes the longest common directory of the
+  new files, and `${root}` is that path, so `to` paths are relative to it;
+  (b) the manifest names the root (`[meta] root = "Program Files/Example"`)
+  and the recorder only checks it; (c) the user passes `--root` and the
+  recorder fails when no new file is under it. (a) needs no input but
+  guesses wrong for installers that also write to `Windows\System` or a
+  second drive directory; (c) is exact and costs one flag. Undecided.
+- **Where do non-root files go?** DLLs in `Windows\System`, fonts: dropped,
+  kept under a `system/` prefix, or listed in the merge report only.
+- **Run count default.** 2 doubles the time of a 5-minute install; 1 keeps
+  timestamps and random ids in the report.
 
 ## Recording report
 
