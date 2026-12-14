@@ -442,7 +442,7 @@ Supported: 5.x and 6.x, ANSI and Unicode, stored/zlib/LZMA1/LZMA2 chunks
 12-byte magic (`rDlPtS\xcd\xe6\xd7{\x0b*` or `nS5W7dT\x83\xaa\x1b\x0fj`),
 then u32 revision (1), u32 ignored, `exe_offset`, `exe_uncompressed_size`,
 `exe_checksum`, `header_offset`, `data_offset`, and a CRC32 of everything
-before it (a mismatch is an error). `header_offset` is where the setup
+before it (innoextract only warns on a mismatch; here it is an error). `header_offset` is where the setup
 header starts in `setup.exe`; `data_offset` is where slice 0 starts when
 the data is embedded, `0` when it lives in `setup-N.bin`. Installers
 older than 5.1.5 (offset table at file offset 0x30, "Inno" magic) are
@@ -454,16 +454,19 @@ string is a bare `setup.0`, header offset 0.
 last `(a.b.c[.d])` group; Unicode when `(u)` is present or the version is
 6.3.0 or later. Strings 5.3.10, 5.4.2, 5.5.0, 5.5.7 are ambiguous (the
 data version was not bumped); parse with each candidate and keep the
-first that reaches the data entries without error. Four-part "BlackBox"
+first that reaches the data entries without error (5.5.0: try 5.5.0, 5.5.6; 5.5.7: try 5.5.7, 5.6.0, 5.6.1).
+Four-part "BlackBox"
 versions (5.3.10.1, 5.4.2.1, 5.5.0.1) have one extra header byte before
 the option flags.
 
 **Blocks.** After the version string: u32 CRC32 (of the next 5 bytes),
 u32 `stored_size`, u8 compressed. The `stored_size` bytes are framed as
 repeated `[u32 CRC32 of data][up to 4096 data bytes]`; a mismatch is an
-error. Compressed = LZMA1: 5-byte header (props byte <= 225, lc=p%9,
+error. Compressed = LZMA1: 5-byte header (props byte <= 224, lc=p%9,
 lp=(p/9)%5, pb=p/45; u32 dictionary size), then a raw LZMA1 stream with
-no size field. Block 1 holds the header and entry lists up to the
+no size field and, in real installers, often no end marker: treat
+end of input as the end of the stream and let the checksums catch
+truncation. Block 1 holds the header and entry lists up to the
 decrypt DLL; block 2 (its own block header) holds the data entries.
 
 **Header field order** (gte = at or after that version; only the
@@ -494,6 +497,9 @@ bytes are kept, the rest is skipped):
 6. Password hash: 4 bytes (>= 6.4.0), 20 (>= 5.3.9), 16 (>= 4.2.0). Salt:
    44 bytes (>= 6.4.0), 8 (>= 4.2.2). i64 extra disk space; u32
    `slices_per_disk`.
+6b. u8 install mode (>= 2.0.0, < 5.0.0), u8 uninstall log mode (>= 1.3.0),
+   u8 uninstall style (>= 2.0.0, < 5.0.0), u8 dir exists warning (>=
+   1.3.6); u8 auto bool for 3.0.0 to < 3.0.3.
 7. u8 privileges required (>= 3.0.4; 5.7.0 adds a 2-bit flag set); (>=
    4.0.10) u8 show language dialog, u8 language detection; u8 compression
    (>= 5.3.9: stored 0, zlib 1, bzip2 2, lzma1 3, lzma2 4; 4.2.6 to
@@ -504,7 +510,7 @@ bytes are kept, the rest is skipped):
    page; uninstall display size u64 (>= 5.5.0) or u32 (>= 5.3.6); the
    BlackBox versions add one byte here.
 9. Option flag set, in order (flags absent for the version are not
-   stored): DisableStartupPrompt, Uninstallable (< 5.3.10), CreateAppDir,
+   stored): DisableStartupPrompt, Uninstallable (< 5.3.10), CreateUninstallRegKey (< 5.3.8), CreateAppDir,
    DisableDirPage (< 5.3.3), DisableProgramGroupPage (< 5.3.3),
    AllowNoIcons, AlwaysRestart, AlwaysUsePersonalGroup, WindowVisible,
    WindowShowCaption, WindowResizable, WindowStartMaximized (those four
@@ -578,7 +584,8 @@ range is 20 bytes.
 - directory: `S` name; condition; u32 attributes; range; i16 permission;
   flags.
 - language: `S` name, `S` language name, `S` x4 fonts, binary `S`, `S` x3
-  (license, info before, info after), u32 id, u32 codepage, u32 x4 font
+  (license, info before, info after), u32 id, u32 codepage (ANSI builds; Unicode builds before 5.3.0 skip one
+  u32, later ones have none), u32 x4 font
   sizes, bool right-to-left (>= 5.2.3); 5.5.7.1 adds one `S` and one
   u32. message: `S`, binary `S`, i32. permission: binary `S`. type,
   component, task: as in innoextract `setup/type.cpp`, `component.cpp`,
@@ -609,18 +616,17 @@ dictionary, else `(2|(p&1))<<(p/2+11)`) per header compression and the
 ChunkCompressed flag. A file is `file size` bytes at `file offset` of the
 decompressed chunk; several files share a chunk, so decode a chunk once
 and cache nothing larger than the cap below. When CallInstructionOptimized
-is set the bytes are x86 call-filtered; the checksum is over the stored
-(filtered) bytes, so undo the filter after. Filters: 4108 (< 5.2.0), 5200
+is set the bytes are x86 call-filtered; undo the filter, then verify the
+checksum over the result (innoextract chain order). Filters: 4108 (< 5.2.0), 5200
 (5.2.0 to < 5.3.9), 5309 (>= 5.3.9); see innoextract `stream/exefilter.hpp`
-for the exact transforms. The checksum covers the file as stored, before
-the filter is undone.
+for the exact transforms.
 
 **Names.** Destinations use `{const}` prefixes. `{app}` maps to the
 archive root; every other constant becomes a top-level directory named
 after it without braces (`{commonappdata}` to `commonappdata/`). `{{` is
 a literal brace. Split on both slash kinds, drop empty and `.`
 segments, `..` pops, characters below 32 and `<>:"|?*` become `$`.
-Duplicate destinations get a `#<n>` suffix. Names are listed sorted.
+Duplicate destinations get `#1`, `#2`, ... appended to the full name. Names are listed sorted.
 
 **Hostile input.** Cap block and entry sizes by the file size; cap list
 counts (65536 files); cap a decompressed chunk (256 MiB) and a file
