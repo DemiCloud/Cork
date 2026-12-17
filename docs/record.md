@@ -24,15 +24,15 @@ The recorder is part of doszer (it owns the guest); the pure data steps
 
 ## Flow
 
-`doszer record` reuses `doszer install` (guest, `[install] input`, exec,
+`doszer record` reuses `doszer install` (guest, `[install] input`, each `[[install.step]]` exec,
 `WAITEXE`), so the input script may use keys and the host mouse commands
 (`(mouse:X,Y)`, `(click)`). Per run:
 
 1. Boot a copy of the prepared Windows 98 image; take the baseline: file
    tree of `C:`, `*.ini`, and the registry dumped through `w9xreg` (the
    same reader `doszer install` uses for its change list).
-2. Run the `[install]` exec with its input; wait for the installer process
-   to end.
+2. Run the `[[install.step]]` execs in order with the `[install]` input;
+   wait for the installer process to end.
 3. Take the same snapshot and diff. Files: added or changed paths with
    SHA-256. Registry: every added or changed value, with a wider filter
    than the install summary's `registryAdded` (which keeps application
@@ -47,8 +47,8 @@ format has one implementation.
 
 Limits: an installer that spawns the real setup and exits (its first
 process ends within seconds, nothing changed) makes step 2 return early;
-`WAITEXE` on the follow-on process is the proposed fix and needs a spec
-field in `[install]` (see doszer `spec/MANIFEST.md` 5.14). A program that
+the step's `wait_for` (the follow-on process's file name) is the fix
+(doszer `spec/MANIFEST.md` 5.14). A program that
 renders a permanently black screen under the guest cannot be driven by
 screenshot-guided input.
 
