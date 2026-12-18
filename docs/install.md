@@ -111,8 +111,10 @@ conformance vectors.
   manifest's case. Two `to` paths that fold together are an error.
 - 8.3 short-name generation is out of scope; `cork-pack` long names handle
   it.
-- Output uses the Cork layout: content on C:, the disc on D:, install paths
-  rewritten accordingly (`doszer.md`).
+- Output uses the Cork layout (`doszer.md`). A game starts through `START`,
+  which shows it the archive as D: and the CD as E:, so the paths a scan
+  writes into registry and INI values use those letters: installed files
+  under `D:\game\`, the disc as `E:\`.
 
 ### Determinism
 
@@ -260,7 +262,7 @@ sha1 = "..."                    # optional: skip only this exact file
 key = 'HKEY_LOCAL_MACHINE\SOFTWARE\Example Co\Example Game'
 name = "InstallPath"            # "@" is the default value
 type = "string"
-value = "C:\\game"
+value = "D:\\game"
 
 [[ini]]
 file = "game/game.ini"

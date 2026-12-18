@@ -107,9 +107,9 @@ call: `[HKEY_...\path]` headers, `"name"="string"` (with `\\` and `\"`),
 ignored. Games that look up their install or CD drive in the registry need it.
 It mirrors the `REGEDIT /S INSTALL.REG` step of a Win98 install package. The
 registry is rebuilt from the file on every run and never saved back (the OS
-side is read-only). Drive letters differ from the Win98 layout: the dosz
-content is C: and the CD is D:, so a Cork copy says `"Data Drive"="D:\\"` and
-install paths on C:.
+side is read-only). Under `START` the game sees the dosz content as D: and the
+CD as E: (see the drive view below), so a Cork copy says `"Data Drive"="E:\\"`
+and install paths on D:.
 
 ## Shell commands (unmodified WINDOWS.BAT)
 
