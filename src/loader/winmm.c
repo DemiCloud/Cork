@@ -1206,6 +1206,114 @@ STD unsigned mmioClose(void *m, unsigned flags)
 	return 0;
 }
 
+/* RIFF chunks over the plain-file mmio above. MMCKINFO: ckid, cksize,
+ * fccType, dwDataOffset, dwFlags (bit 0: chunk was created, size pending). */
+#define CK_FINDCHUNK 0x10
+#define CK_FINDRIFF 0x20
+#define CK_FINDLIST 0x40
+#define CK_RIFF 0x46464952u
+#define CK_LIST 0x5453494Cu
+
+STD unsigned mmioDescend(void *m, unsigned *ck, unsigned *parent, unsigned flags)
+{
+	unsigned want = ck[0], wtype = ck[2];
+	unsigned long end = 0xFFFFFFFFu;
+	long pos;
+
+	if (!mmio_get(m) || !ck)
+		return 5;
+	if (parent)
+		end = parent[3] + parent[1];
+	if (flags & CK_FINDRIFF)
+		want = CK_RIFF;
+	else if (flags & CK_FINDLIST)
+		want = CK_LIST;
+	for (;;) {
+		unsigned hdr[2];
+		pos = mmioSeek(m, 0, 1);
+		if (pos < 0 || (unsigned long)pos + 8 > end ||
+		    mmioRead(m, (char *)hdr, 8) != 8)
+			return 0x108;	/* MMIOERR_CHUNKNOTFOUND */
+		ck[0] = hdr[0];
+		ck[1] = hdr[1];
+		ck[2] = 0;
+		ck[3] = (unsigned)pos + 8;
+		ck[4] = 0;
+		if (hdr[0] == CK_RIFF || hdr[0] == CK_LIST) {
+			if (mmioRead(m, (char *)&ck[2], 4) != 4)
+				return 0x108;
+			mmioSeek(m, pos + 8, 0);
+		}
+		if (!(flags & (CK_FINDCHUNK | CK_FINDRIFF | CK_FINDLIST)))
+			return 0;
+		if (hdr[0] == want &&
+		    (!(flags & (CK_FINDRIFF | CK_FINDLIST)) || ck[2] == wtype))
+			return 0;
+		mmioSeek(m, (long)(ck[3] + ck[1] + (ck[1] & 1)), 0);
+	}
+}
+
+STD unsigned mmioAscend(void *m, unsigned *ck, unsigned flags)
+{
+	long pos;
+	(void)flags;
+	if (!mmio_get(m))
+		return 5;
+	if (ck[4] & 1) {
+		unsigned size;
+		pos = mmioSeek(m, 0, 1);
+		size = (unsigned)pos - ck[3];
+		if (size & 1) {
+			char z = 0;
+			mmioWrite(m, &z, 1);
+			pos++;
+		}
+		mmioSeek(m, (long)ck[3] - 4, 0);
+		mmioWrite(m, (char *)&size, 4);
+		ck[1] = size;
+		ck[4] &= ~1u;
+	}
+	mmioSeek(m, (long)(ck[3] + ck[1] + (ck[1] & 1)), 0);
+	return 0;
+}
+
+STD unsigned mmioCreateChunk(void *m, unsigned *ck, unsigned flags)
+{
+	unsigned hdr[2];
+	long pos;
+	if (!mmio_get(m))
+		return 5;
+	pos = mmioSeek(m, 0, 1);
+	hdr[0] = ck[0];
+	hdr[1] = ck[1];
+	if (mmioWrite(m, (char *)hdr, 8) != 8)
+		return 0x104;		/* MMIOERR_CANNOTWRITE */
+	ck[3] = (unsigned)pos + 8;
+	if (flags & (CK_FINDRIFF | CK_FINDLIST)) {
+		ck[0] = (flags & CK_FINDRIFF) ? CK_RIFF : CK_LIST;
+		mmioSeek(m, pos, 0);
+		hdr[0] = ck[0];
+		mmioWrite(m, (char *)hdr, 8);
+		mmioWrite(m, (char *)&ck[2], 4);
+	}
+	ck[4] = 1;
+	return 0;
+}
+
+STD unsigned mmioStringToFOURCCA(const char *s, unsigned flags)
+{
+	unsigned char b[4];
+	unsigned i, v;
+	for (i = 0; i < 4; i++) {
+		unsigned char c = (s && *s) ? (unsigned char)*s++ : ' ';
+		if ((flags & 0x10) && c >= 'a' && c <= 'z')
+			c -= 32;
+		b[i] = c;
+	}
+	v = b[0] | b[1] << 8 | b[2] << 16 | (unsigned)b[3] << 24;
+	return v;
+}
+
 const struct k32_entry winmm_table[] = {
 	E(auxGetDevCapsA),
 	E(auxGetNumDevs),
@@ -1241,5 +1349,6 @@ const struct k32_entry winmm_table[] = {
 	E(waveOutSetPitch), E(waveOutSetPlaybackRate), E(waveOutSetVolume),
 	E(waveOutUnprepareHeader), E(waveOutWrite),
 	E(mmioOpenA), E(mmioRead), E(mmioWrite), E(mmioSeek), E(mmioClose),
+	E(mmioDescend), E(mmioAscend), E(mmioCreateChunk), E(mmioStringToFOURCCA),
 	{ 0, 0 }
 };

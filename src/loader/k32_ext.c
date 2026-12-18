@@ -458,6 +458,13 @@ STD int GetLocaleInfoA(unsigned long lcid, unsigned long type, char *buf, int n)
 	return len;
 }
 
+/* Only the US English locale is installed (see locale_str). */
+STD int IsValidLocale(unsigned long lcid, unsigned long flags)
+{
+	(void)flags;
+	return lcid == 0x0409 || lcid == 0x0009 || lcid == 0x0400 || lcid == 0x0800;
+}
+
 STD int GetLocaleInfoW(unsigned long lcid, unsigned long type, unsigned short *buf, int n)
 {
 	const char *s = locale_str(type);
@@ -663,6 +670,196 @@ STD unsigned GetWindowsDirectoryA(char *buf, unsigned size)
 	if (size < n + 1)
 		return (unsigned)n + 1;
 	return (unsigned)put_str(buf, size, "C:\\WINDOWS");
+}
+
+STD unsigned GetSystemDirectoryA(char *buf, unsigned size)
+{
+	unsigned long n = strlen("C:\\WINDOWS\\SYSTEM");
+	if (size < n + 1)
+		return (unsigned)n + 1;
+	return (unsigned)put_str(buf, size, "C:\\WINDOWS\\SYSTEM");
+}
+
+STD void GetSystemTime(void *st);
+
+STD void GetSystemTimeAsFileTime(unsigned long *ft)
+{
+	struct systime st;
+
+	GetSystemTime(&st);
+	SystemTimeToFileTime(&st, ft);
+}
+
+STD unsigned GetProcessVersion(unsigned pid) { (void)pid; return 0x0004000A; }
+/* Atoms: one table for the global and the per-process calls. */
+#define ATOMS 64
+static struct { char name[256]; unsigned ref; } atoms[ATOMS];
+STD int lstrcmpiA(const char *a, const char *b);
+
+static unsigned atom_find(const char *name)
+{
+	unsigned i;
+
+	for (i = 0; i < ATOMS; i++)
+		if (atoms[i].ref && lstrcmpiA(atoms[i].name, name) == 0)
+			return i;
+	return ATOMS;
+}
+
+STD unsigned short GlobalFindAtomA(const char *name)
+{
+	unsigned i;
+
+	if (!name || ((unsigned long)name >> 16) == 0)
+		return (unsigned short)(unsigned long)name;
+	i = atom_find(name);
+	if (i == ATOMS) {
+		SetLastError(2);
+		return 0;
+	}
+	return (unsigned short)(0xC000 + i);
+}
+
+STD unsigned short GlobalAddAtomA(const char *name)
+{
+	unsigned i;
+
+	if (!name || ((unsigned long)name >> 16) == 0)
+		return (unsigned short)(unsigned long)name;
+	if (strlen(name) > 255) {
+		SetLastError(87);
+		return 0;
+	}
+	i = atom_find(name);
+	if (i == ATOMS) {
+		for (i = 0; i < ATOMS && atoms[i].ref; i++)
+			;
+		if (i == ATOMS) {
+			SetLastError(8);
+			return 0;
+		}
+		memcpy(atoms[i].name, name, strlen(name) + 1);
+	}
+	atoms[i].ref++;
+	return (unsigned short)(0xC000 + i);
+}
+
+STD unsigned short GlobalDeleteAtom(unsigned short a)
+{
+	if (a >= 0xC000 && a < 0xC000 + ATOMS && atoms[a - 0xC000].ref)
+		atoms[a - 0xC000].ref--;
+	return 0;
+}
+
+STD unsigned GlobalGetAtomNameA(unsigned short a, char *buf, int size)
+{
+	unsigned n;
+
+	if (a < 0xC000 || a >= 0xC000 + ATOMS || !atoms[a - 0xC000].ref ||
+	    size <= 0) {
+		SetLastError(6);
+		return 0;
+	}
+	n = (unsigned)strlen(atoms[a - 0xC000].name);
+	if (n > (unsigned)size - 1)
+		n = (unsigned)size - 1;
+	memcpy(buf, atoms[a - 0xC000].name, n);
+	buf[n] = 0;
+	return n;
+}
+
+STD int IsDebuggerPresent(void) { return 0; }
+STD void DebugBreak(void) { }
+
+STD void FatalAppExitA(unsigned action, const char *msg)
+{
+	(void)action;
+	dos_puts(msg ? msg : "FatalAppExit");
+	dos_puts("\r\n");
+	ExitProcess(1);
+}
+
+STD int lstrcmpA(const char *a, const char *b)
+{
+	for (; *a && *a == *b; a++, b++)
+		;
+	return (unsigned char)*a < (unsigned char)*b ? -1 :
+	       (unsigned char)*a > (unsigned char)*b;
+}
+
+STD char *lstrcatA(char *dst, const char *src)
+{
+	char *d = dst;
+
+	while (*d)
+		d++;
+	while ((*d++ = *src++))
+		;
+	return dst;
+}
+
+STD unsigned GetSystemDefaultLangID(void) { return 0x0409; }
+
+STD void *OpenEventA(unsigned access, int inherit, const char *name)
+{
+	(void)access;
+	(void)inherit;
+	(void)name;
+	SetLastError(2);
+	return 0;
+}
+
+STD void *LoadLibraryA(const char *name);
+STD void *LoadLibraryExA(const char *name, void *file, unsigned flags)
+{
+	(void)file;
+	(void)flags;
+	return LoadLibraryA(name);
+}
+
+STD unsigned GetShortPathNameA(const char *in, char *out, unsigned size)
+{
+	unsigned n = (unsigned)strlen(in);
+
+	if (size < n + 1)
+		return n + 1;
+	memcpy(out, in, n + 1);
+	return n;
+}
+
+STD unsigned ExpandEnvironmentStringsA(const char *in, char *out, unsigned size)
+{
+	unsigned n = 0;
+
+	while (*in) {
+		if (*in == '%') {
+			const char *e = in + 1;
+			char name[64], val[260];
+			unsigned k = 0, v = 0;
+
+			while (*e && *e != '%' && k < sizeof name - 1)
+				name[k++] = *e++;
+			name[k] = 0;
+			if (*e == '%') {
+				v = (unsigned)GetEnvironmentVariableA(name, val, sizeof val);
+				if (v && v < sizeof val) {
+					unsigned i;
+					for (i = 0; i < v; i++, n++)
+						if (n < size)
+							out[n] = val[i];
+					in = e + 1;
+					continue;
+				}
+			}
+		}
+		if (n < size)
+			out[n] = *in;
+		n++;
+		in++;
+	}
+	if (n < size)
+		out[n] = 0;
+	return n + 1;
 }
 
 STD int GetComputerNameA(char *buf, unsigned long *size)
@@ -931,6 +1128,19 @@ STD unsigned long HeapSize(void *h, unsigned long flags, void *p);
 STD void *LocalLock(void *h) { return h; }
 STD int LocalUnlock(void *h) { (void)h; return 0; }
 STD void *LocalHandle(void *p) { return p; }
+STD unsigned LocalFlags(void *h) { (void)h; return 0; }
+STD void *GlobalHandle(void *p) { return p; }
+STD unsigned GlobalFlags(void *h) { (void)h; return 0; }
+STD unsigned GlobalSize(void *h) { return h ? (unsigned)HeapSize(0, 0, h) : 0; }
+
+STD void *GlobalReAlloc(void *h, unsigned long n, unsigned flags)
+{
+	if (!h)
+		return 0;
+	if (flags & 0x80)	/* GMEM_MODIFY */
+		return h;
+	return HeapReAlloc(0, (flags & 0x40) ? 8 : 0, h, n);
+}
 STD unsigned LocalSize(void *h) { return h ? (unsigned)HeapSize(0, 0, h) : 0; }
 
 STD void *LocalReAlloc(void *h, unsigned long n, unsigned flags)
@@ -1015,6 +1225,113 @@ STD int GetOverlappedResult(void *h, void *ov, unsigned long *n, int wait)
 	return 0;
 }
 
+/* Windows 98 exports the wide-character file API but does not implement
+ * it: each fails with ERROR_CALL_NOT_IMPLEMENTED. Libraries that import them
+ * (the C runtime) still have to bind. Argument counts match the real
+ * signatures, so stdcall cleanup stays balanced. */
+STD void *FindFirstFileW(const void *name, void *data)
+{ (void)name; (void)data; SetLastError(120); return (void *)-1; }
+STD unsigned short *GetCommandLineW(void)
+{ SetLastError(120); return 0; }
+STD int SetEnvironmentVariableW(const void *name, const void *val)
+{ (void)name; (void)val; SetLastError(120); return 0; }
+STD unsigned long GetEnvironmentVariableW(const void *name, void *buf, unsigned long n)
+{ (void)name; (void)buf; (void)n; SetLastError(120); return 0; }
+STD void *GetModuleHandleW(const void *name)
+{ (void)name; SetLastError(120); return 0; }
+STD void *LoadLibraryW(const void *name)
+{ (void)name; SetLastError(120); return 0; }
+/* The installed code pages: ANSI 1252, OEM 437 and 850 (cf. GetACP). */
+STD int IsValidCodePage(unsigned cp)
+{ return cp == 1252 || cp == 437 || cp == 850; }
+/* No speaker: the call succeeds and makes no sound. */
+STD int Beep(unsigned long freq, unsigned long ms)
+{ (void)freq; (void)ms; return 1; }
+STD unsigned GetDriveTypeW(const void *root)
+{ (void)root; SetLastError(120); return 0; }
+STD int GetDiskFreeSpaceW(const void *root, unsigned long *spc, unsigned long *bps,
+			  unsigned long *free, unsigned long *total)
+{ (void)root; (void)spc; (void)bps; (void)free; (void)total; SetLastError(120); return 0; }
+STD int GetVolumeInformationW(const void *root, void *name, unsigned long nn, unsigned long *serial,
+			      unsigned long *maxc, unsigned long *flags, void *fs, unsigned long nf)
+{ (void)root; (void)name; (void)nn; (void)serial; (void)maxc; (void)flags; (void)fs; (void)nf;
+  SetLastError(120); return 0; }
+STD int CreateProcessW(const void *app, void *cmd, void *pa, void *ta, int inh, unsigned long fl,
+		       void *env, const void *dir, void *si, void *pi)
+{ (void)app; (void)cmd; (void)pa; (void)ta; (void)inh; (void)fl; (void)env; (void)dir; (void)si;
+  (void)pi; SetLastError(120); return 0; }
+/* Heaps here are not walkable; validation always passes. */
+STD int HeapValidate(void *heap, unsigned long flags, const void *mem)
+{ (void)heap; (void)flags; (void)mem; return 1; }
+/* One thread allocates at a time, so there is nothing to lock. */
+STD int HeapLock(void *heap) { (void)heap; return 1; }
+STD int HeapUnlock(void *heap) { (void)heap; return 1; }
+STD unsigned HeapCompact(void *heap, unsigned long flags) { (void)heap; (void)flags; return 0; }
+STD int HeapWalk(void *heap, void *entry) { (void)heap; (void)entry; SetLastError(120); return 0; }
+/* Console input: a Win32 game has no console, so reads find no input. */
+STD int ReadConsoleA(void *h, void *buf, unsigned long n, unsigned long *got, void *rsv)
+{ (void)h; (void)buf; (void)n; (void)rsv; if (got) *got = 0; SetLastError(6); return 0; }
+STD int ReadConsoleW(void *h, void *buf, unsigned long n, unsigned long *got, void *rsv)
+{ (void)h; (void)buf; (void)n; (void)rsv; if (got) *got = 0; SetLastError(120); return 0; }
+STD int WriteConsoleW(void *h, const void *buf, unsigned long n, unsigned long *put, void *rsv)
+{ (void)h; (void)buf; (void)n; (void)rsv; if (put) *put = 0; SetLastError(120); return 0; }
+STD unsigned GetConsoleCP(void) { return 437; }
+STD unsigned GetConsoleOutputCP(void) { return 437; }
+STD int PeekConsoleInputA(void *h, void *rec, unsigned long n, unsigned long *got)
+{ (void)h; (void)rec; (void)n; if (got) *got = 0; SetLastError(6); return 0; }
+STD int GetNumberOfConsoleInputEvents(void *h, unsigned long *n)
+{ (void)h; if (n) *n = 0; return 1; }
+STD int FlushConsoleInputBuffer(void *h) { (void)h; return 1; }
+STD int GetConsoleScreenBufferInfo(void *h, void *info)
+{ (void)h; (void)info; SetLastError(6); return 0; }
+STD int SetConsoleTitleA(const char *t) { (void)t; return 1; }
+STD int GetFileInformationByHandle(void *h, void *info)
+{ (void)h; (void)info; SetLastError(6); return 0; }
+/* No other process shares a file here, so a lock always succeeds. */
+STD int LockFile(void *h, unsigned long lo, unsigned long hi, unsigned long nlo, unsigned long nhi)
+{ (void)h; (void)lo; (void)hi; (void)nlo; (void)nhi; return 1; }
+STD int UnlockFile(void *h, unsigned long lo, unsigned long hi, unsigned long nlo, unsigned long nhi)
+{ (void)h; (void)lo; (void)hi; (void)nlo; (void)nhi; return 1; }
+STD int PeekNamedPipe(void *h, void *buf, unsigned long n, unsigned long *got, unsigned long *avail,
+		      unsigned long *left)
+{ (void)h; (void)buf; (void)n; (void)got; (void)avail; (void)left; SetLastError(109); return 0; }
+STD int CreatePipe(void **r, void **w, void *sa, unsigned long n)
+{ (void)r; (void)w; (void)sa; (void)n; SetLastError(120); return 0; }
+STD unsigned GetThreadLocale(void) { return 0x409; }
+STD int lstrlenW(const unsigned short *s)
+{ int n = 0; if (!s) return 0; while (s[n]) n++; return n; }
+/* The guest clock is the host's; setting it is refused. */
+STD int SetLocalTime(const void *t) { (void)t; SetLastError(5); return 0; }
+STD int SetSystemTime(const void *t) { (void)t; SetLastError(5); return 0; }
+STD int FindNextFileW(void *h, void *data)
+{ (void)h; (void)data; SetLastError(120); return 0; }
+STD unsigned long GetFileAttributesW(const void *name)
+{ (void)name; SetLastError(120); return 0xFFFFFFFFu; }
+STD int SetFileAttributesW(const void *name, unsigned long a)
+{ (void)name; (void)a; SetLastError(120); return 0; }
+STD void *CreateFileW(const void *name, unsigned long acc, unsigned long share, void *sa,
+		      unsigned long disp, unsigned long fl, void *tmpl)
+{ (void)name; (void)acc; (void)share; (void)sa; (void)disp; (void)fl; (void)tmpl;
+  SetLastError(120); return (void *)-1; }
+STD int DeleteFileW(const void *name)
+{ (void)name; SetLastError(120); return 0; }
+STD int CreateDirectoryW(const void *name, void *sa)
+{ (void)name; (void)sa; SetLastError(120); return 0; }
+STD int RemoveDirectoryW(const void *name)
+{ (void)name; SetLastError(120); return 0; }
+STD int MoveFileW(const void *from, const void *to)
+{ (void)from; (void)to; SetLastError(120); return 0; }
+STD unsigned long GetFullPathNameW(const void *name, unsigned long n, void *buf, void **part)
+{ (void)name; (void)n; (void)buf; (void)part; SetLastError(120); return 0; }
+STD unsigned long GetCurrentDirectoryW(unsigned long n, void *buf)
+{ (void)n; (void)buf; SetLastError(120); return 0; }
+STD int SetCurrentDirectoryW(const void *name)
+{ (void)name; SetLastError(120); return 0; }
+STD unsigned long GetTempPathW(unsigned long n, void *buf)
+{ (void)n; (void)buf; SetLastError(120); return 0; }
+STD unsigned GetTempFileNameW(const void *dir, const void *pre, unsigned unique, void *buf)
+{ (void)dir; (void)pre; (void)unique; (void)buf; SetLastError(120); return 0; }
+
 STD int GetDateFormatA(unsigned lcid, unsigned long fl, const void *t, const char *fmt, char *buf, int n)
 {
 	(void)lcid; (void)fl; (void)t; (void)fmt; (void)buf; (void)n;
@@ -1034,6 +1351,27 @@ const struct k32_entry k32_ext_table[] = {
 	{ "GetCurrentThread", (void *)GetCurrentThread },
 	{ "VirtualQuery", (void *)VirtualQuery },
 	{ "GetWindowsDirectoryA", (void *)GetWindowsDirectoryA },
+	{ "GetSystemTimeAsFileTime", (void *)GetSystemTimeAsFileTime },
+	{ "IsDebuggerPresent", (void *)IsDebuggerPresent },
+	{ "GlobalFindAtomA", (void *)GlobalFindAtomA },
+	{ "GlobalAddAtomA", (void *)GlobalAddAtomA },
+	{ "GlobalDeleteAtom", (void *)GlobalDeleteAtom },
+	{ "GlobalGetAtomNameA", (void *)GlobalGetAtomNameA },
+	{ "FindAtomA", (void *)GlobalFindAtomA },
+	{ "AddAtomA", (void *)GlobalAddAtomA },
+	{ "DeleteAtom", (void *)GlobalDeleteAtom },
+	{ "GetAtomNameA", (void *)GlobalGetAtomNameA },
+	{ "GetProcessVersion", (void *)GetProcessVersion },
+	{ "DebugBreak", (void *)DebugBreak },
+	{ "FatalAppExitA", (void *)FatalAppExitA },
+	{ "lstrcmpA", (void *)lstrcmpA },
+	{ "lstrcatA", (void *)lstrcatA },
+	{ "GetSystemDefaultLangID", (void *)GetSystemDefaultLangID },
+	{ "OpenEventA", (void *)OpenEventA },
+	{ "LoadLibraryExA", (void *)LoadLibraryExA },
+	{ "GetShortPathNameA", (void *)GetShortPathNameA },
+	{ "ExpandEnvironmentStringsA", (void *)ExpandEnvironmentStringsA },
+	{ "GetSystemDirectoryA", (void *)GetSystemDirectoryA },
 	{ "GetComputerNameA", (void *)GetComputerNameA },
 	{ "GetLogicalDriveStringsA", (void *)GetLogicalDriveStringsA },
 	{ "SetFileAttributesA", (void *)SetFileAttributesA },
@@ -1072,6 +1410,56 @@ const struct k32_entry k32_ext_table[] = {
 	{ "SystemTimeToFileTime", (void *)SystemTimeToFileTime },
 	{ "GetLocaleInfoA", (void *)GetLocaleInfoA },
 	{ "GetLocaleInfoW", (void *)GetLocaleInfoW },
+	{ "IsValidLocale", (void *)IsValidLocale },
+	{ "FindFirstFileW", (void *)FindFirstFileW },
+	{ "FindNextFileW", (void *)FindNextFileW },
+	{ "SetLocalTime", (void *)SetLocalTime },
+	{ "SetSystemTime", (void *)SetSystemTime },
+	{ "GetFileInformationByHandle", (void *)GetFileInformationByHandle },
+	{ "LockFile", (void *)LockFile },
+	{ "UnlockFile", (void *)UnlockFile },
+	{ "PeekNamedPipe", (void *)PeekNamedPipe },
+	{ "CreatePipe", (void *)CreatePipe },
+	{ "GetThreadLocale", (void *)GetThreadLocale },
+	{ "lstrlenW", (void *)lstrlenW },
+	{ "ReadConsoleA", (void *)ReadConsoleA },
+	{ "ReadConsoleW", (void *)ReadConsoleW },
+	{ "WriteConsoleW", (void *)WriteConsoleW },
+	{ "GetConsoleCP", (void *)GetConsoleCP },
+	{ "GetConsoleOutputCP", (void *)GetConsoleOutputCP },
+	{ "PeekConsoleInputA", (void *)PeekConsoleInputA },
+	{ "GetNumberOfConsoleInputEvents", (void *)GetNumberOfConsoleInputEvents },
+	{ "FlushConsoleInputBuffer", (void *)FlushConsoleInputBuffer },
+	{ "GetConsoleScreenBufferInfo", (void *)GetConsoleScreenBufferInfo },
+	{ "SetConsoleTitleA", (void *)SetConsoleTitleA },
+	{ "HeapLock", (void *)HeapLock },
+	{ "HeapUnlock", (void *)HeapUnlock },
+	{ "HeapCompact", (void *)HeapCompact },
+	{ "HeapWalk", (void *)HeapWalk },
+	{ "HeapValidate", (void *)HeapValidate },
+	{ "GetDriveTypeW", (void *)GetDriveTypeW },
+	{ "GetDiskFreeSpaceW", (void *)GetDiskFreeSpaceW },
+	{ "GetVolumeInformationW", (void *)GetVolumeInformationW },
+	{ "CreateProcessW", (void *)CreateProcessW },
+	{ "Beep", (void *)Beep },
+	{ "IsValidCodePage", (void *)IsValidCodePage },
+	{ "SetEnvironmentVariableW", (void *)SetEnvironmentVariableW },
+	{ "GetEnvironmentVariableW", (void *)GetEnvironmentVariableW },
+	{ "GetModuleHandleW", (void *)GetModuleHandleW },
+	{ "LoadLibraryW", (void *)LoadLibraryW },
+	{ "GetCommandLineW", (void *)GetCommandLineW },
+	{ "GetFileAttributesW", (void *)GetFileAttributesW },
+	{ "SetFileAttributesW", (void *)SetFileAttributesW },
+	{ "CreateFileW", (void *)CreateFileW },
+	{ "DeleteFileW", (void *)DeleteFileW },
+	{ "CreateDirectoryW", (void *)CreateDirectoryW },
+	{ "RemoveDirectoryW", (void *)RemoveDirectoryW },
+	{ "MoveFileW", (void *)MoveFileW },
+	{ "GetFullPathNameW", (void *)GetFullPathNameW },
+	{ "GetCurrentDirectoryW", (void *)GetCurrentDirectoryW },
+	{ "SetCurrentDirectoryW", (void *)SetCurrentDirectoryW },
+	{ "GetTempPathW", (void *)GetTempPathW },
+	{ "GetTempFileNameW", (void *)GetTempFileNameW },
 	{ "FormatMessageA", (void *)FormatMessageA },
 	{ "GetTempPathA", (void *)GetTempPathA },
 	{ "GetTempFileNameA", (void *)GetTempFileNameA },
@@ -1080,6 +1468,11 @@ const struct k32_entry k32_ext_table[] = {
 	{ "LocalLock", (void *)LocalLock },
 	{ "LocalUnlock", (void *)LocalUnlock },
 	{ "LocalHandle", (void *)LocalHandle },
+	{ "LocalFlags", (void *)LocalFlags },
+	{ "GlobalHandle", (void *)GlobalHandle },
+	{ "GlobalFlags", (void *)GlobalFlags },
+	{ "GlobalSize", (void *)GlobalSize },
+	{ "GlobalReAlloc", (void *)GlobalReAlloc },
 	{ "LocalSize", (void *)LocalSize },
 	{ "LocalReAlloc", (void *)LocalReAlloc },
 	{ "SetConsoleCtrlHandler", (void *)SetConsoleCtrlHandler },

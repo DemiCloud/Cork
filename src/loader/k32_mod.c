@@ -122,6 +122,14 @@ STD unsigned long GetModuleFileNameA(void *mod, char *buf, unsigned long size)
 	return n;
 }
 
+/* Windows 98 exports the W form but does not implement it. */
+STD unsigned long GetModuleFileNameW(void *mod, unsigned short *buf, unsigned long size)
+{
+	(void)mod; (void)buf; (void)size;
+	SetLastError(120);
+	return 0;
+}
+
 STD void *LoadLibraryA(const char *name)
 {
 	unsigned b;
@@ -888,6 +896,7 @@ STD long UnhandledExceptionFilter(void *info)
 const struct k32_entry k32_mod_table[] = {
 	{ "GetModuleHandleA", (void *)GetModuleHandleA },
 	{ "GetModuleFileNameA", (void *)GetModuleFileNameA },
+	{ "GetModuleFileNameW", (void *)GetModuleFileNameW },
 	{ "LoadLibraryA", (void *)LoadLibraryA },
 	{ "FreeLibrary", (void *)FreeLibrary },
 	{ "GetProcAddress", (void *)GetProcAddress },

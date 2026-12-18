@@ -352,6 +352,12 @@ STD int GetStringTypeA(unsigned long locale, unsigned long type,
 	return string_type(type, src, len, 0, out);
 }
 
+STD int GetStringTypeExA(unsigned long locale, unsigned long type,
+			 const char *src, int len, unsigned short *out)
+{
+	return GetStringTypeA(locale, type, src, len, out);
+}
+
 /* Unlike GetStringTypeA, the Win32 W variant takes no locale argument. */
 STD int GetStringTypeW(unsigned long type,
 		       const unsigned short *src, int len, unsigned short *out)
@@ -372,6 +378,7 @@ const struct k32_entry k32_str_table[] = {
 	{ "LCMapStringA", (void *)LCMapStringA },
 	{ "LCMapStringW", (void *)LCMapStringW },
 	{ "GetStringTypeA", (void *)GetStringTypeA },
+	{ "GetStringTypeExA", (void *)GetStringTypeExA },
 	{ "GetStringTypeW", (void *)GetStringTypeW },
 	{ 0, 0 }
 };

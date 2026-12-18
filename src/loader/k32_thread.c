@@ -313,6 +313,30 @@ STD int SetThreadPriority(void *h, int prio)
 	return 1;
 }
 
+STD int GetThreadPriority(void *h)
+{
+	if (!is_thread(h))
+		return 0x7fffffff;	/* THREAD_PRIORITY_ERROR_RETURN */
+	return ((struct thread *)h)->prio;
+}
+
+STD int GetExitCodeThread(void *h, unsigned long *code)
+{
+	if (!is_thread(h) || !code)
+		return 0;
+	*code = ((struct thread *)h)->state == T_READY ? 259 : 0;
+	return 1;
+}
+
+STD void Sleep(unsigned ms);
+
+STD unsigned SleepEx(unsigned ms, int alertable)
+{
+	(void)alertable;
+	Sleep(ms);
+	return 0;
+}
+
 static int is_obj(void *h)
 {
 	struct sobj *o = h;
@@ -673,6 +697,24 @@ STD void EnterCriticalSection(struct crit *c)
 	}
 }
 
+STD int TryEnterCriticalSection(struct crit *c)
+{
+	unsigned me;
+
+	thr_init();
+	me = sched_cur->id;
+	if (c->owner == 0) {
+		c->owner = me;
+		c->count = 1;
+		return 1;
+	}
+	if (c->owner == me) {
+		c->count++;
+		return 1;
+	}
+	return 0;
+}
+
 STD void LeaveCriticalSection(struct crit *c)
 {
 	if (c->owner == sched_cur->id && --c->count == 0)
@@ -756,6 +798,10 @@ const struct k32_entry k32_thread_table[] = {
 	{ "GetTickCount", (void *)GetTickCount },
 	{ "InitializeCriticalSection", (void *)InitializeCriticalSection },
 	{ "EnterCriticalSection", (void *)EnterCriticalSection },
+	{ "TryEnterCriticalSection", (void *)TryEnterCriticalSection },
+	{ "GetThreadPriority", (void *)GetThreadPriority },
+	{ "GetExitCodeThread", (void *)GetExitCodeThread },
+	{ "SleepEx", (void *)SleepEx },
 	{ "LeaveCriticalSection", (void *)LeaveCriticalSection },
 	{ "DeleteCriticalSection", (void *)DeleteCriticalSection },
 	{ "GetCurrentThreadId", (void *)GetCurrentThreadId },
