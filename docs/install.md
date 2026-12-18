@@ -675,7 +675,7 @@ base name; the output size must equal the INF size.
 member's output (1 GiB), reject a stream that runs past the file, a match
 distance beyond the output, or a size mismatch.
 
-A scan writes the drive letters the game sees under `START` (`doszer.md`, "Windows 98 drive view"): `*DESTDIR` is `D:\game\<dir>` and `*SOURCEDIR`, so the `CD:` INI value, is `E:`. Without that the game looks for its data on the archive and shows "insert the CD".
+A scan writes the drive letters the game sees under `START` (`doszer.md`, "Windows 98 drive view"): `*DESTDIR` is `D:\game\<dir>`, and `*SOURCEDIR` and `*CDROMDRIVES` (the `CD:` INI value) are `E:`. Without that the game looks for its data on the archive and shows "insert the CD".
 
 A scan of a Sierra disc sets `[meta] disc = true`: the games read their data from the CD, so the build keeps the disc image beside the files.
 
