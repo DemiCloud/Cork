@@ -231,7 +231,7 @@ label = "EXAMPLE_GAME"
 identity = "sha256:..."
 
 [source]
-extractor = "installshield"     # or "cab", "inno", "loose"
+extractor = "installshield"     # or "cab", "inno", "sierra", "loose"
 archive = "data1.cab"
 
 [[component]]
@@ -388,7 +388,8 @@ Priority:
 1. MS CAB (MSZIP via `compress/flate`, then LZX).
 2. InstallShield 5/6 `data1.cab` (`ISc(`; raw deflate).
 3. Inno Setup 5.x and 6.x (LZMA via `github.com/ulikunitz/xz`, BSD-3).
-4. InstallShield 3 `.Z`, Wise: only if the census shows demand.
+4. Sierra setup (`SIERRA.INF`, PKWARE DCL payloads).
+5. InstallShield 3 `.Z`, Wise: only if the census shows demand.
 
 `loose` handles discs that already hold plain files.
 
@@ -636,6 +637,26 @@ Open questions: `{app}` defaulting to the root loses `{sys}`, `{win}`
 and `{pf}` semantics; the replayer only needs relative paths, so that
 is accepted for now. Unconfirmed in innoextract's docs: the CRC32 init
 and final XOR (standard assumed) and the 5.7.0 header changes.
+
+### Sierra setup
+
+`source.archive` names `SIERRA.INF` (beside `SETUP.SOL`). Its `[Files]`
+rows list the group 1 (always installed) files: `name,archive,size,group`
+for a member of a payload archive, `name,NOARCHIVE,disc,size,group` for a
+plain file on the disc. `*DESTDIR\` is stripped; other `*` variables skip
+the row. A loose row is read from its path on the disc, else from the disc
+root by base name. Install-option groups are not listed.
+
+An archive is `DISK01`, records `DH91` + name + NUL + a 9 to 12 byte body
+ending with the compressed size (u32), DOS date and DOS time (u16 each),
+the record `THE_END` plus 14 bytes, then the members as PKWARE DCL
+("implode") streams back to back in record order. The data start is the
+file length minus the sum of the compressed sizes. Members are matched by
+base name; the output size must equal the INF size.
+
+**Hostile input.** Cap the table walk and record body (24 bytes), cap a
+member's output (1 GiB), reject a stream that runs past the file, a match
+distance beyond the output, or a size mismatch.
 
 ## Conformance vectors
 
