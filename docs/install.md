@@ -647,6 +647,18 @@ plain file on the disc. `*DESTDIR\` is stripped; other `*` variables skip
 the row. A loose row is read from its path on the disc, else from the disc
 root by base name. Install-option groups are not listed.
 
+A group 0 row is listed only if the script names it in a `TOGGLEON(name)`
+line: the script switches such a file on for one Windows version (a
+program for Windows 3.1, another for Windows 95). Every toggled file is
+listed, whichever branch names it; the script is not evaluated.
+
+A loose row whose name has `*` or `?` in its last component is a pattern:
+it stands for every file of the disc directory it names (the disc root
+without one) that matches, ASCII case-insensitively, and each is listed
+under its own name. A name starting with `*` and letters, then `\`
+(`*DESTDIR\`, `*SYSTEMDIR\`) is a variable, not a pattern. A pattern
+matching nothing lists nothing.
+
 A scan names the install directory `SIERRA\<name>`: `name` is the section
 the script's `SIERRA.INI` lines write, else the registry product key, else
 `DirName` in the `[Sierra]` section of the `AUTORUN.INF` beside `SIERRA.INF`
