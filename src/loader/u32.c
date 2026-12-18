@@ -1998,6 +1998,41 @@ STD int GetClassInfoA(void *hinst, const char *name, unsigned *wc)
 	return 1;
 }
 
+/* WNDCLASSEX is WNDCLASS with cbSize in front and hIconSm at the end */
+STD int GetClassInfoExA(void *hinst, const char *name, unsigned *wcex)
+{
+	unsigned wc[10];
+	unsigned i;
+
+	if (!wcex || !GetClassInfoA(hinst, name, wc))
+		return 0;
+	wcex[0] = 48;
+	for (i = 0; i < 10; i++)
+		wcex[i + 1] = wc[i];
+	wcex[11] = 0;
+	return 1;
+}
+
+STD void *GetSystemMenu(void *hwnd, int revert)
+{
+	(void)hwnd; (void)revert;
+	return 0;		/* no window menus */
+}
+
+STD int MessageBoxW(void *hwnd, const unsigned short *text, const unsigned short *caption, unsigned type)
+{
+	char t[128], c[64];
+	unsigned i;
+
+	for (i = 0; text && text[i] && i < sizeof t - 1; i++)
+		t[i] = text[i] < 128 ? (char)text[i] : '?';
+	t[i] = 0;
+	for (i = 0; caption && caption[i] && i < sizeof c - 1; i++)
+		c[i] = caption[i] < 128 ? (char)caption[i] : '?';
+	c[i] = 0;
+	return MessageBoxA(hwnd, t, c, type);
+}
+
 static int prop_match(struct wnd *w, int i, const char *key)
 {
 	if (!w->props[i].atom && !w->props[i].name[0])
@@ -2637,7 +2672,7 @@ const struct k32_entry u32_table[] = {
 	E(ClipCursor), E(GetAsyncKeyState), E(MapVirtualKeyA), E(ValidateRect),
 	E(GetUpdateRect), E(ScrollWindow), E(EnumWindows), E(SetParent),
 	E(AdjustWindowRectEx), E(CallWindowProcA), E(DefDlgProcA), E(DrawEdge), E(DrawFocusRect),
-	E(DrawTextA), E(EnableWindow), E(FindWindowExA), E(GetClassInfoA), E(GetClassLongA),
+	E(DrawTextA), E(EnableWindow), E(FindWindowExA), E(GetClassInfoA), E(GetClassInfoExA), E(GetSystemMenu), E(MessageBoxW),E(GetClassLongA),
 	E(SetClassLongA), E(GetClassNameA), E(GetDesktopWindow), E(GetDlgCtrlID),
 	E(CheckDlgButton), E(IsDlgButtonChecked), E(CheckRadioButton), E(GetDlgItemInt), E(SetDlgItemInt), E(GetDlgItemTextA), E(SetDlgItemTextA), E(SendDlgItemMessageA), E(GetNextDlgGroupItem),
 	E(GetForegroundWindow), E(GetParent), E(GetPropA), E(SetPropA), E(RemovePropA),

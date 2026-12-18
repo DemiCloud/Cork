@@ -1339,6 +1339,27 @@ STD int GetDateFormatA(unsigned lcid, unsigned long fl, const void *t, const cha
 	return 0;
 }
 
+STD int GetTimeFormatA(unsigned lcid, unsigned long fl, const void *t, const char *fmt, char *buf, int n)
+{
+	(void)lcid; (void)fl; (void)t; (void)fmt; (void)buf; (void)n;
+	SetLastError(120);	/* not implemented */
+	return 0;
+}
+
+/* a view at a requested address cannot be honoured: the data stays where it is */
+STD void *MapViewOfFileEx(void *h, unsigned long access, unsigned long hi, unsigned long lo,
+			  unsigned long len, void *base)
+{
+	void *p = MapViewOfFile(h, access, hi, lo, len);
+
+	if (p && base && p != base) {
+		UnmapViewOfFile(p);
+		SetLastError(487);	/* ERROR_INVALID_ADDRESS */
+		return 0;
+	}
+	return p;
+}
+
 STD unsigned GetSystemDefaultLCID(void) { return 0x409; }
 STD unsigned GetUserDefaultLCID(void) { return 0x409; }
 STD unsigned short GetUserDefaultLangID(void) { return 0x409; }
@@ -1390,6 +1411,8 @@ const struct k32_entry k32_ext_table[] = {
 	{ "GetFileSize", (void *)GetFileSize },
 	{ "CreateFileMappingA", (void *)CreateFileMappingA },
 	{ "MapViewOfFile", (void *)MapViewOfFile },
+	{ "MapViewOfFileEx", (void *)MapViewOfFileEx },
+	{ "GetTimeFormatA", (void *)GetTimeFormatA },
 	{ "UnmapViewOfFile", (void *)UnmapViewOfFile },
 	{ "VirtualAlloc", (void *)VirtualAlloc },
 	{ "VirtualFree", (void *)VirtualFree },

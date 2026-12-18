@@ -375,6 +375,12 @@ STD void *CreateICA(const char *driver, const char *device, const char *port, co
 	return d;
 }
 
+/* only the display has a device context: same as CreateICA */
+STD void *CreateDCA(const char *driver, const char *device, const char *port, const void *dm)
+{
+	return CreateICA(driver, device, port, dm);
+}
+
 STD int DeleteDC(void *hdc)
 {
 	struct dc *d = DCOF(hdc);
@@ -2046,7 +2052,7 @@ STD void *CreateBitmap(int w, int h, unsigned planes, unsigned bpp, const void *
 
 const struct k32_entry gdi_table[] = {
 	E(StretchBlt), E(StretchDIBits), E(PatBlt), E(SetStretchBltMode), E(GetPixel), E(SetPixel),
-	E(GetSystemPaletteUse), E(CreateCompatibleBitmap), E(GdiSetBatchLimit),	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA),
+	E(GetSystemPaletteUse), E(CreateCompatibleBitmap), E(GdiSetBatchLimit),	E(AnimatePalette), E(BitBlt), E(CreateCompatibleDC), E(CreateDIBitmap), E(CreateICA), E(CreateDCA),
 	E(CreatePalette), E(DeleteDC), E(DeleteObject), E(CorkVbePaletteEntry),
 	E(CorkVbeReadPixel), E(CorkVbeStatus), E(DPtoLP), E(SetDIBits), E(LPtoDP), E(CreateDIBSection), E(PtInRegion), E(GetDeviceCaps),
 	E(GetMapMode), E(GetStockObject), E(CreateSolidBrush), E(CreatePen), E(CreateBrushIndirect), E(LineTo), E(Ellipse), E(CreatePatternBrush), E(CreateBitmap), E(RealizePalette), E(SelectObject),

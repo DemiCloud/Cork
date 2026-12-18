@@ -59,6 +59,18 @@ static unsigned char inb40(unsigned short port)
 	return v;
 }
 
+STD unsigned timeGetTime(void);
+
+/* MMTIME: wType = TIME_MS (1), then the millisecond count */
+STD unsigned timeGetSystemTime(unsigned *mmt, unsigned size)
+{
+	if (!mmt || size < 8)
+		return 11;		/* MMSYSERR_INVALPARAM */
+	mmt[0] = 1;
+	mmt[1] = timeGetTime();
+	return 0;
+}
+
 STD unsigned timeGetTime(void)
 {
 	static unsigned last, base_ms, base_ticks;
@@ -1094,6 +1106,8 @@ STD unsigned auxGetDevCapsA(unsigned id, void *caps, unsigned size) { (void)id; 
 STD unsigned midiOutOpen(void **ph, unsigned dev, unsigned cb, unsigned inst, unsigned flags) { (void)ph; (void)dev; (void)cb; (void)inst; (void)flags; return MMSYSERR_NODRIVER; }
 STD unsigned mixerOpen(void **ph, unsigned id, unsigned cb, unsigned inst, unsigned flags) { (void)ph; (void)id; (void)cb; (void)inst; (void)flags; return MMSYSERR_NODRIVER; }
 STD unsigned waveInOpen(void **ph, unsigned dev, const void *fmt, unsigned cb, unsigned inst, unsigned flags) { (void)ph; (void)dev; (void)fmt; (void)cb; (void)inst; (void)flags; return MMSYSERR_NODRIVER; }
+STD unsigned midiOutGetNumDevs(void) { return 0; }
+STD unsigned midiOutGetDevCapsA(unsigned id, void *caps, unsigned size) { (void)id; (void)caps; (void)size; return MMSYSERR_BADDEVICEID; }
 STD unsigned midiOutClose(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
 STD unsigned midiOutLongMsg(void *h, void *hdr, unsigned size) { (void)h; (void)hdr; (void)size; return MMSYSERR_INVALHANDLE; }
 STD unsigned mixerClose(void *h) { (void)h; return MMSYSERR_INVALHANDLE; }
@@ -1253,6 +1267,25 @@ STD unsigned mmioDescend(void *m, unsigned *ck, unsigned *parent, unsigned flags
 	}
 }
 
+/* Files are unbuffered here: no buffer to set, none to inspect. */
+STD unsigned mmioSetBuffer(void *m, char *buf, long n, unsigned flags)
+{
+	(void)buf; (void)n; (void)flags;
+	return mmio_get(m) ? 0 : 6;	/* MMIOERR_... not an open file: MMSYSERR_INVALHANDLE */
+}
+
+STD unsigned mmioGetInfo(void *m, unsigned *info, unsigned flags)
+{
+	unsigned i;
+
+	(void)flags;
+	if (!mmio_get(m) || !info)
+		return 5;		/* MMSYSERR_INVALHANDLE */
+	for (i = 0; i < 18; i++)	/* MMIOINFO is 72 bytes */
+		info[i] = 0;
+	return 0;
+}
+
 STD unsigned mmioAscend(void *m, unsigned *ck, unsigned flags)
 {
 	long pos;
@@ -1349,6 +1382,6 @@ const struct k32_entry winmm_table[] = {
 	E(waveOutSetPitch), E(waveOutSetPlaybackRate), E(waveOutSetVolume),
 	E(waveOutUnprepareHeader), E(waveOutWrite),
 	E(mmioOpenA), E(mmioRead), E(mmioWrite), E(mmioSeek), E(mmioClose),
-	E(mmioDescend), E(mmioAscend), E(mmioCreateChunk), E(mmioStringToFOURCCA),
+	E(mmioSetBuffer), E(mmioGetInfo), E(midiOutGetNumDevs), E(midiOutGetDevCapsA), E(timeGetSystemTime), E(mmioDescend),E(mmioAscend), E(mmioCreateChunk), E(mmioStringToFOURCCA),
 	{ 0, 0 }
 };

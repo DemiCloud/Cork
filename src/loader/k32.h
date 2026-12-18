@@ -67,3 +67,5 @@ void *k32_lookup(const char *dll, const char *name);
 int k32_is_builtin(const char *dll);
 
 #endif
+
+extern const struct k32_entry ole32_table[], dplayx_table[];
