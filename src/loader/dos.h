@@ -9,6 +9,8 @@ long dos_seek(int h, long off, int whence);
 void dos_close(int h);
 void dos_write(const char *s, unsigned n);
 void dos_puts(const char *s);
+int dos_create(const char *path);		/* handle, or -1 */
+void dos_write_h(int h, const char *s, unsigned n);
 void dos_exit(int code);
 void dos_report_mem(const char *when);
 

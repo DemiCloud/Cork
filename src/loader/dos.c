@@ -76,6 +76,31 @@ void dos_write(const char *s, unsigned n)
 	);
 }
 
+int dos_create(const char *path)
+{
+	unsigned ax;
+	unsigned char cf;
+	__asm__ volatile (
+		"int $0x21\n\t"
+		"setc %1"
+		: "=a"(ax), "=m"(cf)
+		: "0"(0x3c00), "c"(0), "d"(path)
+		: "memory", "cc"
+	);
+	return cf ? -1 : (int)(ax & 0xffffu);
+}
+
+void dos_write_h(int h, const char *s, unsigned n)
+{
+	unsigned ax;
+	__asm__ volatile (
+		"int $0x21"
+		: "=a"(ax)
+		: "0"(0x4000), "b"(h), "c"(n), "d"(s)
+		: "memory", "cc"
+	);
+}
+
 void dos_puts(const char *s)
 {
 	dos_write(s, strlen(s));

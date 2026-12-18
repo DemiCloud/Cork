@@ -827,6 +827,28 @@ STD int SetWindowPos(void *hwnd, void *after, long x, long y, long cx, long cy, 
 	return 1;
 }
 
+/* Deferred positions apply at once; the handle is a fixed token. */
+static char defer_tok;
+
+STD void *BeginDeferWindowPos(int n)
+{
+	(void)n;
+	return &defer_tok;
+}
+
+STD void *DeferWindowPos(void *h, void *hwnd, void *after, long x, long y,
+			 long cx, long cy, unsigned flags)
+{
+	if (!h || !SetWindowPos(hwnd, after, x, y, cx, cy, flags))
+		return 0;
+	return h;
+}
+
+STD int EndDeferWindowPos(void *h)
+{
+	return h != 0;
+}
+
 #define DESKTOP ((void *)0x1000)
 
 STD int GetWindowRect(void *hwnd, struct rect *r)
@@ -2625,7 +2647,7 @@ const struct k32_entry u32_table[] = {
 	E(FindWindowA), E(GetActiveWindow), E(GetClientRect), E(GetCursor), E(GetCursorPos), E(GetDC),
 	E(GetDlgItem), E(GetFocus), E(GetKeyboardState), E(GetKeyState), E(GetMessageA),
 	E(GetSystemMetrics), E(GetWindowPlacement), E(GetWindowRect), E(InvalidateRect),
-	E(IsIconic), E(LoadCursorA), E(LoadIconA), E(DrawIcon), E(DrawIconEx), E(DestroyIcon), E(MessageBoxA), E(MoveWindow),
+	E(IsIconic), E(LoadCursorA), E(LoadIconA), E(DrawIcon), E(DrawIconEx), E(DestroyIcon), E(MessageBoxA), E(MoveWindow), E(BeginDeferWindowPos), E(DeferWindowPos), E(EndDeferWindowPos),
 	E(OemToCharBuffA), E(OpenClipboard), E(PeekMessageA), E(RegisterClassA), E(RegisterWindowMessageA),
 	E(ReleaseCapture), E(ReleaseDC), E(ScreenToClient), E(SendMessageA), E(SetCapture),
 	E(SetClipboardData), E(SetCursor), E(SetCursorPos), E(SetFocus),

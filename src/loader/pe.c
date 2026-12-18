@@ -149,9 +149,50 @@ static void *export_lookup(const struct module *m, const char *name, unsigned or
 }
 
 static unsigned nmissing;
+static int miss_h;
 
 static void missing(const char *dll, const char *name, unsigned ordinal)
 {
+	static char last[32];
+	unsigned i;
+
+	if (trace_on) {		/* diagnostics: one compact list of every missing import */
+		for (i = 0; i < sizeof last - 1 && dll[i]; i++)
+			if (last[i] != dll[i])
+				break;
+		if (last[i] || dll[i]) {
+			for (i = 0; i < sizeof last - 1 && dll[i]; i++)
+				last[i] = dll[i];
+			last[i] = 0;
+			dos_puts("\r\n[");
+			dos_puts(dll);
+			dos_puts("] ");
+		}
+		if (name) {
+			dos_puts(name);
+		} else {
+			dos_puts("#");
+			put_hex(ordinal);
+		}
+		dos_puts(" ");
+		if (!miss_h)		/* the full list, one per line, in C:\\MISSING.TXT */
+			miss_h = dos_create("C:\\MISSING.TXT");
+		if (miss_h > 0) {
+			char num[12];
+			unsigned n = 0;
+			dos_write_h(miss_h, dll, (unsigned)strlen(dll));
+			dos_write_h(miss_h, "!", 1);
+			if (name) {
+				dos_write_h(miss_h, name, (unsigned)strlen(name));
+			} else {
+				num[n++] = '#';
+				dos_write_h(miss_h, num, n);
+			}
+			dos_write_h(miss_h, "\r\n", 2);
+		}
+		nmissing++;
+		return;
+	}
 	dos_puts("MISSING ");
 	dos_puts(dll);
 	dos_puts("!");
@@ -162,10 +203,6 @@ static void missing(const char *dll, const char *name, unsigned ordinal)
 		put_hex(ordinal);
 	}
 	dos_puts("\r\n");
-	if (trace_on) {		/* diagnostics: list every missing import */
-		nmissing++;
-		return;
-	}
 	dos_exit(3);
 }
 
@@ -703,6 +740,8 @@ static unsigned load_image(const char *path, int is_dll)
 		}
 	}
 
+	if (nmissing)		/* diagnostics: never run code with holes in its IAT */
+		return base + entry;
 	if (!attach(mod)) {
 		pe_err("DllMain failed");
 		return 0;
