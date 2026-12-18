@@ -185,7 +185,10 @@ static void missing(const char *dll, const char *name, unsigned ordinal)
 			if (name) {
 				dos_write_h(miss_h, name, (unsigned)strlen(name));
 			} else {
+				int s;
 				num[n++] = '#';
+				for (s = 12; s >= 0; s -= 4)
+					num[n++] = "0123456789abcdef"[(ordinal >> s) & 15];
 				dos_write_h(miss_h, num, n);
 			}
 			dos_write_h(miss_h, "\r\n", 2);

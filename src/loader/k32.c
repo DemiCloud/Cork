@@ -91,17 +91,21 @@ static void *lookup_raw(const char *dll, const char *name)
 	const struct k32_entry *e;
 	unsigned i;
 	{
-		static const struct { const char *dll; const struct k32_entry *tab; } other[] = {
-			{ "USER32.dll", u32_table }, { "GDI32.dll", gdi_table },
-			{ "VERSION.dll", ver_table }, { "ADVAPI32.dll", adv_table },
-			{ "SHELL32.dll", shl_table }, { "WINMM.dll", winmm_table },
-			{ "CRTDLL.dll", crtdll_table }, { "COMDLG32.dll", comdlg_table },
+		static const struct { const char *dll; const struct k32_entry *tab, *tab2; } other[] = {
+			{ "USER32.dll", u32_table, u32x_table }, { "GDI32.dll", gdi_table, gdix_table },
+			{ "VERSION.dll", ver_table }, { "ADVAPI32.dll", adv_table, advx_table },
+			{ "SHELL32.dll", shl_table, shlx_table }, { "WINMM.dll", winmm_table },
+			{ "CRTDLL.dll", crtdll_table }, { "COMDLG32.dll", comdlg_table, comdlgx_table },
 			{ "DDRAW.dll", ddraw_table }, { "DSOUND.dll", dsound_table }, { "DINPUT.dll", dinput_table },
+			{ "COMCTL32.dll", comctl_table }, { "WINSPOOL.DRV", winspool_table },
 		};
 		for (i = 0; i < sizeof other / sizeof other[0]; i++) {
 			if (!ci_eq(dll, other[i].dll))
 				continue;
 			for (e = other[i].tab; e->name; e++)
+				if (ci_eq(name, e->name))
+					return e->fn;
+			for (e = other[i].tab2; e && e->name; e++)
 				if (ci_eq(name, e->name))
 					return e->fn;
 			return 0;
@@ -126,6 +130,8 @@ void *k32_lookup(const char *dll, const char *name)
 void *wsock_ordinal(unsigned ord);
 void *k32_lookup_ord(const char *dll, unsigned ord)
 {
+	if (ci_eq(dll, "COMCTL32.dll"))
+		return comctl_ordinal(ord);
 	return ci_eq(dll, "WSOCK32.dll") ? wsock_ordinal(ord) : 0;
 }
 
@@ -136,5 +142,6 @@ int k32_is_builtin(const char *dll)
 	       ci_eq(dll, "ADVAPI32.dll") || ci_eq(dll, "SHELL32.dll") ||
 	       ci_eq(dll, "WINMM.dll") ||
 	       ci_eq(dll, "CRTDLL.dll") || ci_eq(dll, "COMDLG32.dll") ||
-	       ci_eq(dll, "DDRAW.dll") || ci_eq(dll, "DSOUND.dll") || ci_eq(dll, "DINPUT.dll");
+	       ci_eq(dll, "DDRAW.dll") || ci_eq(dll, "DSOUND.dll") || ci_eq(dll, "DINPUT.dll") ||
+	       ci_eq(dll, "COMCTL32.dll") || ci_eq(dll, "WINSPOOL.DRV");
 }

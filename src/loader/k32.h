@@ -35,6 +35,10 @@ unsigned GetTickCount(void) __attribute__((stdcall));
 void *k32_lookup_ord(const char *dll, unsigned ord);
 /* USER32 built-ins (u32.c). */
 extern const struct k32_entry u32_table[];
+extern const struct k32_entry u32x_table[], gdix_table[], advx_table[], shlx_table[], comdlgx_table[];
+extern const struct k32_entry comctl_table[], winspool_table[];
+void *comctl_ordinal(unsigned ord);
+long hook_call(int type, int code, unsigned wp, long lp);
 extern const struct k32_entry gdi_table[], ver_table[], adv_table[], shl_table[], winmm_table[];
 /* Queue a message / WM_QUIT for GetMessageA (u32.c). */
 int u32_post(void *hwnd, unsigned msg, unsigned wp, long lp);

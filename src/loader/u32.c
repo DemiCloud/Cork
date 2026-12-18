@@ -499,6 +499,13 @@ STD void *CreateWindowExA(unsigned exstyle, const char *cname, const char *title
 	cs[0] = (unsigned)param; cs[1] = (unsigned)hinst; cs[2] = (unsigned)menu;
 	cs[3] = (unsigned)parent; cs[4] = cy; cs[5] = cx; cs[6] = y; cs[7] = x;
 	cs[8] = style; cs[9] = (unsigned)title; cs[10] = (unsigned)cname; cs[11] = exstyle;
+	{	/* WH_CBT HCBT_CREATEWND: MFC binds its CWnd to the HWND here */
+		unsigned cbt[2] = { (unsigned)cs, 0 };
+		if (hook_call(5, 3, (unsigned)w, (long)cbt)) {
+			DestroyWindow(w);
+			return 0;
+		}
+	}
 	if (w->proc(w, WM_NCCREATE, 0, (long)cs) == 0 || w->proc(w, WM_CREATE, 0, (long)cs) == -1) {
 		DestroyWindow(w);
 		return 0;
