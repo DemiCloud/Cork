@@ -340,9 +340,11 @@ start = "game/game.exe"         # path in the output tree
   present. `from` is a valid relative path. A file may not also be a
   directory, counting INI files.
 - **Conditionals** are resolved at record time to the Windows 98 outcome.
-- **`[[skip]]`** lists redistributables Cork provides itself (MSVCRT, MFC,
-  COMCTL32, DirectX and its setup stubs). A name alone is fragile (a game
-  may ship its own version), so an entry may carry a hash.
+- **`[[skip]]`** lists redistributables Cork provides itself: its built-in
+  DLLs (DDRAW, DSOUND, DINPUT) and the DirectX setup stubs. A library Cork
+  does not build in (MSVCRT, MFC, COMCTL32, CTL3D) is the game's own and
+  stays in the output, or the game stops at `MISSING DLL`. A name alone is
+  fragile (a game may ship its own version), so an entry may carry a hash.
 - **`[meta]`** holds `title`, `start` and `disc`, which doszer reads to fill
   `DOSZ.TOML` and to decide what the build keeps.
   - `disc` (boolean, default false): the game checks for its CD. doszer
