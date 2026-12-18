@@ -658,6 +658,8 @@ base name; the output size must equal the INF size.
 member's output (1 GiB), reject a stream that runs past the file, a match
 distance beyond the output, or a size mismatch.
 
+A scan of a Sierra disc sets `[meta] disc = true`: the games read their data from the CD, so the build keeps the disc image beside the files.
+
 ## Conformance vectors
 
 One directory per vector, in `cork-install` (`testdata/conformance/`):
