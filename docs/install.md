@@ -647,6 +647,11 @@ plain file on the disc. `*DESTDIR\` is stripped; other `*` variables skip
 the row. A loose row is read from its path on the disc, else from the disc
 root by base name. Install-option groups are not listed.
 
+A scan names the install directory `SIERRA\<name>`: `name` is the section
+the script's `SIERRA.INI` lines write, else the registry product key, else
+`DirName` in the `[Sierra]` section of the `AUTORUN.INF` beside `SIERRA.INF`
+(older discs have neither of the first two).
+
 An archive is `DISK01`, records `DH91` + name + NUL + a 9 to 12 byte body
 ending with the compressed size (u32), DOS date and DOS time (u16 each),
 the record `THE_END` plus 14 bytes, then the members as PKWARE DCL
