@@ -12,6 +12,9 @@
 #include "util.h"
 #include "vbe.h"
 
+/* Last interface id a COM object refused in QueryInterface. */
+unsigned crash_iid[4];
+
 #define RING 32
 #define SCAN 512		/* stack dwords scanned for return addresses */
 #define MAXRET 24
@@ -245,6 +248,12 @@ static void dump_tail(void)
 			hex((unsigned)fail_err[k], 2);
 			nl();
 		}
+	}
+	if (crash_iid[0] || crash_iid[1]) {
+		str("refused IID: ");
+		hex(crash_iid[0], 8); str(" "); hex(crash_iid[1], 8); str(" ");
+		hex(crash_iid[2], 8); str(" "); hex(crash_iid[3], 8);
+		nl();
 	}
 }
 

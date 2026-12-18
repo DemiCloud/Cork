@@ -48,9 +48,10 @@ struct clip {
 struct pal { const void *const *vt; int refs; unsigned char e[256][4]; };
 struct dd { const void *const *vt; int refs, coop, set; };
 
-static const void *const dd_vt[], *const dd2_vt[], *const surf_vt[], *const pal_vt[], *const clip_vt[];
+static const void *const dd_vt[], *const dd2_vt[], *const d3d_vt[], *const surf_vt[], *const pal_vt[], *const clip_vt[];
 static struct dd the_dd;
 static struct dd the_dd2;
+static struct dd the_d3d;
 static struct surf *primary;
 
 /* tr_on: the last TR line was printed in full, so detail lines may follow. */
@@ -666,12 +667,23 @@ static HR STD dd_qi(struct dd *d, const void *iid, void **out)
 		*out = &the_dd;
 		return DD_OK;
 	}
+	if (guid_is(iid, 0x3BBA0080, 0x2421, 0x11CF, 0xA3)) {
+		the_d3d.vt = d3d_vt;
+		the_d3d.refs++;
+		*out = &the_d3d;
+		return DD_OK;
+	}
 	if (guid_is(iid, 0xB3A6F3E0, 0x2B43, 0x11CF, 0xA2)) {
 		the_dd2.refs++;
 		*out = &the_dd2;
 		return DD_OK;
 	}
 	(void)d;
+	{
+		extern unsigned crash_iid[4];
+		const unsigned *g = iid;
+		crash_iid[0] = g[0]; crash_iid[1] = g[1]; crash_iid[2] = g[2]; crash_iid[3] = g[3];
+	}
 	*out = 0;
 	return E_NOINTERFACE;
 }
@@ -864,6 +876,53 @@ static HR STD dd_getmem(struct dd *d, const unsigned *caps, unsigned *total, uns
 	*total = *freem = 4 * 1024 * 1024;
 	return DD_OK;
 }
+
+
+/* ---- IDirect3D (v1): no 3D devices, so a program enumerating them finds none ---- */
+static HR STD d3d_qi(struct dd *d, const void *iid, void **out)
+{
+	TR("d3d_qi");
+	return dd_qi(d, iid, out);
+}
+static unsigned STD d3d_addref(struct dd *d) { TR("d3d_addref"); return ++d->refs; }
+static unsigned STD d3d_release(struct dd *d) { TR("d3d_release"); return d->refs > 0 ? --d->refs : 0; }
+static HR STD d3d_init(struct dd *d, const void *iid) { TR("d3d_init"); (void)d; (void)iid; return DD_OK; }
+static HR STD d3d_enumdev(struct dd *d, void *cbp, void *ctx)
+{
+	/* One software "RGB emulation" device: all-zero hardware description,
+	 * a minimal HEL description. */
+	static const unsigned char rgb_guid[16] = { 0x60, 0x5C, 0x66, 0xA4, 0x73, 0x26, 0xCF, 0x11,
+		0xA3, 0x1A, 0x00, 0xAA, 0x00, 0xB9, 0x33, 0x56 };
+	static unsigned hw[63], hel[63];
+	int (STD *cb)(const void *, char *, char *, void *, void *, void *) = cbp;
+	TR("d3d_enumdev");
+	(void)d;
+	hw[0] = hel[0] = 252;
+	hel[1] = 0x1 | 0x2 | 0x4;	/* COLORMODEL | DEVICECAPS | TRANSFORMCAPS */
+	hel[2] = 2;			/* D3DCOLOR_RGB */
+	hel[3] = 0x2 | 0x4 | 0x80;	/* DRAWPRIMTLVERTEX-ish caps */
+	if (cb)
+		cb(rgb_guid, "Cork RGB Emulation", "RGB Emulation", hw, hel, ctx);
+	return DD_OK;
+}
+static HR STD d3d_create(struct dd *d, void **out, void *outer)
+{
+	TR("d3d_create");
+	(void)d; (void)outer;
+	if (out)
+		*out = 0;
+	return E_NOTIMPL;
+}
+static HR STD d3d_finddev(struct dd *d, void *sel, void *res)
+{
+	TR("d3d_finddev");
+	(void)d; (void)sel; (void)res;
+	return DDERR_NOTFOUND;
+}
+static const void *const d3d_vt[9] = {
+	d3d_qi, d3d_addref, d3d_release, d3d_init, d3d_enumdev,
+	d3d_create, d3d_create, d3d_create, d3d_finddev
+};
 
 static const void *const dd_vt[23] = {
 	dd_qi, dd_addref, dd_release, d_compact, dd_createclipper, dd_createpalette,
