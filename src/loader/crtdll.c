@@ -60,6 +60,69 @@ static char *crt_strstr(const char *h, const char *n)
 	return NULL;
 }
 
+static char *crt_strrchr(const char *s, int c)
+{
+	const char *r = NULL;
+
+	for (;; s++) {
+		if (*s == (char)c)
+			r = s;
+		if (!*s)
+			return (char *)r;
+	}
+}
+
+static char *crt_strchr(const char *s, int c)
+{
+	for (;; s++) {
+		if (*s == (char)c)
+			return (char *)s;
+		if (!*s)
+			return NULL;
+	}
+}
+
+static char *crt_strncpy(char *d, const char *s, unsigned n)
+{
+	unsigned i;
+
+	for (i = 0; i < n && s[i]; i++)
+		d[i] = s[i];
+	for (; i < n; i++)
+		d[i] = 0;
+	return d;
+}
+
+static char *crt_strncat(char *d, const char *s, unsigned n)
+{
+	char *p = d + strlen(d);
+
+	for (; n && *s; n--)
+		*p++ = *s++;
+	*p = 0;
+	return d;
+}
+
+static int crt_atoi(const char *s)
+{
+	int neg = 0, v = 0;
+
+	while (*s == ' ' || (*s >= 9 && *s <= 13))
+		s++;
+	if (*s == '-' || *s == '+')
+		neg = *s++ == '-';
+	for (; *s >= '0' && *s <= '9'; s++)
+		v = v * 10 + (*s - '0');
+	return neg ? -v : v;
+}
+
+/* operator delete(void *) */
+static void crt_delete(void *p)
+{
+	if (p)
+		HeapFree(0, 0, p);
+}
+
 static char *crt_strpbrk(const char *s, const char *set)
 {
 	const char *p;
@@ -636,6 +699,12 @@ const struct k32_entry crtdll_table[] = {
 	{ "strncmp", (void *)crt_strncmp },
 	{ "strstr", (void *)crt_strstr },
 	{ "strpbrk", (void *)crt_strpbrk },
+	{ "strrchr", (void *)crt_strrchr },
+	{ "strchr", (void *)crt_strchr },
+	{ "strncpy", (void *)crt_strncpy },
+	{ "strncat", (void *)crt_strncat },
+	{ "atoi", (void *)crt_atoi },
+	{ "??3@YAXPAX@Z", (void *)crt_delete },
 	{ "_purecall", (void *)crt_purecall },
 	{ "_strupr", (void *)crt_strupr },
 	{ "wcslen", (void *)crt_wcslen },
