@@ -38,6 +38,7 @@ test: $(OUT)/DPMI.COM
 	$(MAKE) -C ../tests/bss
 	$(MAKE) -C ../tests/dinput
 	$(MAKE) -C ../tests/args
+	$(MAKE) -C ../tests/shot
 	rm -rf $(OUT)/c $(OUT)/t && mkdir -p $(OUT)/t
 	cp $(OUT)/DPMI.COM $(HDPMI) $(LOADER) $(HELLO) $(OUT)/t/
 	cd ../tests/dll/build && cp GLIB.DLL GLIB2.DLL GLIB3.DLL GDYN.DLL GEXE.DLL DLLTEST.EXE ../../../stub/$(OUT)/t/
@@ -53,6 +54,8 @@ test: $(OUT)/DPMI.COM
 	cp ../tests/bss/build/BSSTEST.EXE $(OUT)/t/
 	cp ../tests/dinput/build/DITEST.EXE $(OUT)/t/
 	cp ../tests/args/build/ARGTEST.EXE $(OUT)/t/
+	cp ../tests/shot/build/SHTEST.EXE $(OUT)/t/
+	$(if $(SHT),printf '$(SHT)' > $(OUT)/t/CORK.SHT)
 	cp $(OUT)/DPMI.COM $(OUT)/t/START.COM
 	mv $(OUT)/t/HELLO.EXE $(OUT)/t/GREET.EXE
 	printf 'HDPMI32 -r > C:\\HDPMI.TXT\r\n$(RUNCMD) > C:\\OUT.TXT\r\n' > $(OUT)/t/RUN.BAT

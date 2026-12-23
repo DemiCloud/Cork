@@ -11,6 +11,8 @@ test:
 	$(MAKE) -C src/stub test PROG=BSSTEST.EXE EXPECT="BSS OK"
 	$(MAKE) -C src/stub test PROG=DITEST.EXE EXPECT="DI OK"
 	$(MAKE) -C src/stub test RUNCMD="START.COM /W ARGTEST.EXE one two" EXPECT="ARGS OK"
+	$(MAKE) -C src/stub test PROG=SHTEST.EXE SHT="1 e" EXPECT="SHT OK"
+	test -s src/stub/build/probe/c/SHOTEND.PPM
 
 clean:
 	$(MAKE) -C src/stub clean

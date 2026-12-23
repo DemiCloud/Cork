@@ -148,7 +148,7 @@ Test: `make -C src/loader test PROG=GUARD.EXE EXPECT=overwritten`.
 - `--flatten` rewrites `.reg` files itself (doubled backslashes, values only,
   key names untouched); no hand-written `[[layout.rewrite]]` is needed.
 - No `CORK.*` marker files belong in a shipped game. They are debugging
-  switches (`CORK.E9`, `CORK.TRC`, `CORK.WDG`, `CORK.NUL`, `CORK.HST`).
+  switches (`CORK.E9`, `CORK.TRC`, `CORK.WDG`, `CORK.NUL`, `CORK.HST`, `CORK.SHT`: see `shot.md`).
   `CORK.TRC` may hold decimal seconds for the trace-mode watchdog
   (default 60, `0` disables it). Repeated trace lines (import calls, DirectDraw
   events) are thinned: the first 100 of each print, then one `#N` count per 200000.

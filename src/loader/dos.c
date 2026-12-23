@@ -4,6 +4,7 @@
  * declared an output or clobber, plus "memory" and "cc". */
 #include "dos.h"
 #include "trace.h"
+#include "shot.h"
 #include "util.h"
 #include "irq.h"
 #include "dpmi.h"
@@ -124,6 +125,7 @@ void dos_exit(int code)
 	int restored;
 	crash_exit_note(code, (unsigned)__builtin_return_address(0));
 	trace_flush();
+	shot_exit();
 	restored = vbe_shutdown();
 	if (trace_on) {
 		unsigned t0 = irq_ticks;

@@ -6,6 +6,7 @@
 
 int vbe_present_init(void);			/* lazy, idempotent; 1 if up */
 void vbe_present(int x, int y, int w, int h);	/* copy a rect to the LFB */
+int vbe_get_scale(void);			/* 1 or 2 */
 void vbe_scale(int n);				/* 2: show the 320x240 corner doubled */
 void vbe_palette(void);				/* program the DAC (all 256) */
 /* Software cursor: AND/XOR masks, 1bpp, rows padded to 16 bits, w,h <= 64. */

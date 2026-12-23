@@ -8,6 +8,7 @@
 #include "util.h"
 #include "pe.h"
 #include "trace.h"
+#include "shot.h"
 #include "irq.h"
 #include "crash.h"
 #include "guard.h"
@@ -67,6 +68,7 @@ void __stdcall start(unsigned psp, const char *prog)
 
 	loader_psp = psp;
 	trace_init();
+	shot_init();
 	crash_init();
 	guard_init();
 	thr_teb_init();

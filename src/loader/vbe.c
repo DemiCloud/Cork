@@ -8,6 +8,7 @@
 #include "dos.h"
 #include "irq.h"
 #include "util.h"
+#include "shot.h"
 
 #define SCR_W 640
 #define SCR_H 480
@@ -65,6 +66,8 @@ static int try_mode(unsigned mode, unsigned seg, unsigned char *buf, unsigned *p
 	return 1;
 }
 
+static void blit(int x, int y, int w, int h);
+
 int vbe_present_init(void)
 {
 	unsigned seg, pitch = 0, phys = 0, mode = 0, i;
@@ -109,7 +112,7 @@ int vbe_present_init(void)
 	lfb_pitch = pitch;
 	state = 1;
 	vbe_palette();
-	vbe_present(0, 0, SCR_W, SCR_H);
+	blit(0, 0, SCR_W, SCR_H);
 	return 1;
 }
 
@@ -193,6 +196,11 @@ void vbe_scale(int n)
 	scale = n == 2 ? 2 : 1;
 }
 
+int vbe_get_scale(void)
+{
+	return scale;
+}
+
 static void blit(int x, int y, int w, int h)
 {
 	const unsigned char *src;
@@ -231,6 +239,7 @@ static void blit(int x, int y, int w, int h)
 
 void vbe_present(int x, int y, int w, int h)
 {
+	shot_frame();
 	if (!vbe_present_init())
 		return;
 	blit(x, y, w, h);
