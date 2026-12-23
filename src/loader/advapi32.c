@@ -585,6 +585,53 @@ STD long RegEnumKeyExA(void *h, unsigned idx, char *name, unsigned *ncount, unsi
 	return ERR_OK;
 }
 
+STD long RegQueryInfoKeyA(void *h, char *cls, unsigned *ccls, unsigned *reserved, unsigned *nsub,
+	unsigned *maxsub, unsigned *maxcls, unsigned *nval, unsigned *maxname, unsigned *maxdata,
+	unsigned *sec, void *ft)
+{
+	struct key *k = key_of(h), *c;
+	struct val *v;
+	unsigned n = 0, longest = 0, nv = 0, maxn = 0, maxd = 0;
+
+	(void)cls;
+	(void)reserved;
+	(void)sec;
+	(void)ft;
+	if (!k)
+		return ERR_INVALID_HANDLE;
+	if (ccls)
+		*ccls = 0;
+	for (c = k->child; c; c = c->next) {
+		unsigned l = strlen(c->name);
+
+		n++;
+		if (l > longest)
+			longest = l;
+	}
+	for (v = k->vals; v; v = v->next) {
+		unsigned l = strlen(v->name);
+
+		nv++;
+		if (l > maxn)
+			maxn = l;
+		if (v->len > maxd)
+			maxd = v->len;
+	}
+	if (nsub)
+		*nsub = n;
+	if (maxsub)
+		*maxsub = longest;
+	if (maxcls)
+		*maxcls = 0;
+	if (nval)
+		*nval = nv;
+	if (maxname)
+		*maxname = maxn;
+	if (maxdata)
+		*maxdata = maxd;
+	return ERR_OK;
+}
+
 STD long RegEnumKeyA(void *h, unsigned idx, char *name, unsigned size)
 {
 	unsigned n = size;
@@ -672,6 +719,7 @@ const struct k32_entry adv_table[] = {
 	{ "RegEnumValueA", (void *)RegEnumValueA },
 	{ "RegEnumKeyExA", (void *)RegEnumKeyExA },
 	{ "RegEnumKeyA", (void *)RegEnumKeyA },
+	{ "RegQueryInfoKeyA", (void *)RegQueryInfoKeyA },
 	{ "RegDeleteValueA", (void *)RegDeleteValueA },
 	{ "RegDeleteKeyA", (void *)RegDeleteKeyA },
 	{ "RegFlushKey", (void *)RegFlushKey },
