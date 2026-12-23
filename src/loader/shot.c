@@ -7,6 +7,7 @@
 #include "shot.h"
 #include "dos.h"
 #include "gdi32.h"
+#include "util.h"
 #include "vbe.h"
 
 #define MAXSHOTS 8
@@ -61,6 +62,16 @@ static void dump(const char *name)
 		ht = SCR_H / 2;
 	}
 	h = dos_create(name);
+	if (h < 0) {	/* cwd may be a read-only disc: fall back to C:\ */
+		char alt[32];
+		unsigned n = strlen(name);
+
+		if (n > sizeof alt - 4)
+			return;
+		alt[0] = 'C'; alt[1] = ':'; alt[2] = '\\';
+		memcpy(alt + 3, name, n + 1);
+		h = dos_create(alt);
+	}
 	if (h < 0)
 		return;
 	hdr[o++] = 'P'; hdr[o++] = '6'; hdr[o++] = '\n';
