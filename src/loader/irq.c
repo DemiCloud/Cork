@@ -4,6 +4,7 @@
  * loads the flat data selector from a CS-relative variable. */
 #include "irq.h"
 #include "guard.h"
+#include "k32.h"
 #include "dos.h"
 #include "trace.h"
 #include "util.h"
@@ -91,6 +92,7 @@ void wd_exit(void)
 	dos_puts("WDOG eip=");
 	put_hex(wd_eip);
 	dos_puts("\r\n");
+	thr_dump();
 	prof_dump();
 	dos_exit(9);
 }

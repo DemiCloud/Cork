@@ -45,6 +45,8 @@ int u32_post(void *hwnd, unsigned msg, unsigned wp, long lp);
 void u32_post_quit(void);
 /* Let another thread run (explicit switch). */
 void thr_yield(void);
+/* Print where each live thread is parked (watchdog report). */
+void thr_dump(void);
 
 void *HeapAlloc(void *h, unsigned long flags, unsigned long n) __attribute__((stdcall));
 int HeapFree(void *h, unsigned long flags, void *p) __attribute__((stdcall));

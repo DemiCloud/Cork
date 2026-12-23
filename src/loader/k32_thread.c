@@ -206,6 +206,20 @@ STD int TerminateThread(void *h, unsigned code)
 	return 1;
 }
 
+/* Tracing aid (watchdog report): where each live thread is parked, as the
+ * guest code addresses found on its saved stack. */
+static void thr_dump_stack(struct thread *t)
+{
+	unsigned *sp = (unsigned *)t->esp;
+	unsigned w;
+
+	for (w = 0; w < 96 && (unsigned)(sp + w) < (unsigned)t->stack + t->stack_size; w++)
+		if (sp[w] >= 0x401000 && sp[w] < 0x10000000) {
+			dos_puts(" ");
+			put_hex(sp[w]);
+		}
+}
+
 STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *start)(void *),
 		       void *param, unsigned long flags, unsigned long *tid)
 {
@@ -277,6 +291,24 @@ STD void *CreateThread(void *attr, unsigned long stack, unsigned long (STD *star
 					: "preemption on (first CreateThread)");
 	irq_active = 1;
 	return t;
+}
+
+void thr_dump(void)
+{
+	unsigned i;
+
+	for (i = 0; i < MAX_THREADS; i++) {
+		struct thread *t = &threads[i];
+
+		if (t->state != T_READY)
+			continue;
+		dos_puts("THREAD ");
+		put_dec(i);
+		dos_puts(t == sched_cur ? " (running)" : " stack:");
+		if (t != sched_cur)
+			thr_dump_stack(t);
+		dos_puts("\r\n");
+	}
 }
 
 STD unsigned long ResumeThread(void *h)
