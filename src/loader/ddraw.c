@@ -56,6 +56,8 @@ static struct surf *primary;
 
 /* tr_on: the last TR line was printed in full, so detail lines may follow. */
 static int tr_on;
+/* The display mode set: 640x480, or 320x240 shown doubled. */
+static unsigned mode_w = SCR_W, mode_h = SCR_H;
 #define TR(n) do { tr_on = trace_event("dd " n); } while (0)
 
 static void *dalloc(unsigned n) { return HeapAlloc(0, 8, n); }
@@ -268,8 +270,8 @@ static struct surf *surf_new(struct dd *dd, int w, int h, int caps)
 	s->dd = dd;
 	if (caps & CAPS_PRIMARY) {
 		s->bits = gdi_screen_buffer(0, 0);
-		s->w = SCR_W;
-		s->h = SCR_H;
+		s->w = (int)mode_w;
+		s->h = (int)mode_h;
 	} else {
 		s->bits = dalloc((unsigned)((w + 3) & ~3) * h + 4);
 		s->own = 1;
@@ -492,8 +494,8 @@ static HR STD surf_flip(struct surf *s, struct surf *tgt, unsigned flags)
 		return E_INVALIDARG;
 	if (s == primary) {
 		unsigned y;
-		for (y = 0; y < SCR_H; y++)
-			memcpy(s->bits + y * s->pitch, b->bits + y * b->pitch, SCR_W);
+		for (y = 0; y < mode_h; y++)
+			memcpy(s->bits + y * s->pitch, b->bits + y * b->pitch, mode_w);
 		present();
 	}
 	return DD_OK;
@@ -744,11 +746,11 @@ static HR STD dd_createsurface(struct dd *d, const unsigned *desc, struct surf *
 			*out = 0;
 			return E_FAIL;
 		}
-		s = surf_new(d, SCR_W, SCR_H, (int)caps);
+		s = surf_new(d, (int)mode_w, (int)mode_h, (int)caps);
 		if (!s)
 			return E_OUTOFMEM;
 		if ((fl & F_BACKCNT) && desc[5] > 0) {
-			s->back = surf_new(d, SCR_W, SCR_H, CAPS_BACKBUFFER | 0x40 /* OFFSCREENPLAIN-ish */);
+			s->back = surf_new(d, (int)mode_w, (int)mode_h, CAPS_BACKBUFFER | 0x40 /* OFFSCREENPLAIN-ish */);
 			if (!s->back) {
 				surf_release(s);
 				return E_OUTOFMEM;
@@ -857,8 +859,20 @@ static HR STD dd_setcoop(struct dd *d, void *hwnd, unsigned flags)
 static HR STD dd_setdispmode(struct dd *d, unsigned w, unsigned h, unsigned bpp)
 {
 	TR("dd_setdispmode");
-	if (w != SCR_W || h != SCR_H || bpp != 8)
+	if (tr_on) {
+		dos_puts(" mode ");
+		put_hex(w);
+		dos_puts("x");
+		put_hex(h);
+		dos_puts("x");
+		put_hex(bpp);
+		dos_puts("\r\n");
+	}
+	if (!((w == SCR_W && h == SCR_H) || (w == SCR_W / 2 && h == SCR_H / 2)) || bpp != 8)
 		return (int)0x88760000 + 0x1B8;	/* DDERR_INVALIDMODE */
+	mode_w = w;
+	mode_h = h;
+	vbe_scale(w == SCR_W ? 1 : 2);
 	d->set = 1;
 	vbe_present_init();
 	return DD_OK;

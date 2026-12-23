@@ -185,6 +185,14 @@ static void overlay(int rx, int ry, int rw, int rh)
 	}
 }
 
+/* 2: the screen buffer's top-left 320x240 is shown pixel-doubled. */
+static int scale = 1;
+
+void vbe_scale(int n)
+{
+	scale = n == 2 ? 2 : 1;
+}
+
 static void blit(int x, int y, int w, int h)
 {
 	const unsigned char *src;
@@ -194,6 +202,17 @@ static void blit(int x, int y, int w, int h)
 	src = gdi_screen_buffer(0, 0);
 	if (!src)
 		return;
+	if (scale == 2) {
+		for (r = 0; r < SCR_H / 2; r++) {
+			const unsigned char *s = src + r * SCR_W;
+			unsigned char *d0 = lfb + 2 * r * lfb_pitch, *d1 = d0 + lfb_pitch;
+			int k;
+			for (k = 0; k < SCR_W / 2; k++)
+				d0[2 * k] = d0[2 * k + 1] = d1[2 * k] = d1[2 * k + 1] = s[k];
+		}
+		overlay(0, 0, SCR_W, SCR_H);
+		return;
+	}
 	if (x < 0) { w += x; x = 0; }
 	if (y < 0) { h += y; y = 0; }
 	if (x + w > SCR_W) w = SCR_W - x;
