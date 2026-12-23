@@ -216,6 +216,7 @@ static int run_command(const char *name, char *rest, char *exe, unsigned size)
 			return CMD_DONE;
 		}
 		memcpy(exe, a, strlen(a) + 1);
+		names_xlate(exe);	/* Windows 98 drive letters -> DOSBox's */
 		cmd_start_args = rest ? rest : "";
 		return CMD_RUN;
 	}
