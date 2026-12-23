@@ -139,7 +139,10 @@ static HR STD buf_getpos(struct buf *b, unsigned *play, unsigned *write)
 {
 	if (play)
 		*play = b->src.pos;
-	if (write) {
+	if (write && !b->src.playing) {
+		/* A stopped buffer has no lead: write cursor = play cursor (as on Win98). */
+		*write = b->src.pos;
+	} else if (write) {
 		unsigned w = b->src.size ? (b->src.pos + WRITE_AHEAD) % b->src.size : 0;
 		*write = w - w % b->align;
 	}
