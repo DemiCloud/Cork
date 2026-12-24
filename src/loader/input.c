@@ -338,18 +338,21 @@ void input_inject(unsigned sc)
 
 /* ---- scripted mouse (dev harness) ----
  * If CORK.INP exists in the current directory (or in C:\, where doszer
- * injects it: the game disc is read-only), its lines "MS X Y B" (decimal;
+ * injects it: the game disc is read-only), its lines "K MS SC" (key) and "MS X Y B" (decimal;
  * MS = milliseconds since start, B = button mask) replace the INT 33h state
  * once irq_ticks reaches MS. Headless probes cannot move a mouse. */
 #define INPMAX 4096
 static struct { unsigned ms, x, y, b; } inp[INPMAX];
 static unsigned inp_n, inp_i;
 static int inp_ok;
+/* Scripted keys: lines "K MS SC" (SC = raw set-1 scancode, break = make+128). */
+static struct { unsigned ms, sc; } ink[INPMAX];
+static unsigned ink_n, ink_i;
 
 static void inp_load(void)
 {
 	static char buf[65536];
-	unsigned n = 0, i = 0, v[4], k = 0, have = 0;
+	unsigned n = 0, i = 0, v[4], k = 0, have = 0, isk = 0;
 	int h = dos_open("CORK.INP");
 	if (h < 0)
 		h = dos_open("C:\\CORK.INP");	/* shell batches change drive */
@@ -362,18 +365,24 @@ static void inp_load(void)
 		return;
 	for (i = 0; i <= n; i++) {
 		char c = i < n ? buf[i] : '\n';
+		if (c == 'K' || c == 'k')
+			isk = 1;
 		if (c >= '0' && c <= '9') {
 			if (k < 4) { v[k] = (have ? v[k] : 0) * 10 + (unsigned)(c - '0'); have = 1; }
 		} else {
 			if (have) k++;
 			have = 0;
 			if (c == '\n') {
-				if (k == 4 && inp_n < INPMAX) {
+				if (isk && k == 2 && ink_n < INPMAX) {
+					ink[ink_n].ms = v[0]; ink[ink_n].sc = v[1];
+					ink_n++;
+				} else if (!isk && k == 4 && inp_n < INPMAX) {
 					inp[inp_n].ms = v[0]; inp[inp_n].x = v[1];
 					inp[inp_n].y = v[2]; inp[inp_n].b = v[3];
 					inp_n++;
 				}
 				k = 0;
+				isk = 0;
 			}
 		}
 	}
@@ -395,6 +404,8 @@ static void mouse_poll(void)
 	static long dc_x[3], dc_y[3];
 	if (!inp_ok)
 		inp_load();
+	while (ink_i < ink_n && ink[ink_i].ms <= irq_ticks)
+		decode(ink[ink_i++].sc);
 	if (!mouse_ok)
 		return;
 	if (inp_n) {
