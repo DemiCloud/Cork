@@ -28,6 +28,13 @@ are in `docs/`.
 No Microsoft binaries are read or shipped and no game files are included
 (`docs/legal.md`).
 
+## Related
+
+- [cork-pack](https://github.com/DemiCloud/cork-pack): packs a game folder
+  for the runtime, keeping its long file names.
+- [cork-install](https://github.com/DemiCloud/cork-install): installs a game
+  from its disc without Windows.
+
 ## Licence
 
 LGPL-2.1-or-later (`COPYING`). `third_party/hx/` is the unmodified HX DPMI
