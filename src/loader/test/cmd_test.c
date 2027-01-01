@@ -290,7 +290,7 @@ int main(void)
 	reset();
 	result = run("START.COM", "\"My Game.exe\"");
 	check(result == CMD_RUN, "test 3f", NULL);
-	check(strcmp(exe, "My Game.exe") == 0, "test 3g", exe);
+	check(strcmp(exe, "MY_GAME.EXE") == 0, "test 3g", exe);	/* DOS opens the 8.3 name */
 	
 	reset();
 	result = run("START.COM", "/W regedit /S X.REG");
